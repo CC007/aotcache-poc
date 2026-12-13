@@ -70,14 +70,18 @@ tasks.named<BootRun>("bootRun") {
     systemProperty("app.db.engine", dbEngine)
     systemProperty("spring.profiles.active", dbEngine)
     if (aotCacheEnabled) {
-        dependsOn(":integration-tests:test")
+        // Project Leyden / CDS AOT caches require the exact classpath layout used during training.
+        // Because :integration-tests:test trains the cache against the packaged store-app.jar,
+        // launch that identical packaged bootJar via Spring Boot's JarLauncher when AOT mode is active.
+        dependsOn(bootJarTask, ":integration-tests:test", aotCacheConsumer)
+        classpath = files(bootJarTask)
+        mainClass.set("org.springframework.boot.loader.launch.JarLauncher")
         jvmArgumentProviders.add(CommandLineArgumentProvider {
             val aotFile = aotCacheConsumer.singleFile
-            if (aotFile.exists()) {
-                listOf("-XX:AOTCache=${aotFile.absolutePath}")
-            } else {
-                emptyList()
+            require(aotFile.isFile) {
+                "Expected trained AOT cache at ${aotFile.absolutePath} for -PaotCache=true; run :integration-tests:test first."
             }
+            listOf("-XX:AOTCache=${aotFile.absolutePath}")
         })
     }
 }
