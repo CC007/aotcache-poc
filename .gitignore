@@ -1,6 +1,9 @@
 .gradle/
+**/.gradle/
 build/
 **/build/
+.jqwik-database
+**/.jqwik-database
 .idea/
 out/
 local.properties
