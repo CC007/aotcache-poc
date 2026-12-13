@@ -4,7 +4,6 @@ import org.springframework.boot.gradle.tasks.run.BootRun
 plugins {
     id("aotcache.java-conventions")
     alias(libs.plugins.spring.boot)
-    alias(libs.plugins.spring.dependency.management)
 }
 
 val bootJarArtifact = configurations.create("bootJarArtifact") {
@@ -18,6 +17,9 @@ val aotCache = configurations.create("aotCache") {
 }
 
 dependencies {
+    implementation(platform(libs.spring.boot.dependencies))
+    testImplementation(platform(libs.spring.boot.dependencies))
+
     implementation(project(":api-contract"))
 
     implementation(libs.spring.boot.starter.web)

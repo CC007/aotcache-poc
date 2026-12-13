@@ -19,23 +19,20 @@ java {
     }
 }
 
-val asmVersion = libs.versions.asm.get()
-val byteBuddyVersion = libs.versions.byte.buddy.get()
-val hibernateVersion = libs.versions.hibernate.get()
-
-configurations.configureEach {
-    resolutionStrategy.eachDependency {
-        when (requested.group) {
-            "org.ow2.asm" -> useVersion(asmVersion)
-            "net.bytebuddy" -> if (requested.name.startsWith("byte-buddy")) {
-                useVersion(byteBuddyVersion)
-            }
-            "org.hibernate.orm" -> useVersion(hibernateVersion)
-        }
-    }
-}
-
 dependencies {
+    // Upgrade transitive bytecode/ORM libraries to versions supporting Java 27 classfiles (major version 71).
+    constraints {
+        implementation(libs.asm)
+        implementation(libs.asm.analysis)
+        implementation(libs.asm.commons)
+        implementation(libs.asm.tree)
+        implementation(libs.asm.util)
+        implementation(libs.byte.buddy)
+        implementation(libs.hibernate.core)
+        implementation(libs.hibernate.community.dialects)
+        testImplementation(libs.byte.buddy.agent)
+    }
+
     testImplementation(platform(libs.junit.bom))
     testImplementation(libs.junit.jupiter)
     testImplementation(libs.assertj.core)
