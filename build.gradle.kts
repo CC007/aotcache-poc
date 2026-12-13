@@ -1,22 +1,17 @@
 plugins {
-    kotlin("jvm") version "2.3.20"
+    base
 }
 
-group = "com.example"
+group = "com.example.aotcache"
 version = "0.1.0"
 
-repositories {
-    mavenCentral()
+tasks.named<Wrapper>("wrapper") {
+    gradleVersion = "9.9.4"
+    distributionType = Wrapper.DistributionType.BIN
 }
 
-dependencies {
-    testImplementation(kotlin("test"))
-}
-
-kotlin {
-    jvmToolchain(21)
-}
-
-tasks.test {
-    useJUnitPlatform()
+tasks.register("perfTest") {
+    group = "verification"
+    description = "Runs the cold-start AOTCache performance benchmark suite."
+    dependsOn(":perf-benchmark:perfTest")
 }
