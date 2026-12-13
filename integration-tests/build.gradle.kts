@@ -2,29 +2,14 @@ plugins {
     id("aotcache.java-conventions")
 }
 
-val dbEngine = providers.gradleProperty("dbEngine")
-    .getOrElse("h2")
-    .lowercase()
-val configuredJavaVersion = providers.gradleProperty("javaVersion")
-    .getOrElse("27")
-    .toInt()
-
 val bootJarConsumer = configurations.create("bootJarConsumer") {
     isCanBeConsumed = false
     isCanBeResolved = true
-    attributes {
-        attribute(Category.CATEGORY_ATTRIBUTE, objects.named(Category.LIBRARY))
-        attribute(Usage.USAGE_ATTRIBUTE, objects.named("boot-jar"))
-    }
 }
 
 val aotCacheArtifact = configurations.create("aotCacheArtifact") {
     isCanBeConsumed = true
     isCanBeResolved = false
-    attributes {
-        attribute(Category.CATEGORY_ATTRIBUTE, objects.named("aot-cache"))
-        attribute(Usage.USAGE_ATTRIBUTE, objects.named("aot-cache-file"))
-    }
 }
 
 dependencies {
@@ -34,17 +19,13 @@ dependencies {
 }
 
 val aotOutputDir = layout.buildDirectory.dir("aot")
-val aotCacheFile = aotOutputDir.map { it.file("store-app-$dbEngine.aot") }
-
-val targetJavaLauncher = javaToolchains.launcherFor {
-    languageVersion.set(JavaLanguageVersion.of(configuredJavaVersion))
+val aotCacheFile = aotOutputDir.map { it.file("store-app.aot") }
+val java27Launcher = javaToolchains.launcherFor {
+    languageVersion = JavaLanguageVersion.of(27)
 }
 
 val testTask = tasks.named<Test>("test") {
-    inputs.files(bootJarConsumer)
-        .withPropertyName("storeAppBootJar")
-        .withPathSensitivity(PathSensitivity.RELATIVE)
-    inputs.property("dbEngine", dbEngine)
+    inputs.files(bootJarConsumer).withPathSensitivity(PathSensitivity.RELATIVE)
     outputs.dir(aotOutputDir)
 
     doFirst {
@@ -56,8 +37,7 @@ val testTask = tasks.named<Test>("test") {
             "-Dstore.app.jar=${bootJarConsumer.singleFile.absolutePath}",
             "-Daot.output.dir=${aotOutputDir.get().asFile.absolutePath}",
             "-Daot.cache.file=${aotCacheFile.get().asFile.absolutePath}",
-            "-Dapp.db.engine=$dbEngine",
-            "-Dtarget.java.executable=${targetJavaLauncher.get().executablePath.asFile.absolutePath}"
+            "-Dtarget.java.executable=${java27Launcher.get().executablePath.asFile.absolutePath}"
         )
     })
 }

@@ -3,32 +3,14 @@ plugins {
     id("aotcache.java-conventions")
 }
 
-val dbEngine = providers.gradleProperty("dbEngine")
-    .getOrElse("h2")
-    .lowercase()
-val aotCacheMode = providers.gradleProperty("aotCache")
-    .getOrElse("compare")
-    .lowercase()
-val configuredJavaVersion = providers.gradleProperty("javaVersion")
-    .getOrElse("27")
-    .toInt()
-
 val bootJarConsumer = configurations.create("bootJarConsumer") {
     isCanBeConsumed = false
     isCanBeResolved = true
-    attributes {
-        attribute(Category.CATEGORY_ATTRIBUTE, objects.named(Category.LIBRARY))
-        attribute(Usage.USAGE_ATTRIBUTE, objects.named("boot-jar"))
-    }
 }
 
 val aotCacheConsumer = configurations.create("aotCacheConsumer") {
     isCanBeConsumed = false
     isCanBeResolved = true
-    attributes {
-        attribute(Category.CATEGORY_ATTRIBUTE, objects.named("aot-cache"))
-        attribute(Usage.USAGE_ATTRIBUTE, objects.named("aot-cache-file"))
-    }
 }
 
 dependencies {
@@ -40,21 +22,24 @@ dependencies {
 }
 
 application {
-    mainClass.set("com.example.aotcache.benchmark.PerfBenchmarkMain")
+    mainClass = "com.example.aotcache.benchmark.PerfBenchmarkMain"
 }
 
-val targetJavaLauncher = javaToolchains.launcherFor {
-    languageVersion.set(JavaLanguageVersion.of(configuredJavaVersion))
-}
+val aotCacheMode = providers.gradleProperty("aotCache")
+    .map { it.lowercase() }
+    .getOrElse("compare")
 
 val perfReportDir = layout.buildDirectory.dir("reports/perf")
+val java27Launcher = javaToolchains.launcherFor {
+    languageVersion = JavaLanguageVersion.of(27)
+}
 
 tasks.register<JavaExec>("perfTest") {
     group = "verification"
-    description = "Runs cold-start TTFR and post-startup latency benchmarks with HTML/SVG and PNG reports."
+    description = "Runs cold-start TTFR and post-startup latency benchmarks."
     classpath = sourceSets["main"].runtimeClasspath
-    mainClass.set(application.mainClass)
-    javaLauncher.set(targetJavaLauncher)
+    mainClass = application.mainClass
+    javaLauncher = java27Launcher
 
     dependsOn(bootJarConsumer)
     if (aotCacheMode != "false") {
@@ -62,17 +47,15 @@ tasks.register<JavaExec>("perfTest") {
     }
 
     jvmArgumentProviders.add(CommandLineArgumentProvider {
-        val args = mutableListOf(
-            "-Djava.awt.headless=true",
-            "-Dstore.app.jar=${bootJarConsumer.singleFile.absolutePath}",
-            "-Dapp.db.engine=$dbEngine",
-            "-Daot.cache.mode=$aotCacheMode",
-            "-Dperf.report.dir=${perfReportDir.get().asFile.absolutePath}",
-            "-Dtarget.java.executable=${targetJavaLauncher.get().executablePath.asFile.absolutePath}"
-        )
-        if (aotCacheMode != "false") {
-            args.add("-Daot.cache.file=${aotCacheConsumer.singleFile.absolutePath}")
+        buildList {
+            add("-Djava.awt.headless=true")
+            add("-Dstore.app.jar=${bootJarConsumer.singleFile.absolutePath}")
+            add("-Daot.cache.mode=$aotCacheMode")
+            add("-Dperf.report.dir=${perfReportDir.get().asFile.absolutePath}")
+            add("-Dtarget.java.executable=${java27Launcher.get().executablePath.asFile.absolutePath}")
+            if (aotCacheMode != "false") {
+                add("-Daot.cache.file=${aotCacheConsumer.singleFile.absolutePath}")
+            }
         }
-        args
     })
 }
