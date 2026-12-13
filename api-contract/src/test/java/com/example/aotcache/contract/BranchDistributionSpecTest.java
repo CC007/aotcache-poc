@@ -18,6 +18,7 @@ import java.util.List;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.within;
 
 class BranchDistributionSpecTest {
@@ -98,6 +99,84 @@ class BranchDistributionSpecTest {
         assertThat(result.passed()).isFalse();
         assertThat(result.violations()).isNotEmpty();
         assertThat(result.violations()).anyMatch(v -> v.contains("ORDER_NOT_FOUND"));
+    }
+
+    @Test
+    void nanAndNonFiniteParametersAndCountsAreRejected() {
+        EnumMap<ExecutionBranch, Long> validCounts = new EnumMap<>(ExecutionBranch.class);
+        for (BranchDistributionSpec.ScenarioSpec spec : BranchDistributionSpec.orderedScenarios()) {
+            validCounts.put(spec.branch(), (long) spec.frequencyWeight());
+        }
+
+        // NaN and non-finite zScore
+        assertThatThrownBy(() -> BranchDistributionSpec.validateObservedCounts(
+                validCounts, Double.NaN, 0.025, 4.5, true
+        )).isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("zScore");
+        assertThatThrownBy(() -> BranchDistributionSpec.validateObservedCounts(
+                validCounts, Double.POSITIVE_INFINITY, 0.025, 4.5, true
+        )).isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("zScore");
+
+        // NaN and non-finite absoluteRatioSlack
+        assertThatThrownBy(() -> BranchDistributionSpec.validateObservedCounts(
+                validCounts, 4.0, Double.NaN, 4.5, true
+        )).isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("absoluteRatioSlack");
+        assertThatThrownBy(() -> BranchDistributionSpec.validateObservedCounts(
+                validCounts, 4.0, Double.POSITIVE_INFINITY, 4.5, true
+        )).isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("absoluteRatioSlack");
+
+        // NaN and non-finite maxReducedChiSquare
+        assertThatThrownBy(() -> BranchDistributionSpec.validateObservedCounts(
+                validCounts, 4.0, 0.025, Double.NaN, true
+        )).isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("maxReducedChiSquare");
+        assertThatThrownBy(() -> BranchDistributionSpec.validateObservedCounts(
+                validCounts, 4.0, 0.025, Double.POSITIVE_INFINITY, true
+        )).isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("maxReducedChiSquare");
+
+        // Non-finite observed counts
+        EnumMap<ExecutionBranch, Number> nanCountMap = new EnumMap<>(ExecutionBranch.class);
+        nanCountMap.put(ExecutionBranch.CATALOG_FAST_HOT_LIST, Double.NaN);
+        assertThatThrownBy(() -> BranchDistributionSpec.validateObservedCounts(nanCountMap))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("Non-finite count");
+
+        EnumMap<ExecutionBranch, Number> infCountMap = new EnumMap<>(ExecutionBranch.class);
+        infCountMap.put(ExecutionBranch.CATALOG_FAST_HOT_LIST, Float.POSITIVE_INFINITY);
+        assertThatThrownBy(() -> BranchDistributionSpec.validateObservedCounts(infCountMap))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("Non-finite count");
+
+        // ScenarioSpec NaN guards
+        assertThatThrownBy(() -> new BranchDistributionSpec.ScenarioSpec(
+                ExecutionBranch.CATALOG_FAST_HOT_LIST,
+                BranchCategory.CATALOG,
+                260,
+                Double.NaN,
+                0.37,
+                "GET",
+                ApiHeaders.PRODUCTS_PATH,
+                200,
+                "summary"
+        )).isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("targetProbability");
+
+        assertThatThrownBy(() -> new BranchDistributionSpec.ScenarioSpec(
+                ExecutionBranch.CATALOG_FAST_HOT_LIST,
+                BranchCategory.CATALOG,
+                260,
+                0.26,
+                Double.NaN,
+                "GET",
+                ApiHeaders.PRODUCTS_PATH,
+                200,
+                "summary"
+        )).isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("withinCategoryShare");
     }
 
     @BeforeProperty

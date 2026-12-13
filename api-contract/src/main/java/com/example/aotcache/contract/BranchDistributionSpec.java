@@ -54,8 +54,11 @@ public final class BranchDistributionSpec {
             if (frequencyWeight <= 0) {
                 throw new IllegalArgumentException("frequencyWeight must be positive");
             }
-            if (targetProbability <= 0.0 || targetProbability >= 1.0) {
-                throw new IllegalArgumentException("targetProbability must be in (0, 1)");
+            if (!Double.isFinite(targetProbability) || targetProbability <= 0.0 || targetProbability >= 1.0) {
+                throw new IllegalArgumentException("targetProbability must be finite and in (0, 1)");
+            }
+            if (!Double.isFinite(withinCategoryShare) || withinCategoryShare <= 0.0 || withinCategoryShare > 1.0) {
+                throw new IllegalArgumentException("withinCategoryShare must be finite and in (0, 1]");
             }
         }
     }
@@ -268,26 +271,32 @@ public final class BranchDistributionSpec {
             boolean requireEveryBranchHit
     ) {
         Objects.requireNonNull(observedCounts, "observedCounts");
-        if (zScore <= 0.0) {
-            throw new IllegalArgumentException("zScore must be positive");
+        if (!Double.isFinite(zScore) || zScore <= 0.0) {
+            throw new IllegalArgumentException("zScore must be finite and positive, got: " + zScore);
         }
-        if (absoluteRatioSlack < 0.0) {
-            throw new IllegalArgumentException("absoluteRatioSlack must be >= 0");
+        if (!Double.isFinite(absoluteRatioSlack) || absoluteRatioSlack < 0.0) {
+            throw new IllegalArgumentException("absoluteRatioSlack must be finite and >= 0, got: " + absoluteRatioSlack);
         }
-        if (maxReducedChiSquare <= 0.0) {
-            throw new IllegalArgumentException("maxReducedChiSquare must be positive");
+        if (!Double.isFinite(maxReducedChiSquare) || maxReducedChiSquare <= 0.0) {
+            throw new IllegalArgumentException("maxReducedChiSquare must be finite and positive, got: " + maxReducedChiSquare);
         }
 
         EnumMap<ExecutionBranch, Long> counts = new EnumMap<>(ExecutionBranch.class);
         long totalSamples = 0L;
         for (ExecutionBranch branch : ExecutionBranch.values()) {
             Number raw = observedCounts.get(branch);
+            if (raw instanceof Double d && !Double.isFinite(d)) {
+                throw new IllegalArgumentException("Non-finite count for branch " + branch + ": " + d);
+            }
+            if (raw instanceof Float f && !Float.isFinite(f)) {
+                throw new IllegalArgumentException("Non-finite count for branch " + branch + ": " + f);
+            }
             long count = raw == null ? 0L : raw.longValue();
-            if (count < 0L) {
-                throw new IllegalArgumentException("Negative count for branch " + branch + ": " + count);
+            if (count < 0L || (raw != null && raw.doubleValue() < 0.0)) {
+                throw new IllegalArgumentException("Negative count for branch " + branch + ": " + raw);
             }
             counts.put(branch, count);
-            totalSamples += count;
+            totalSamples = Math.addExact(totalSamples, count);
         }
 
         if (totalSamples <= 0L) {
