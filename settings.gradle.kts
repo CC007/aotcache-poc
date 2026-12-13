@@ -1,4 +1,13 @@
 plugins {
     id("org.gradle.toolchains.foojay-resolver-convention") version "1.0.0"
 }
+
 rootProject.name = "aotcache-poc"
+
+include(
+    ":api-contract",
+    ":process-launcher",
+    ":store-app",
+    ":integration-tests",
+    ":perf-benchmark"
+)
