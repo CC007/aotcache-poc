@@ -3,12 +3,12 @@ plugins {
     id("aotcache.java-conventions")
 }
 
-val bootJarConsumer = configurations.create("bootJarConsumer") {
+val bootJar = configurations.create("bootJar") {
     isCanBeConsumed = false
     isCanBeResolved = true
 }
 
-val aotCacheConsumer = configurations.create("aotCacheConsumer") {
+val aotCache = configurations.create("aotCache") {
     isCanBeConsumed = false
     isCanBeResolved = true
 }
@@ -17,8 +17,8 @@ dependencies {
     implementation(project(":api-contract"))
     implementation(project(":process-launcher"))
 
-    bootJarConsumer(project(path = ":store-app", configuration = "bootJarArtifact"))
-    aotCacheConsumer(project(path = ":integration-tests", configuration = "aotCacheArtifact"))
+    bootJar(project(path = ":store-app", configuration = "bootJarArtifact"))
+    aotCache(project(path = ":integration-tests", configuration = "aotCacheArtifact"))
 }
 
 application {
@@ -30,31 +30,27 @@ val aotCacheMode = providers.gradleProperty("aotCache")
     .getOrElse("compare")
 
 val perfReportDir = layout.buildDirectory.dir("reports/perf")
-val java27Launcher = javaToolchains.launcherFor {
-    languageVersion = JavaLanguageVersion.of(27)
-}
 
 tasks.register<JavaExec>("perfTest") {
     group = "verification"
     description = "Runs cold-start TTFR and post-startup latency benchmarks."
-    classpath = sourceSets["main"].runtimeClasspath
+    classpath = sourceSets.main.get().runtimeClasspath
     mainClass = application.mainClass
-    javaLauncher = java27Launcher
+    javaLauncher = javaToolchains.launcherFor(java.toolchain)
 
-    dependsOn(bootJarConsumer)
+    dependsOn(bootJar)
     if (aotCacheMode != "false") {
-        dependsOn(aotCacheConsumer)
+        dependsOn(aotCache)
     }
 
     jvmArgumentProviders.add(CommandLineArgumentProvider {
         buildList {
             add("-Djava.awt.headless=true")
-            add("-Dstore.app.jar=${bootJarConsumer.singleFile.absolutePath}")
+            add("-Dstore.app.jar=${bootJar.singleFile.absolutePath}")
             add("-Daot.cache.mode=$aotCacheMode")
             add("-Dperf.report.dir=${perfReportDir.get().asFile.absolutePath}")
-            add("-Dtarget.java.executable=${java27Launcher.get().executablePath.asFile.absolutePath}")
             if (aotCacheMode != "false") {
-                add("-Daot.cache.file=${aotCacheConsumer.singleFile.absolutePath}")
+                add("-Daot.cache.file=${aotCache.singleFile.absolutePath}")
             }
         }
     })

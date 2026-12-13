@@ -12,7 +12,7 @@ val bootJarArtifact = configurations.create("bootJarArtifact") {
     isCanBeResolved = false
 }
 
-val aotCacheConsumer = configurations.create("aotCacheConsumer") {
+val aotCache = configurations.create("aotCache") {
     isCanBeConsumed = false
     isCanBeResolved = true
 }
@@ -32,7 +32,7 @@ dependencies {
     testRuntimeOnly(libs.byte.buddy.agent)
     testImplementation(libs.spring.boot.starter.test)
 
-    aotCacheConsumer(project(path = ":integration-tests", configuration = "aotCacheArtifact"))
+    aotCache(project(path = ":integration-tests", configuration = "aotCacheArtifact"))
 }
 
 val bootJarTask = tasks.named<BootJar>("bootJar") {
@@ -43,18 +43,14 @@ artifacts {
     add(bootJarArtifact.name, bootJarTask)
 }
 
-val aotCacheEnabled = providers.gradleProperty("aotCache")
-    .map { it.equals("true", ignoreCase = true) }
-    .getOrElse(false)
-
 tasks.named<BootRun>("bootRun") {
-    if (aotCacheEnabled) {
+    if (providers.gradleProperty("aotCache").orNull.toBoolean()) {
         // Launch the packaged bootJar so the runtime classpath matches the layout trained in :integration-tests:test.
-        dependsOn(bootJarTask, aotCacheConsumer)
+        dependsOn(bootJarTask, aotCache)
         classpath = files(bootJarTask)
         mainClass = "org.springframework.boot.loader.launch.JarLauncher"
         jvmArgumentProviders.add(CommandLineArgumentProvider {
-            listOf("-XX:AOTCache=${aotCacheConsumer.singleFile.absolutePath}")
+            listOf("-XX:AOTCache=${aotCache.singleFile.absolutePath}")
         })
     }
 }

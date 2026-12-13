@@ -2,7 +2,7 @@ plugins {
     id("aotcache.java-conventions")
 }
 
-val bootJarConsumer = configurations.create("bootJarConsumer") {
+val bootJar = configurations.create("bootJar") {
     isCanBeConsumed = false
     isCanBeResolved = true
 }
@@ -15,29 +15,19 @@ val aotCacheArtifact = configurations.create("aotCacheArtifact") {
 dependencies {
     testImplementation(project(":api-contract"))
     testImplementation(project(":process-launcher"))
-    bootJarConsumer(project(path = ":store-app", configuration = "bootJarArtifact"))
+    bootJar(project(path = ":store-app", configuration = "bootJarArtifact"))
 }
 
-val aotOutputDir = layout.buildDirectory.dir("aot")
-val aotCacheFile = aotOutputDir.map { it.file("store-app.aot") }
-val java27Launcher = javaToolchains.launcherFor {
-    languageVersion = JavaLanguageVersion.of(27)
-}
+val aotCacheFile = layout.buildDirectory.file("aot/store-app.aot")
 
 val testTask = tasks.named<Test>("test") {
-    inputs.files(bootJarConsumer).withPathSensitivity(PathSensitivity.RELATIVE)
-    outputs.dir(aotOutputDir)
-
-    doFirst {
-        aotOutputDir.get().asFile.mkdirs()
-    }
+    inputs.files(bootJar).withPathSensitivity(PathSensitivity.RELATIVE)
+    outputs.file(aotCacheFile)
 
     jvmArgumentProviders.add(CommandLineArgumentProvider {
         listOf(
-            "-Dstore.app.jar=${bootJarConsumer.singleFile.absolutePath}",
-            "-Daot.output.dir=${aotOutputDir.get().asFile.absolutePath}",
-            "-Daot.cache.file=${aotCacheFile.get().asFile.absolutePath}",
-            "-Dtarget.java.executable=${java27Launcher.get().executablePath.asFile.absolutePath}"
+            "-Dstore.app.jar=${bootJar.singleFile.absolutePath}",
+            "-Daot.cache.file=${aotCacheFile.get().asFile.absolutePath}"
         )
     })
 }

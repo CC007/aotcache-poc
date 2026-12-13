@@ -49,11 +49,8 @@ tasks.withType<JavaCompile>().configureEach {
 }
 
 tasks.withType<Test>().configureEach {
-    useJUnitPlatform {
-        includeEngines("junit-jupiter", "jqwik")
-    }
+    useJUnitPlatform()
     systemProperty("net.bytebuddy.experimental", "true")
-    systemProperty("jqwik.database", layout.buildDirectory.file("jqwik-database").get().asFile.absolutePath)
 }
 
 tasks.withType<JavaExec>().configureEach {
