@@ -151,6 +151,39 @@ class BranchDistributionSpecTest {
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("Non-finite count");
 
+        Number customNanNumber = new Number() {
+            @Override
+            public int intValue() {
+                return 1;
+            }
+
+            @Override
+            public long longValue() {
+                return 1L;
+            }
+
+            @Override
+            public float floatValue() {
+                return Float.NaN;
+            }
+
+            @Override
+            public double doubleValue() {
+                return Double.NaN;
+            }
+        };
+        EnumMap<ExecutionBranch, Number> customNanMap = new EnumMap<>(ExecutionBranch.class);
+        customNanMap.put(ExecutionBranch.CATALOG_FAST_HOT_LIST, customNanNumber);
+        assertThatThrownBy(() -> BranchDistributionSpec.validateObservedCounts(customNanMap))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("Non-finite count");
+
+        EnumMap<ExecutionBranch, Number> fractionalMap = new EnumMap<>(ExecutionBranch.class);
+        fractionalMap.put(ExecutionBranch.CATALOG_FAST_HOT_LIST, 12.5);
+        assertThatThrownBy(() -> BranchDistributionSpec.validateObservedCounts(fractionalMap))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("Non-integral");
+
         // ScenarioSpec NaN guards
         assertThatThrownBy(() -> new BranchDistributionSpec.ScenarioSpec(
                 ExecutionBranch.CATALOG_FAST_HOT_LIST,

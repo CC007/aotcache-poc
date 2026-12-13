@@ -197,7 +197,7 @@ class ContractDtoSerializationTest {
                 "/tmp/aotcache/sqlite/store.db",
                 "27",
                 true,
-                List.of("-XX:AOTCache=/workspace/integration-tests/build/aot/store-app-sqlite.aot")
+                List.of("-XX:AOTCache=/workspace/integration-tests/build/aot/store-app.aot")
         );
         String healthJson = mapper.writeValueAsString(health);
         assertThat(healthJson).contains("\"databaseEngine\":\"sqlite\"");

@@ -36,10 +36,6 @@ public enum DatabaseEngine {
         return hibernateDialect;
     }
 
-    public String defaultAotCacheFileName() {
-        return "store-app-" + propertyValue + ".aot";
-    }
-
     @JsonCreator
     public static DatabaseEngine fromString(String raw) {
         if (raw == null || raw.isBlank()) {

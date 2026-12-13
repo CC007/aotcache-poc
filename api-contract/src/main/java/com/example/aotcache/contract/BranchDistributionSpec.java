@@ -283,18 +283,12 @@ public final class BranchDistributionSpec {
 
         EnumMap<ExecutionBranch, Long> counts = new EnumMap<>(ExecutionBranch.class);
         long totalSamples = 0L;
+        for (Map.Entry<ExecutionBranch, ? extends Number> entry : observedCounts.entrySet()) {
+            Objects.requireNonNull(entry.getKey(), "observedCounts must not contain a null ExecutionBranch key");
+        }
         for (ExecutionBranch branch : ExecutionBranch.values()) {
             Number raw = observedCounts.get(branch);
-            if (raw instanceof Double d && !Double.isFinite(d)) {
-                throw new IllegalArgumentException("Non-finite count for branch " + branch + ": " + d);
-            }
-            if (raw instanceof Float f && !Float.isFinite(f)) {
-                throw new IllegalArgumentException("Non-finite count for branch " + branch + ": " + f);
-            }
-            long count = raw == null ? 0L : raw.longValue();
-            if (count < 0L || (raw != null && raw.doubleValue() < 0.0)) {
-                throw new IllegalArgumentException("Negative count for branch " + branch + ": " + raw);
-            }
+            long count = extractValidCount(branch, raw);
             counts.put(branch, count);
             totalSamples = Math.addExact(totalSamples, count);
         }
@@ -399,5 +393,23 @@ public final class BranchDistributionSpec {
                 Collections.unmodifiableList(evaluations),
                 Collections.unmodifiableList(violations)
         );
+    }
+
+    private static long extractValidCount(ExecutionBranch branch, Number raw) {
+        if (raw == null) {
+            return 0L;
+        }
+        double asDouble = raw.doubleValue();
+        if (!Double.isFinite(asDouble)) {
+            throw new IllegalArgumentException("Non-finite count for branch " + branch + ": " + raw);
+        }
+        long count = raw.longValue();
+        if (count < 0L || asDouble < 0.0) {
+            throw new IllegalArgumentException("Negative count for branch " + branch + ": " + raw);
+        }
+        if ((raw instanceof Double || raw instanceof Float) && asDouble != (double) count) {
+            throw new IllegalArgumentException("Non-integral or out-of-range count for branch " + branch + ": " + raw);
+        }
+        return count;
     }
 }

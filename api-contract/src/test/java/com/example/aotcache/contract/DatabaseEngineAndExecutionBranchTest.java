@@ -25,7 +25,6 @@ class DatabaseEngineAndExecutionBranchTest {
         assertThat(DatabaseEngine.H2.propertyValue()).isEqualTo("h2");
         assertThat(DatabaseEngine.H2.driverClassName()).isEqualTo("org.h2.Driver");
         assertThat(DatabaseEngine.H2.hibernateDialect()).isEqualTo("org.hibernate.dialect.H2Dialect");
-        assertThat(DatabaseEngine.H2.defaultAotCacheFileName()).isEqualTo("store-app-h2.aot");
     }
 
     @ParameterizedTest
@@ -35,7 +34,6 @@ class DatabaseEngineAndExecutionBranchTest {
         assertThat(DatabaseEngine.SQLITE.propertyValue()).isEqualTo("sqlite");
         assertThat(DatabaseEngine.SQLITE.driverClassName()).isEqualTo("org.sqlite.JDBC");
         assertThat(DatabaseEngine.SQLITE.hibernateDialect()).isEqualTo("org.hibernate.community.dialect.SQLiteDialect");
-        assertThat(DatabaseEngine.SQLITE.defaultAotCacheFileName()).isEqualTo("store-app-sqlite.aot");
     }
 
     @ParameterizedTest
