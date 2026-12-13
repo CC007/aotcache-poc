@@ -1,11 +1,4 @@
-import org.gradle.api.artifacts.VersionCatalogsExtension
-import org.gradle.api.tasks.JavaExec
-import org.gradle.api.tasks.compile.JavaCompile
-import org.gradle.api.tasks.testing.Test
-import org.gradle.jvm.toolchain.JavaLanguageVersion
-import org.gradle.kotlin.dsl.dependencies
-import org.gradle.kotlin.dsl.getByType
-import org.gradle.kotlin.dsl.withType
+import org.gradle.accessors.dm.LibrariesForLibs
 
 plugins {
     java
@@ -18,20 +11,17 @@ repositories {
     mavenCentral()
 }
 
-val libs = extensions.getByType<VersionCatalogsExtension>().named("libs")
-val configuredJavaVersion = providers.gradleProperty("javaVersion")
-    .getOrElse("27")
-    .toInt()
+val libs = the<LibrariesForLibs>()
 
 java {
     toolchain {
-        languageVersion.set(JavaLanguageVersion.of(configuredJavaVersion))
+        languageVersion = JavaLanguageVersion.of(27)
     }
 }
 
-val asmVersion = libs.findVersion("asm").get().requiredVersion
-val byteBuddyVersion = libs.findVersion("byte-buddy").get().requiredVersion
-val hibernateVersion = libs.findVersion("hibernate").get().requiredVersion
+val asmVersion = libs.versions.asm.get()
+val byteBuddyVersion = libs.versions.byte.buddy.get()
+val hibernateVersion = libs.versions.hibernate.get()
 
 configurations.configureEach {
     resolutionStrategy.eachDependency {
@@ -46,11 +36,11 @@ configurations.configureEach {
 }
 
 dependencies {
-    testImplementation(platform(libs.findLibrary("junit-bom").get()))
-    testImplementation(libs.findLibrary("junit-jupiter").get())
-    testImplementation(libs.findLibrary("assertj-core").get())
-    testImplementation(libs.findLibrary("jqwik").get())
-    testRuntimeOnly(libs.findLibrary("junit-platform-launcher").get())
+    testImplementation(platform(libs.junit.bom))
+    testImplementation(libs.junit.jupiter)
+    testImplementation(libs.assertj.core)
+    testImplementation(libs.jqwik)
+    testRuntimeOnly(libs.junit.platform.launcher)
 }
 
 tasks.withType<JavaCompile>().configureEach {
@@ -63,11 +53,9 @@ tasks.withType<Test>().configureEach {
         includeEngines("junit-jupiter", "jqwik")
     }
     systemProperty("net.bytebuddy.experimental", "true")
-    systemProperty("file.encoding", "UTF-8")
     systemProperty("jqwik.database", layout.buildDirectory.file("jqwik-database").get().asFile.absolutePath)
 }
 
 tasks.withType<JavaExec>().configureEach {
     systemProperty("net.bytebuddy.experimental", "true")
-    systemProperty("file.encoding", "UTF-8")
 }
