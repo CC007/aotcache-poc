@@ -45,14 +45,31 @@ artifacts {
     add(bootJarArtifact.name, bootJarTask)
 }
 
+val dbEngine = providers.gradleProperty("dbEngine")
+    .map { it.trim().lowercase() }
+    .orElse("h2")
+
+val aotCacheEnabled = providers.gradleProperty("aotCache")
+    .map { it.trim().equals("true", ignoreCase = true) }
+    .orElse(false)
+
 tasks.named<BootRun>("bootRun") {
-    if (providers.gradleProperty("aotCache").orNull.toBoolean()) {
+    val selectedEngine = dbEngine.get()
+    val useAotCache = aotCacheEnabled.get()
+
+    jvmArgumentProviders.add(CommandLineArgumentProvider {
+        buildList {
+            add("-Dapp.db.engine=$selectedEngine")
+            if (useAotCache) {
+                add("-XX:AOTCache=${aotCache.singleFile.absolutePath}")
+            }
+        }
+    })
+
+    if (useAotCache) {
         // Launch the packaged bootJar so the runtime classpath matches the layout trained in :integration-tests:test.
         dependsOn(bootJarTask, aotCache)
         classpath = files(bootJarTask)
         mainClass = "org.springframework.boot.loader.launch.JarLauncher"
-        jvmArgumentProviders.add(CommandLineArgumentProvider {
-            listOf("-XX:AOTCache=${aotCache.singleFile.absolutePath}")
-        })
     }
 }
