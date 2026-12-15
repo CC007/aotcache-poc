@@ -23,13 +23,13 @@ public record HealthMetadataResponse(
         String status,
         @JsonAlias({"startupEpochMillis", "startedAtEpochMillis", "startupEpochMs", "startupTimestampMillis"})
         Long startupEpochMillis,
-        @JsonAlias({"startupNanos", "startedAtNanos", "jvmStartupNanos"})
+        @JsonAlias({"startupNanos", "startupNanoTime", "startedAtNanos", "jvmStartupNanos"})
         Long startupNanos,
         @JsonAlias({"dbEngine", "databaseEngine", "engine"})
         String dbEngine,
         @JsonAlias({"dbFilePath", "databaseFilePath", "dbPath", "dbDir"})
         String dbFilePath,
-        @JsonAlias({"jvmAotFlags", "aotFlags", "activeAotFlags", "jvmFlags"})
+        @JsonAlias({"jvmAotFlags", "jvmAotArguments", "aotFlags", "activeAotFlags", "jvmFlags"})
         List<String> jvmAotFlags
 ) {
 

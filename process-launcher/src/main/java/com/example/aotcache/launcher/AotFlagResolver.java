@@ -178,27 +178,66 @@ public final class AotFlagResolver {
     }
 
     private static boolean executeAotCacheOutputProbe(Path javaExecutable) {
+        return executeAotCacheOutputProbe(javaExecutable, PROBE_TIMEOUT);
+    }
+
+    static boolean executeAotCacheOutputProbe(Path javaExecutable, Duration timeout) {
+        Objects.requireNonNull(javaExecutable, "javaExecutable must not be null");
+        Objects.requireNonNull(timeout, "timeout must not be null");
+
+        Path probeOutputFile = null;
+        Process process = null;
         try {
-            // Query HotSpot VM flags via -XX:+PrintFlagsFinal -version to check whether AOTCacheOutput exists
-            Process process = new ProcessBuilder(
+            probeOutputFile = Files.createTempFile("aot-flag-probe-", ".log");
+            // Query HotSpot VM flags via -XX:+PrintFlagsFinal -version, redirecting output to disk so
+            // waitFor(timeout) cannot be blocked by an unread pipe or hung launcher process.
+            process = new ProcessBuilder(
                     javaExecutable.toString(),
                     "-XX:+PrintFlagsFinal",
                     "-version"
-            ).redirectErrorStream(true).start();
+            ).redirectErrorStream(true)
+                    .redirectOutput(probeOutputFile.toFile())
+                    .start();
 
-            byte[] outputBytes = process.getInputStream().readAllBytes();
-            boolean finished = process.waitFor(PROBE_TIMEOUT.toMillis(), TimeUnit.MILLISECONDS);
+            long timeoutMs = Math.max(1L, timeout.toMillis());
+            boolean finished = process.waitFor(timeoutMs, TimeUnit.MILLISECONDS);
             if (!finished) {
-                process.destroyForcibly();
+                terminateProbeProcess(process);
                 return false;
             }
-            String output = new String(outputBytes, StandardCharsets.UTF_8);
+            String output = Files.readString(probeOutputFile, StandardCharsets.UTF_8);
             return output.contains("AOTCacheOutput");
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
+            terminateProbeProcess(process);
             return false;
         } catch (IOException e) {
+            terminateProbeProcess(process);
             return false;
+        } finally {
+            if (probeOutputFile != null) {
+                try {
+                    Files.deleteIfExists(probeOutputFile);
+                } catch (IOException ignored) {
+                }
+            }
+        }
+    }
+
+    private static void terminateProbeProcess(Process process) {
+        if (process == null || !process.isAlive()) {
+            return;
+        }
+        process.destroyForcibly();
+        boolean interrupted = Thread.interrupted();
+        try {
+            process.waitFor(2, TimeUnit.SECONDS);
+        } catch (InterruptedException ie) {
+            interrupted = true;
+        } finally {
+            if (interrupted) {
+                Thread.currentThread().interrupt();
+            }
         }
     }
 }
