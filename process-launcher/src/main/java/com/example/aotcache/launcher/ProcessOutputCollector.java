@@ -15,11 +15,13 @@ import java.util.ArrayList;
 import java.util.Deque;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
+import java.util.concurrent.atomic.AtomicReference;
 
 /**
  * Streams stdout and stderr of a spawned JVM process simultaneously into bounded in-memory ring buffers
  * and persistent log files under {@code build/}, preventing OS pipe buffer deadlocks and preserving
- * startup/AOT diagnostic messages.
+ * startup/AOT diagnostic messages even if disk persistence fails.
  */
 public final class ProcessOutputCollector implements AutoCloseable {
 
@@ -29,6 +31,7 @@ public final class ProcessOutputCollector implements AutoCloseable {
     private final Path stderrLogFile;
     private final RingLineBuffer stdoutBuffer;
     private final RingLineBuffer stderrBuffer;
+    private final AtomicReference<IOException> persistenceFailure = new AtomicReference<>();
     private final Thread stdoutReaderThread;
     private final Thread stderrReaderThread;
 
@@ -49,13 +52,13 @@ public final class ProcessOutputCollector implements AutoCloseable {
             throw new IllegalArgumentException("maxRingLines must be > 0");
         }
 
+        Path normalizedDir = logDirectory.toAbsolutePath().normalize();
+        this.stdoutLogFile = normalizedDir.resolve(filePrefix + "-stdout.log");
+        this.stderrLogFile = normalizedDir.resolve(filePrefix + "-stderr.log");
         try {
-            Path normalizedDir = logDirectory.toAbsolutePath().normalize();
             Files.createDirectories(normalizedDir);
-            this.stdoutLogFile = normalizedDir.resolve(filePrefix + "-stdout.log");
-            this.stderrLogFile = normalizedDir.resolve(filePrefix + "-stderr.log");
         } catch (IOException e) {
-            throw new ProcessLaunchException("Failed to create process log directory: " + logDirectory, e);
+            recordPersistenceFailure(e);
         }
 
         this.stdoutBuffer = new RingLineBuffer(maxRingLines);
@@ -94,12 +97,28 @@ public final class ProcessOutputCollector implements AutoCloseable {
     }
 
     /**
-     * Formats a concise diagnostic summary containing log file paths and recent stdout/stderr tails.
+     * Returns the first disk log-persistence failure encountered while streaming process output, if any.
+     * In-memory ring buffers continue draining process stdout/stderr even when log persistence fails.
+     */
+    public Optional<IOException> persistenceFailure() {
+        return Optional.ofNullable(persistenceFailure.get());
+    }
+
+    /**
+     * Formats a concise diagnostic summary containing log file paths, any log persistence error,
+     * and recent stdout/stderr tails.
      */
     public String formatDiagnostics() {
         StringBuilder sb = new StringBuilder(512);
         sb.append("stdoutLog=").append(stdoutLogFile)
                 .append(", stderrLog=").append(stderrLogFile);
+        IOException logError = persistenceFailure.get();
+        if (logError != null) {
+            sb.append(", logPersistenceError=")
+                    .append(logError.getClass().getSimpleName())
+                    .append(": ")
+                    .append(logError.getMessage());
+        }
         List<String> errLines = recentStderrLines();
         if (!errLines.isEmpty()) {
             sb.append(System.lineSeparator()).append("--- Recent STDERR ---").append(System.lineSeparator());
@@ -139,24 +158,65 @@ public final class ProcessOutputCollector implements AutoCloseable {
         }
     }
 
-    private static void pumpStream(InputStream stream, Path logFile, RingLineBuffer ringBuffer) {
-        try (BufferedReader reader = new BufferedReader(new InputStreamReader(stream, StandardCharsets.UTF_8));
-             BufferedWriter writer = Files.newBufferedWriter(
-                     logFile,
-                     StandardCharsets.UTF_8,
-                     StandardOpenOption.CREATE,
-                     StandardOpenOption.TRUNCATE_EXISTING,
-                     StandardOpenOption.WRITE
-             )) {
+    private void pumpStream(InputStream stream, Path logFile, RingLineBuffer ringBuffer) {
+        BufferedWriter writer = openLogWriter(logFile);
+        try (BufferedReader reader = new BufferedReader(new InputStreamReader(stream, StandardCharsets.UTF_8))) {
             String line;
             while ((line = reader.readLine()) != null) {
                 ringBuffer.append(line);
-                writer.write(line);
-                writer.newLine();
-                writer.flush();
+                if (writer != null) {
+                    try {
+                        writer.write(line);
+                        writer.newLine();
+                        writer.flush();
+                    } catch (IOException writeError) {
+                        recordPersistenceFailure(writeError);
+                        closeQuietly(writer);
+                        writer = null;
+                    }
+                }
             }
         } catch (IOException ignored) {
-            // Stream closed on process termination
+            // Process pipe stream closed on process termination
+        } finally {
+            if (writer != null) {
+                try {
+                    writer.close();
+                } catch (IOException closeError) {
+                    recordPersistenceFailure(closeError);
+                }
+            }
+        }
+    }
+
+    private BufferedWriter openLogWriter(Path logFile) {
+        try {
+            return Files.newBufferedWriter(
+                    logFile,
+                    StandardCharsets.UTF_8,
+                    StandardOpenOption.CREATE,
+                    StandardOpenOption.TRUNCATE_EXISTING,
+                    StandardOpenOption.WRITE
+            );
+        } catch (IOException openError) {
+            recordPersistenceFailure(openError);
+            return null;
+        }
+    }
+
+    private void recordPersistenceFailure(IOException error) {
+        if (!persistenceFailure.compareAndSet(null, error)) {
+            IOException first = persistenceFailure.get();
+            if (first != null && first != error) {
+                first.addSuppressed(error);
+            }
+        }
+    }
+
+    private static void closeQuietly(BufferedWriter writer) {
+        try {
+            writer.close();
+        } catch (IOException ignored) {
         }
     }
 
