@@ -1,0 +1,27 @@
+spring:
+  application:
+    name: store-app
+  lifecycle:
+    timeout-per-shutdown-phase: 15s
+  jpa:
+    open-in-view: false
+    properties:
+      hibernate:
+        jdbc:
+          time_zone: UTC
+
+server:
+  address: 0.0.0.0
+  port: 8080
+  shutdown: graceful
+
+management:
+  server:
+    address: 127.0.0.1
+  endpoints:
+    web:
+      exposure:
+        include: health,info,shutdown
+  endpoint:
+    shutdown:
+      access: unrestricted
