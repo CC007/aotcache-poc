@@ -108,10 +108,13 @@ public final class TestHttpServerMain {
             String json = "{"
                     + "\"status\":\"UP\","
                     + "\"startupEpochMillis\":" + startupEpochMillis + ","
-                    + "\"startupNanos\":" + startupNanos + ","
-                    + "\"dbEngine\":\"" + escapeJson(finalDbEngine) + "\","
-                    + "\"dbFilePath\":\"" + escapeJson(finalDbDir) + "\","
-                    + "\"jvmAotFlags\":[" + flagsJson + "]"
+                    + "\"startupNanoTime\":" + startupNanos + ","
+                    + "\"readyEpochMillis\":" + System.currentTimeMillis() + ","
+                    + "\"databaseEngine\":\"" + escapeJson(finalDbEngine) + "\","
+                    + "\"databaseFilePath\":\"" + escapeJson(finalDbDir) + "\","
+                    + "\"javaVersion\":\"" + escapeJson(Runtime.version().toString()) + "\","
+                    + "\"aotCacheActive\":" + (!aotFlags.isEmpty()) + ","
+                    + "\"jvmAotArguments\":[" + flagsJson + "]"
                     + "}";
             byte[] payload = json.getBytes(StandardCharsets.UTF_8);
             exchange.getResponseHeaders().add("Content-Type", "application/json");

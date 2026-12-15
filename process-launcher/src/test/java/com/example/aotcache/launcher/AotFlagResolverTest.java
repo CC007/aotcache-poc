@@ -198,4 +198,54 @@ class AotFlagResolverTest {
         assertThatThrownBy(() -> DatabaseEngine.fromString("postgres"))
                 .isInstanceOf(IllegalArgumentException.class);
     }
+
+    @Test
+    void probeEnforcesTimeoutBeforeReadingOutputWhenLauncherHangs() throws IOException {
+        Path hangingLauncher = tempDir.resolve("hanging-java.sh");
+        Files.writeString(
+                hangingLauncher,
+                "#!/usr/bin/env sh\necho \"partial-output-without-eof\"\nsleep 30\n",
+                StandardCharsets.UTF_8
+        );
+        hangingLauncher.toFile().setExecutable(true);
+
+        long t0 = System.nanoTime();
+        boolean supported = AotFlagResolver.executeAotCacheOutputProbe(
+                hangingLauncher, java.time.Duration.ofMillis(120));
+        long elapsedMillis = java.util.concurrent.TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - t0);
+
+        assertThat(supported).isFalse();
+        assertThat(elapsedMillis).isLessThan(5_000L);
+    }
+
+    @Test
+    void healthMetadataRecognizesApiContractFieldNames() {
+        com.example.aotcache.contract.HealthMetadataResponse contractDto =
+                new com.example.aotcache.contract.HealthMetadataResponse(
+                        "UP",
+                        1_700_000_000_000L,
+                        987_654_321L,
+                        1_700_000_000_050L,
+                        com.example.aotcache.contract.DatabaseEngine.SQLITE,
+                        "/tmp/store.db",
+                        "27",
+                        true,
+                        List.of("-XX:AOTCache=/tmp/store-app-sqlite.aot")
+                );
+
+        String serializedJson;
+        try {
+            serializedJson = new com.fasterxml.jackson.databind.ObjectMapper().writeValueAsString(contractDto);
+        } catch (com.fasterxml.jackson.core.JsonProcessingException e) {
+            throw new AssertionError(e);
+        }
+
+        HealthMetadataResponse parsed = HealthMetadataResponse.fromJsonOrFallback(serializedJson);
+        assertThat(parsed.status()).isEqualTo("UP");
+        assertThat(parsed.startupEpochMillis()).isEqualTo(1_700_000_000_000L);
+        assertThat(parsed.startupNanos()).isEqualTo(987_654_321L);
+        assertThat(parsed.dbEngine()).isEqualTo("sqlite");
+        assertThat(parsed.dbFilePath()).isEqualTo("/tmp/store.db");
+        assertThat(parsed.jvmAotFlags()).containsExactly("-XX:AOTCache=/tmp/store-app-sqlite.aot");
+    }
 }
