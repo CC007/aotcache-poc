@@ -1,0 +1,215 @@
+package com.example.aotcache.store.web;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.example.aotcache.contract.ApiErrorResponse;
+import com.example.aotcache.contract.ApiHeaders;
+import com.example.aotcache.contract.CatalogPageResponse;
+import com.example.aotcache.contract.ExecutionBranch;
+import com.example.aotcache.contract.HealthMetadataResponse;
+import com.example.aotcache.contract.ProductDetailResponse;
+import com.example.aotcache.contract.ProductSort;
+import com.example.aotcache.contract.ProductStatus;
+import com.example.aotcache.contract.ProductSummaryResponse;
+import com.example.aotcache.store.seed.StoreDataSeeder;
+import com.example.aotcache.store.service.HealthService;
+import java.math.BigDecimal;
+import java.nio.file.Path;
+import java.util.Comparator;
+import java.util.List;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.web.client.TestRestTemplate;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+class CatalogAndHealthControllerIntegrationTest {
+
+    @TempDir
+    static Path tempDbDir;
+
+    @DynamicPropertySource
+    static void registerProperties(DynamicPropertyRegistry registry) {
+        registry.add("store.db.dir", () -> tempDbDir.toAbsolutePath().toString());
+        registry.add("store.db.clean-on-startup", () -> "true");
+        registry.add("store.db.seed-on-startup", () -> "true");
+    }
+
+    @Autowired
+    private TestRestTemplate restTemplate;
+
+    @Autowired
+    private HealthService healthService;
+
+    @Test
+    void getApiHealthReturns200WithStartupEpochAndRuntimeMetadata() {
+        ResponseEntity<HealthMetadataResponse> response =
+                restTemplate.getForEntity(ApiHeaders.HEALTH_PATH, HealthMetadataResponse.class);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+        HealthMetadataResponse body = response.getBody();
+        assertThat(body).isNotNull();
+        assertThat(body.status()).isEqualTo("UP");
+        assertThat(body.startupEpochMillis()).isPositive();
+        assertThat(body.readyEpochMillis()).isGreaterThanOrEqualTo(body.startupEpochMillis());
+        assertThat(body.javaVersion()).startsWith("27");
+        assertThat(body.jvmAotArguments()).isNotNull();
+
+        assertThat(healthService.getConfiguredDriverClassName()).isEqualTo("org.h2.Driver");
+        assertThat(healthService.getConfiguredJdbcUrl()).startsWith("jdbc:h2:file:");
+    }
+
+    @Test
+    void getProductsWithoutFilterEmitsCatalogFastHotListBranch() {
+        ResponseEntity<CatalogPageResponse> response =
+                restTemplate.getForEntity(ApiHeaders.PRODUCTS_PATH, CatalogPageResponse.class);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(response.getHeaders().getFirst(ApiHeaders.EXECUTION_BRANCH))
+                .isEqualTo(ExecutionBranch.CATALOG_FAST_HOT_LIST.headerValue());
+
+        CatalogPageResponse page = response.getBody();
+        assertThat(page).isNotNull();
+        assertThat(page.hotList()).isTrue();
+        assertThat(page.totalElements()).isEqualTo(StoreDataSeeder.FEATURED_PRODUCT_COUNT);
+        assertThat(page.items()).hasSize(StoreDataSeeder.FEATURED_PRODUCT_COUNT);
+        assertThat(page.categoryFilter()).isNull();
+        assertThat(page.minPrice()).isNull();
+        assertThat(page.maxPrice()).isNull();
+        assertThat(page.sort()).isEqualTo(ProductSort.POPULARITY);
+        assertThat(page.items()).allSatisfy(item -> {
+            assertThat(item.featured()).isTrue();
+            assertThat(item.status()).isEqualTo(ProductStatus.ACTIVE);
+            assertThat(item.availableStock()).isPositive();
+            assertThat(item.popularityScore()).isGreaterThanOrEqualTo(75);
+        });
+        assertThat(page.items())
+                .isSortedAccordingTo(Comparator.comparingInt(ProductSummaryResponse::popularityScore).reversed()
+                        .thenComparing(ProductSummaryResponse::sku));
+    }
+
+    @Test
+    void getProductsWithCategoryPriceRangeAndSortEmitsCatalogFilteredSortedBranch() {
+        String url = ApiHeaders.PRODUCTS_PATH + "?category=electronics&minPrice=25.00&maxPrice=350.00&sort=PRICE_ASC";
+        ResponseEntity<CatalogPageResponse> ascResponse =
+                restTemplate.getForEntity(url, CatalogPageResponse.class);
+
+        assertThat(ascResponse.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(ascResponse.getHeaders().getFirst(ApiHeaders.EXECUTION_BRANCH))
+                .isEqualTo(ExecutionBranch.CATALOG_FILTERED_SORTED.headerValue());
+
+        CatalogPageResponse ascPage = ascResponse.getBody();
+        assertThat(ascPage).isNotNull();
+        assertThat(ascPage.hotList()).isFalse();
+        assertThat(ascPage.categoryFilter()).isEqualTo("ELECTRONICS");
+        assertThat(ascPage.minPrice()).isEqualByComparingTo("25.00");
+        assertThat(ascPage.maxPrice()).isEqualByComparingTo("350.00");
+        assertThat(ascPage.sort()).isEqualTo(ProductSort.PRICE_ASC);
+        assertThat(ascPage.items()).isNotEmpty();
+        assertThat(ascPage.totalElements()).isEqualTo(ascPage.items().size());
+        assertThat(ascPage.items()).allSatisfy(item -> {
+            assertThat(item.category()).isEqualTo("ELECTRONICS");
+            assertThat(item.status()).isEqualTo(ProductStatus.ACTIVE);
+            assertThat(item.unitPrice()).isBetween(new BigDecimal("25.00"), new BigDecimal("350.00"));
+        });
+        assertThat(ascPage.items())
+                .isSortedAccordingTo(Comparator.comparing(ProductSummaryResponse::unitPrice)
+                        .thenComparing(ProductSummaryResponse::sku));
+
+        // Sort-only query parameter also routes to CATALOG_FILTERED_SORTED
+        ResponseEntity<CatalogPageResponse> descResponse =
+                restTemplate.getForEntity(ApiHeaders.PRODUCTS_PATH + "?sort=PRICE_DESC", CatalogPageResponse.class);
+        assertThat(descResponse.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(descResponse.getHeaders().getFirst(ApiHeaders.EXECUTION_BRANCH))
+                .isEqualTo(ExecutionBranch.CATALOG_FILTERED_SORTED.headerValue());
+        assertThat(descResponse.getBody()).isNotNull();
+        assertThat(descResponse.getBody().hotList()).isFalse();
+        assertThat(descResponse.getBody().items()).hasSize(225);
+        assertThat(descResponse.getBody().items())
+                .isSortedAccordingTo(Comparator.comparing(ProductSummaryResponse::unitPrice).reversed()
+                        .thenComparing(ProductSummaryResponse::sku));
+    }
+
+    @Test
+    void getProductDetailActiveEmitsProductDetailActiveBranch() {
+        ResponseEntity<ProductDetailResponse> response =
+                restTemplate.getForEntity("/api/products/SKU-0001", ProductDetailResponse.class);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(response.getHeaders().getFirst(ApiHeaders.EXECUTION_BRANCH))
+                .isEqualTo(ExecutionBranch.PRODUCT_DETAIL_ACTIVE.headerValue());
+
+        ProductDetailResponse detail = response.getBody();
+        assertThat(detail).isNotNull();
+        assertThat(detail.sku()).isEqualTo("SKU-0001");
+        assertThat(detail.status()).isEqualTo(ProductStatus.ACTIVE);
+        assertThat(detail.featured()).isTrue();
+        assertThat(detail.availableStock()).isPositive();
+        assertThat(detail.lowStock()).isFalse();
+        assertThat(detail.replacementSkus()).isEmpty();
+    }
+
+    @Test
+    void getProductDetailDiscontinuedEmitsProductDetailDiscontinuedBranchWithActiveReplacements() {
+        ResponseEntity<ProductDetailResponse> response =
+                restTemplate.getForEntity("/api/products/SKU-0205", ProductDetailResponse.class);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(response.getHeaders().getFirst(ApiHeaders.EXECUTION_BRANCH))
+                .isEqualTo(ExecutionBranch.PRODUCT_DETAIL_DISCONTINUED.headerValue());
+
+        ProductDetailResponse detail = response.getBody();
+        assertThat(detail).isNotNull();
+        assertThat(detail.sku()).isEqualTo("SKU-0205");
+        assertThat(detail.status()).isEqualTo(ProductStatus.DISCONTINUED);
+        assertThat(detail.availableStock()).isZero();
+        List<String> replacementSkus = detail.replacementSkus();
+        assertThat(replacementSkus).isNotEmpty();
+
+        for (String replacementSku : replacementSkus) {
+            ResponseEntity<ProductDetailResponse> replacementResp =
+                    restTemplate.getForEntity("/api/products/" + replacementSku, ProductDetailResponse.class);
+            assertThat(replacementResp.getStatusCode()).isEqualTo(HttpStatus.OK);
+            assertThat(replacementResp.getHeaders().getFirst(ApiHeaders.EXECUTION_BRANCH))
+                    .isEqualTo(ExecutionBranch.PRODUCT_DETAIL_ACTIVE.headerValue());
+            assertThat(replacementResp.getBody()).isNotNull();
+            assertThat(replacementResp.getBody().status()).isEqualTo(ProductStatus.ACTIVE);
+        }
+    }
+
+    @Test
+    void getProductDetailUnknownSkuEmits404ProductNotFoundBranchAndApiErrorResponse() {
+        ResponseEntity<ApiErrorResponse> response =
+                restTemplate.getForEntity("/api/products/SKU-UNKNOWN-9999", ApiErrorResponse.class);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+        assertThat(response.getHeaders().getFirst(ApiHeaders.EXECUTION_BRANCH))
+                .isEqualTo(ExecutionBranch.PRODUCT_NOT_FOUND.headerValue());
+
+        ApiErrorResponse error = response.getBody();
+        assertThat(error).isNotNull();
+        assertThat(error.status()).isEqualTo(404);
+        assertThat(error.errorCode()).isEqualTo("PRODUCT_NOT_FOUND");
+        assertThat(error.branch()).isEqualTo(ExecutionBranch.PRODUCT_NOT_FOUND);
+        assertThat(error.path()).isEqualTo("/api/products/SKU-UNKNOWN-9999");
+        assertThat(error.details()).containsEntry("sku", "SKU-UNKNOWN-9999");
+        assertThat(error.timestamp()).isNotNull();
+    }
+
+    @Test
+    void invalidPriceRangeReturns400BadRequest() {
+        ResponseEntity<ApiErrorResponse> response = restTemplate.getForEntity(
+                ApiHeaders.PRODUCTS_PATH + "?minPrice=200.00&maxPrice=50.00",
+                ApiErrorResponse.class);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(response.getBody()).isNotNull();
+        assertThat(response.getBody().status()).isEqualTo(400);
+        assertThat(response.getBody().errorCode()).isEqualTo("BAD_REQUEST");
+    }
+}
