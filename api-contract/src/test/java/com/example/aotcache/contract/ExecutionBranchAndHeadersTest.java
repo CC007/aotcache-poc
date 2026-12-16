@@ -1,8 +1,6 @@
 package com.example.aotcache.contract;
 
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
 
 import java.util.EnumSet;
 import java.util.Set;
@@ -10,7 +8,7 @@ import java.util.Set;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-class DatabaseEngineAndExecutionBranchTest {
+class ExecutionBranchAndHeadersTest {
 
     @Test
     void apiHeaderConstantsMatchSpecification() {
@@ -18,36 +16,10 @@ class DatabaseEngineAndExecutionBranchTest {
         assertThat(ApiHeaders.IDEMPOTENCY_KEY).isEqualTo("Idempotency-Key");
     }
 
-    @ParameterizedTest
-    @ValueSource(strings = {"h2", "H2", " h2 ", "H2\n"})
-    void parsesH2CaseInsensitively(String input) {
-        assertThat(DatabaseEngine.fromString(input)).isEqualTo(DatabaseEngine.H2);
-        assertThat(DatabaseEngine.H2.propertyValue()).isEqualTo("h2");
-        assertThat(DatabaseEngine.H2.driverClassName()).isEqualTo("org.h2.Driver");
-        assertThat(DatabaseEngine.H2.hibernateDialect()).isEqualTo("org.hibernate.dialect.H2Dialect");
-    }
-
-    @ParameterizedTest
-    @ValueSource(strings = {"sqlite", "SQLITE", "SqLiTe", " sqlite "})
-    void parsesSqliteCaseInsensitively(String input) {
-        assertThat(DatabaseEngine.fromString(input)).isEqualTo(DatabaseEngine.SQLITE);
-        assertThat(DatabaseEngine.SQLITE.propertyValue()).isEqualTo("sqlite");
-        assertThat(DatabaseEngine.SQLITE.driverClassName()).isEqualTo("org.sqlite.JDBC");
-        assertThat(DatabaseEngine.SQLITE.hibernateDialect()).isEqualTo("org.hibernate.community.dialect.SQLiteDialect");
-    }
-
-    @ParameterizedTest
-    @ValueSource(strings = {"", "   ", "postgres", "mysql"})
-    void rejectsInvalidDatabaseEngineStrings(String invalid) {
-        assertThatThrownBy(() -> DatabaseEngine.fromString(invalid))
-                .isInstanceOf(IllegalArgumentException.class);
-    }
-
     @Test
-    void databaseEnginePropertyFallbackReturnsDefaultOnBlankOrNull() {
-        assertThat(DatabaseEngine.fromPropertyOrDefault(null, DatabaseEngine.H2)).isEqualTo(DatabaseEngine.H2);
-        assertThat(DatabaseEngine.fromPropertyOrDefault("   ", DatabaseEngine.SQLITE)).isEqualTo(DatabaseEngine.SQLITE);
-        assertThat(DatabaseEngine.fromPropertyOrDefault("SQLITE", DatabaseEngine.H2)).isEqualTo(DatabaseEngine.SQLITE);
+    void databaseEngineBuildSwitchingEnumDoesNotExistInApiContract() {
+        assertThatThrownBy(() -> Class.forName("com.example.aotcache.contract.DatabaseEngine"))
+                .isInstanceOf(ClassNotFoundException.class);
     }
 
     @Test
@@ -101,6 +73,8 @@ class DatabaseEngineAndExecutionBranchTest {
             assertThat(ExecutionBranch.fromHeaderValue(" " + branch.name().toLowerCase() + " ")).isEqualTo(branch);
         }
         assertThatThrownBy(() -> ExecutionBranch.fromHeaderValue(null))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> ExecutionBranch.fromHeaderValue("   "))
                 .isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> ExecutionBranch.fromHeaderValue("UNKNOWN_BRANCH"))
                 .isInstanceOf(IllegalArgumentException.class);
