@@ -10,12 +10,15 @@ import java.util.Locale;
 public enum CustomerTier {
 
     STANDARD,
-    SILVER,
     VIP,
     PLATINUM;
 
     public boolean isVipOrHigher() {
         return this == VIP || this == PLATINUM;
+    }
+
+    public boolean isLoyaltyTier() {
+        return isVipOrHigher();
     }
 
     @JsonCreator
