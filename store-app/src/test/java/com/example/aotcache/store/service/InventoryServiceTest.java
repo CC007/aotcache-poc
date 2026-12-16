@@ -1,0 +1,92 @@
+package com.example.aotcache.store.service;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import com.example.aotcache.contract.ExecutionBranch;
+import com.example.aotcache.contract.InventoryReserveRequest;
+import com.example.aotcache.contract.InventoryReserveResponse;
+import com.example.aotcache.contract.InventoryStatusResponse;
+import com.example.aotcache.contract.ReservationStatus;
+import com.example.aotcache.store.domain.InventoryItemEntity;
+import com.example.aotcache.store.repository.InventoryRepository;
+import com.example.aotcache.store.web.BranchBusinessException;
+import com.example.aotcache.store.web.BranchResult;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.util.Optional;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
+class InventoryServiceTest {
+
+    private static final Instant FIXED_NOW = Instant.parse("2026-06-15T14:30:00Z");
+
+    private InventoryRepository inventoryRepository;
+    private InventoryService inventoryService;
+
+    @BeforeEach
+    void setUp() {
+        inventoryRepository = mock(InventoryRepository.class);
+        when(inventoryRepository.saveAndFlush(any(InventoryItemEntity.class)))
+                .thenAnswer(inv -> inv.getArgument(0));
+        inventoryService = new InventoryService(
+                inventoryRepository,
+                Clock.fixed(FIXED_NOW, ZoneOffset.UTC));
+    }
+
+    @Test
+    void getInventoryStatusDistinguishesInStockFromLowStockThresholdBoundary() {
+        InventoryItemEntity aboveThreshold = new InventoryItemEntity(
+                "inv-1", "SKU-HEALTHY", 11, 2, 10, "WH-EAST", FIXED_NOW);
+        when(inventoryRepository.findBySku("SKU-HEALTHY")).thenReturn(Optional.of(aboveThreshold));
+
+        BranchResult<InventoryStatusResponse> healthyResult = inventoryService.getInventoryStatus("SKU-HEALTHY");
+        assertThat(healthyResult.branch()).isEqualTo(ExecutionBranch.INVENTORY_IN_STOCK);
+        assertThat(healthyResult.body().lowStockAlert()).isFalse();
+
+        // Exact boundary available == lowStockThreshold triggers INVENTORY_LOW_STOCK_ALERT
+        InventoryItemEntity atThreshold = new InventoryItemEntity(
+                "inv-2", "SKU-BOUNDARY", 10, 3, 10, "WH-WEST", FIXED_NOW);
+        when(inventoryRepository.findBySku("SKU-BOUNDARY")).thenReturn(Optional.of(atThreshold));
+
+        BranchResult<InventoryStatusResponse> alertResult = inventoryService.getInventoryStatus("SKU-BOUNDARY");
+        assertThat(alertResult.branch()).isEqualTo(ExecutionBranch.INVENTORY_LOW_STOCK_ALERT);
+        assertThat(alertResult.body().lowStockAlert()).isTrue();
+    }
+
+    @Test
+    void reserveStockCapsPartialAllocationAndFlushesOptimisticLockedEntity() {
+        InventoryItemEntity poolItem = new InventoryItemEntity(
+                "inv-pool", "SKU-POOL", 1_000, 0, 10, "WH-CENTRAL", FIXED_NOW.minusSeconds(60));
+        when(inventoryRepository.findBySku("SKU-POOL")).thenReturn(Optional.of(poolItem));
+
+        BranchResult<InventoryReserveResponse> partial = inventoryService.reserveStock(
+                new InventoryReserveRequest("SKU-POOL", 2_000, true, "cust-1"));
+
+        assertThat(partial.branch()).isEqualTo(ExecutionBranch.RESERVE_PARTIAL_ALLOWED);
+        assertThat(partial.body().status()).isEqualTo(ReservationStatus.RESERVED_PARTIAL);
+        assertThat(partial.body().reservedQuantity()).isEqualTo(InventoryItemEntity.MAX_PARTIAL_RESERVATION_UNITS);
+        assertThat(partial.body().remainingAvailable())
+                .isEqualTo(1_000 - InventoryItemEntity.MAX_PARTIAL_RESERVATION_UNITS);
+        assertThat(partial.body().expiresAt()).isEqualTo(FIXED_NOW.plus(InventoryService.RESERVATION_TTL));
+        verify(inventoryRepository).saveAndFlush(poolItem);
+    }
+
+    @Test
+    void reserveStockValidatesInputAndUnknownSku() {
+        assertThatThrownBy(() -> inventoryService.reserveStock(
+                new InventoryReserveRequest("SKU-POOL", 0, false, "cust-1")))
+                .isInstanceOf(IllegalArgumentException.class);
+
+        when(inventoryRepository.findBySku("SKU-MISSING")).thenReturn(Optional.empty());
+        assertThatThrownBy(() -> inventoryService.getInventoryStatus("SKU-MISSING"))
+                .isInstanceOfSatisfying(BranchBusinessException.class, ex ->
+                        assertThat(ex.getBranch()).isEqualTo(ExecutionBranch.PRODUCT_NOT_FOUND));
+    }
+}
