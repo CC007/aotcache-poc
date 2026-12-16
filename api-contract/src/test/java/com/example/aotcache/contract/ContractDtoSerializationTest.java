@@ -12,7 +12,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 class ContractDtoSerializationTest {
 
-    private final ObjectMapper mapper = ContractJson.mapper();
+    private final ObjectMapper mapper = ContractJsonMapper.shared();
 
     @Test
     void roundTripsCatalogDtosIncludingDiscontinuedReplacements() throws Exception {
@@ -60,30 +60,64 @@ class ContractDtoSerializationTest {
     }
 
     @Test
-    void roundTripsPricingQuoteDtos() throws Exception {
-        QuoteRequest request = new QuoteRequest(
+    void roundTripsPricingQuoteDtosWithExactBigDecimalAndInstantPrecision() throws Exception {
+        QuoteItemRequest quoteItem = new QuoteItemRequest("SKU-HOT-001", 6);
+        PriceQuoteRequest priceQuoteRequest = new PriceQuoteRequest(
+                "cust-vip-42",
+                CustomerTier.VIP,
+                "FLASH10",
+                List.of(quoteItem)
+        );
+        String priceReqJson = mapper.writeValueAsString(priceQuoteRequest);
+        assertThat(mapper.readValue(priceReqJson, PriceQuoteRequest.class)).isEqualTo(priceQuoteRequest);
+        assertThat(priceQuoteRequest.customerTier().isVipOrHigher()).isTrue();
+
+        QuoteLineBreakdown lineBreakdown = new QuoteLineBreakdown(
+                "SKU-HOT-001",
+                "Ultra Mechanical Keyboard",
+                6,
+                new BigDecimal("150.00"),
+                new BigDecimal("900.00"),
+                new BigDecimal("45.00"),
+                new BigDecimal("855.00")
+        );
+
+        PriceQuoteResponse priceQuoteResponse = new PriceQuoteResponse(
+                "cust-vip-42",
+                CustomerTier.VIP,
+                "FLASH10",
+                ExecutionBranch.QUOTE_PROMO_APPLIED,
+                List.of(lineBreakdown),
+                new BigDecimal("900.00"),
+                new BigDecimal("42.75"),
+                new BigDecimal("81.23"),
+                new BigDecimal("45.00"),
+                new BigDecimal("0.00"),
+                new BigDecimal("58.48"),
+                new BigDecimal("789.50"),
+                "USD",
+                Instant.parse("2026-06-12T10:15:30.123456789Z")
+        );
+        String priceRespJson = mapper.writeValueAsString(priceQuoteResponse);
+        assertThat(priceRespJson).contains("2026-06-12T10:15:30.123456789Z");
+        PriceQuoteResponse roundTrippedPriceResp = mapper.readValue(priceRespJson, PriceQuoteResponse.class);
+        assertThat(roundTrippedPriceResp).isEqualTo(priceQuoteResponse);
+        assertThat(roundTrippedPriceResp.grandTotal()).isEqualByComparingTo("789.50");
+
+        QuoteRequest legacyRequest = new QuoteRequest(
                 "cust-vip-42",
                 CustomerTier.VIP,
                 "FLASH10",
                 List.of(new QuoteLineItemRequest("SKU-HOT-001", 6))
         );
-        String reqJson = mapper.writeValueAsString(request);
-        assertThat(mapper.readValue(reqJson, QuoteRequest.class)).isEqualTo(request);
-        assertThat(request.customerTier().isVipOrHigher()).isTrue();
+        assertThat(mapper.readValue(mapper.writeValueAsString(legacyRequest), QuoteRequest.class))
+                .isEqualTo(legacyRequest);
 
-        QuoteResponse response = new QuoteResponse(
+        QuoteResponse legacyResponse = new QuoteResponse(
                 "cust-vip-42",
                 CustomerTier.VIP,
                 "FLASH10",
-                List.of(new QuoteLineBreakdown(
-                        "SKU-HOT-001",
-                        "Ultra Mechanical Keyboard",
-                        6,
-                        new BigDecimal("150.00"),
-                        new BigDecimal("900.00"),
-                        new BigDecimal("45.00"),
-                        new BigDecimal("855.00")
-                )),
+                List.of(lineBreakdown),
                 new BigDecimal("900.00"),
                 new BigDecimal("42.75"),
                 new BigDecimal("81.23"),
@@ -94,9 +128,8 @@ class ContractDtoSerializationTest {
                 "USD",
                 Instant.parse("2026-06-12T10:15:30Z")
         );
-
-        String respJson = mapper.writeValueAsString(response);
-        assertThat(mapper.readValue(respJson, QuoteResponse.class)).isEqualTo(response);
+        assertThat(mapper.readValue(mapper.writeValueAsString(legacyResponse), QuoteResponse.class))
+                .isEqualTo(legacyResponse);
     }
 
     @Test
@@ -136,16 +169,28 @@ class ContractDtoSerializationTest {
 
     @Test
     void roundTripsOrderCreateAndDetailDtos() throws Exception {
-        OrderCreateRequest createRequest = new OrderCreateRequest(
+        OrderItemRequest item = new OrderItemRequest("SKU-HOT-001", 2);
+        CreateOrderRequest createOrderRequest = new CreateOrderRequest(
                 "cust-plat-7",
                 CustomerTier.PLATINUM,
                 "SUMMER20",
                 "tok_live_valid_999",
                 true,
-                List.of(new OrderItemRequest("SKU-HOT-001", 2))
+                List.of(item)
         );
-        assertThat(mapper.readValue(mapper.writeValueAsString(createRequest), OrderCreateRequest.class))
-                .isEqualTo(createRequest);
+        assertThat(mapper.readValue(mapper.writeValueAsString(createOrderRequest), CreateOrderRequest.class))
+                .isEqualTo(createOrderRequest);
+
+        OrderCreateRequest legacyCreateRequest = new OrderCreateRequest(
+                "cust-plat-7",
+                CustomerTier.PLATINUM,
+                "SUMMER20",
+                "tok_live_valid_999",
+                true,
+                List.of(item)
+        );
+        assertThat(mapper.readValue(mapper.writeValueAsString(legacyCreateRequest), OrderCreateRequest.class))
+                .isEqualTo(legacyCreateRequest);
 
         OrderResponse orderResponse = new OrderResponse(
                 "ord-2026-0001",
@@ -175,7 +220,7 @@ class ContractDtoSerializationTest {
     }
 
     @Test
-    void roundTripsApiErrorAndHealthMetadataDtos() throws Exception {
+    void roundTripsApiErrorAndHealthMetadataDtosAndHandlesNullCollections() throws Exception {
         ApiErrorResponse errorResponse = new ApiErrorResponse(
                 "PROMO_EXPIRED",
                 "Promo code EXPIRED99 is no longer active",
@@ -201,5 +246,10 @@ class ContractDtoSerializationTest {
         assertThat(healthJson).doesNotContain("databaseEngine");
         assertThat(healthJson).doesNotContain("databaseFilePath");
         assertThat(mapper.readValue(healthJson, HealthMetadataResponse.class)).isEqualTo(health);
+
+        assertThat(new PriceQuoteRequest("c1", CustomerTier.STANDARD, null, null).items()).isEmpty();
+        assertThat(new CreateOrderRequest("c1", CustomerTier.STANDARD, null, "tok", false, null).items()).isEmpty();
+        assertThat(new ApiErrorResponse("ERR", "msg", 400, "/api/orders", ExecutionBranch.ORDER_VALIDATION_ERROR,
+                Instant.EPOCH, null).details()).isEmpty();
     }
 }
