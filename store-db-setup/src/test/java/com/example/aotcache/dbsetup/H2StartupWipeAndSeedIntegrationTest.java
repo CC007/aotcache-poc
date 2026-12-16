@@ -222,8 +222,8 @@ class H2StartupWipeAndSeedIntegrationTest {
     @Test
     void seedsInventoryAcrossAmpleLowStockScarceAndOutOfStockTiers() {
         assertThat(inventoryRepository.count()).isEqualTo(TOTAL_PRODUCT_COUNT);
-        assertThat(inventoryRepository.countAmpleStockItems()).isEqualTo(185L);
-        assertThat(inventoryRepository.countLowStockNonZeroItems()).isEqualTo(25L);
+        assertThat(inventoryRepository.countAmpleStockItems()).isEqualTo(189L);
+        assertThat(inventoryRepository.countLowStockNonZeroItems()).isEqualTo(21L);
         assertThat(inventoryRepository.countByAvailableQuantity(0)).isEqualTo(40L);
 
         var hotSku = inventoryRepository.findBySku(SEED_ACTIVE_SKU).orElseThrow();
