@@ -114,6 +114,8 @@ public class InventoryItemEntity {
         return version;
     }
 
+    public static final int MAX_PARTIAL_RESERVATION_UNITS = 5;
+
     public boolean isLowStock() {
         return availableQuantity <= lowStockThreshold;
     }
