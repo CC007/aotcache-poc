@@ -17,8 +17,12 @@ class ExecutionBranchAndHeadersTest {
     }
 
     @Test
-    void databaseEngineAndSpringDependenciesDoNotExistInApiContract() {
+    void databaseEngineSpringAndWorkloadSimulationClassesDoNotExistInApiContract() {
         assertThatThrownBy(() -> Class.forName("com.example.aotcache.contract.DatabaseEngine"))
+                .isInstanceOf(ClassNotFoundException.class);
+        assertThatThrownBy(() -> Class.forName("com.example.aotcache.contract.BranchDistributionSpec"))
+                .isInstanceOf(ClassNotFoundException.class);
+        assertThatThrownBy(() -> Class.forName("com.example.aotcache.contract.BranchScenarioTemplate"))
                 .isInstanceOf(ClassNotFoundException.class);
         assertThatThrownBy(() -> Class.forName("org.springframework.boot.SpringApplication"))
                 .isInstanceOf(ClassNotFoundException.class);
