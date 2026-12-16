@@ -242,9 +242,10 @@ class StoreSeedDataInitializer implements ApplicationRunner {
                 available = 6;
                 reserved = 4;
             } else if (idx == 172) {
-                // Canonical scarce partial-reservation SKU (SKU-SCARCE-001): 18 units available (< typical 50-unit partial request)
-                lowStockThreshold = 25;
-                available = 18;
+                // SKU-SCARCE-001: positive stock below 50 with lowStockThreshold=5 so a request for 50 with allowPartial=true
+                // enters 0 < available < requested and rations MAX_PARTIAL_RESERVATION_UNITS per call across benchmark runs
+                lowStockThreshold = 5;
+                available = 49;
                 reserved = 2;
             } else if (idx <= 190) {
                 // Additional low-stock active SKUs (indices 173..190): positive stock <= threshold (INVENTORY_LOW_STOCK_ALERT)
@@ -261,18 +262,30 @@ class StoreSeedDataInitializer implements ApplicationRunner {
                 lowStockThreshold = 5;
                 available = 0;
                 reserved = 0;
-            } else if (idx <= 240) {
-                // High-capacity active SKUs (indices 226..240): deep stock pool for concurrent write benchmarks
+            } else if (idx <= 235) {
+                // Dedicated deep-capacity SKUs (SKU-0226..SKU-0235) with 100,000 units for sustained reserve/order runs
                 lowStockThreshold = 50;
                 available = 100_000;
                 reserved = 0;
-            } else if (idx <= 245) {
-                // Extra low-stock active SKUs (indices 241..245)
+            } else if (idx <= 240) {
+                // Dedicated ultra-capacity SKUs (SKU-0236..SKU-0240) with 1,000,000 units for heavy benchmark runs
+                lowStockThreshold = 100;
+                available = 1_000_000;
+                reserved = 0;
+            } else if (idx <= 242) {
+                // Dedicated scarce partial-allocation SKUs (SKU-0241..SKU-0242) with small fixed positive stock
                 lowStockThreshold = 10;
                 available = 4;
                 reserved = 1;
+            } else if (idx <= 245) {
+                // Dedicated sustained partial-allocation flash-pool SKUs (SKU-0243..SKU-0245) with 100,000 units:
+                // requesting > 100,000 with allowPartial=true rations MAX_PARTIAL_RESERVATION_UNITS per call,
+                // sustaining tens of thousands of consecutive RESERVE_PARTIAL_ALLOWED calls without depleting to 0.
+                lowStockThreshold = 50;
+                available = 100_000;
+                reserved = 0;
             } else {
-                // Extra zero-stock active SKUs (indices 246..250)
+                // Dedicated zero-stock SKUs (SKU-0246..SKU-0250)
                 lowStockThreshold = 10;
                 available = 0;
                 reserved = 0;
