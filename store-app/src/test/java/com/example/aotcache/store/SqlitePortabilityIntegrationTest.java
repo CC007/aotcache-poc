@@ -1,0 +1,144 @@
+package com.example.aotcache.store;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import com.example.aotcache.store.domain.CustomerOrderEntity;
+import com.example.aotcache.store.domain.CustomerTier;
+import com.example.aotcache.store.domain.InventoryItemEntity;
+import com.example.aotcache.store.domain.OrderLineEntity;
+import com.example.aotcache.store.domain.OrderStatus;
+import com.example.aotcache.store.domain.ProductEntity;
+import com.example.aotcache.store.domain.ProductStatus;
+import com.example.aotcache.store.repository.InventoryRepository;
+import com.example.aotcache.store.repository.OrderRepository;
+import com.example.aotcache.store.repository.ProductRepository;
+import com.example.aotcache.store.repository.PromoCodeRepository;
+import com.example.aotcache.store.seed.StoreDataSeeder;
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.Instant;
+import java.util.List;
+import java.util.UUID;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
+import org.springframework.orm.ObjectOptimisticLockingFailureException;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.NONE)
+class SqlitePortabilityIntegrationTest {
+
+    @TempDir
+    static Path sqliteDir;
+
+    private static Path staleSqliteFile;
+
+    @DynamicPropertySource
+    static void registerSqliteProperties(DynamicPropertyRegistry registry) {
+        try {
+            staleSqliteFile = sqliteDir.resolve("retail.sqlite");
+            Files.writeString(staleSqliteFile, "NOT_A_VALID_SQLITE_HEADER", StandardCharsets.UTF_8);
+        } catch (IOException ex) {
+            throw new UncheckedIOException(ex);
+        }
+
+        registry.add("store.db.dir", () -> sqliteDir.toAbsolutePath().toString());
+        registry.add("store.db.clean-on-startup", () -> "true");
+        registry.add(
+                "spring.datasource.url",
+                () -> "jdbc:sqlite:" + sqliteDir.resolve("retail.sqlite").toAbsolutePath());
+        registry.add("spring.datasource.driver-class-name", () -> "org.sqlite.JDBC");
+        registry.add("spring.datasource.username", () -> "");
+        registry.add("spring.datasource.password", () -> "");
+        registry.add("spring.datasource.hikari.maximum-pool-size", () -> "1");
+        registry.add("spring.jpa.database-platform", () -> "org.hibernate.community.dialect.SQLiteDialect");
+    }
+
+    @Autowired
+    private ProductRepository productRepository;
+
+    @Autowired
+    private InventoryRepository inventoryRepository;
+
+    @Autowired
+    private PromoCodeRepository promoCodeRepository;
+
+    @Autowired
+    private OrderRepository orderRepository;
+
+    @Test
+    void bootsCleanlyAndSeedsIdenticalDatasetOnSqliteViaConfigurationAlone() throws IOException {
+        assertThat(Files.exists(staleSqliteFile)).isTrue();
+        assertThat(Files.size(staleSqliteFile)).isGreaterThan(4_096L);
+
+        assertThat(productRepository.count()).isEqualTo(StoreDataSeeder.TOTAL_PRODUCT_COUNT);
+        assertThat(inventoryRepository.count()).isEqualTo(StoreDataSeeder.TOTAL_PRODUCT_COUNT);
+        assertThat(promoCodeRepository.count()).isEqualTo(8L);
+        assertThat(orderRepository.count()).isGreaterThanOrEqualTo(10L);
+
+        List<ProductEntity> gamingProducts = productRepository.findFilteredProducts(
+                ProductStatus.ACTIVE,
+                "GAMING",
+                new BigDecimal("15.00"),
+                new BigDecimal("400.00"),
+                PageRequest.of(0, 10, Sort.by(Sort.Direction.DESC, "basePrice")));
+        assertThat(gamingProducts).isNotEmpty();
+        assertThat(gamingProducts.getFirst().getCategory()).isEqualTo("GAMING");
+    }
+
+    @Test
+    void supportsOrderPersistenceAndOptimisticLockingOnSqlite() {
+        InventoryItemEntity snapshotA = inventoryRepository.findBySku("SKU-0235").orElseThrow();
+        InventoryItemEntity snapshotB = inventoryRepository.findBySku("SKU-0235").orElseThrow();
+
+        int reservedByA = snapshotA.reserveUpTo(5, false, Instant.parse("2026-03-01T15:00:00Z"));
+        assertThat(reservedByA).isEqualTo(5);
+        InventoryItemEntity updated = inventoryRepository.saveAndFlush(snapshotA);
+        assertThat(updated.getVersion()).isGreaterThan(snapshotB.getVersion());
+
+        snapshotB.reserveUpTo(3, false, Instant.parse("2026-03-01T15:00:01Z"));
+        assertThatThrownBy(() -> inventoryRepository.saveAndFlush(snapshotB))
+                .isInstanceOf(ObjectOptimisticLockingFailureException.class);
+
+        String newOrderId = "ORD-SQLITE-" + UUID.randomUUID();
+        CustomerOrderEntity order = new CustomerOrderEntity(
+                newOrderId,
+                "CUST-SQLITE-01",
+                CustomerTier.PLATINUM,
+                OrderStatus.EXPEDITED,
+                true,
+                "sqlite-idem-key-1",
+                "VIP25",
+                new BigDecimal("200.00"),
+                new BigDecimal("50.00"),
+                new BigDecimal("12.00"),
+                new BigDecimal("0.00"),
+                new BigDecimal("162.00"),
+                300,
+                "{\"orderId\":\"" + newOrderId + "\"}",
+                Instant.parse("2026-03-01T15:05:00Z"));
+        order.addLine(new OrderLineEntity(
+                UUID.randomUUID().toString(),
+                "SKU-0001",
+                "Apex Noise-Canceling Headphones #1",
+                2,
+                new BigDecimal("100.00"),
+                new BigDecimal("200.00")));
+
+        orderRepository.saveAndFlush(order);
+
+        CustomerOrderEntity reloaded = orderRepository.findByIdempotencyKey("sqlite-idem-key-1").orElseThrow();
+        assertThat(reloaded.getId()).isEqualTo(newOrderId);
+        assertThat(reloaded.getGrandTotal()).isEqualByComparingTo("162.00");
+        assertThat(reloaded.getLines()).hasSize(1);
+    }
+}
