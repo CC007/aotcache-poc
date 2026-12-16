@@ -1,2 +1,0 @@
-org.springframework.context.ApplicationListener=\
-com.example.aotcache.store.config.StoreDatabaseCleanerListener
