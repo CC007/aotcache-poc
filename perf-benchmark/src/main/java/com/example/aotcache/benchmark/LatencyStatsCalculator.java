@@ -16,7 +16,6 @@ public enum LatencyStatsCalculator {
     ; // no instance
 
     private static final double NANOS_PER_MILLI = 1_000_000.0;
-
     /**
      * Summary latency distribution metrics across a post-startup call sequence.
      */
