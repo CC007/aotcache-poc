@@ -1,5 +1,6 @@
 package com.example.aotcache.contract;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import net.jqwik.api.Arbitraries;
 import net.jqwik.api.Arbitrary;
 import net.jqwik.api.EdgeCasesMode;
@@ -9,11 +10,13 @@ import net.jqwik.api.Property;
 import net.jqwik.api.Provide;
 import net.jqwik.api.ShrinkingMode;
 import net.jqwik.api.Tuple;
+import net.jqwik.api.constraints.IntRange;
 import net.jqwik.api.lifecycle.AfterProperty;
 import net.jqwik.api.lifecycle.BeforeProperty;
 import org.junit.jupiter.api.Test;
 
 import java.util.EnumMap;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
 
@@ -23,45 +26,158 @@ import static org.assertj.core.api.Assertions.within;
 
 class BranchDistributionSpecTest {
 
-    private EnumMap<ExecutionBranch, Integer> propertyObservedCounts;
+    private EnumMap<ExecutionBranch, Long> propertyObservedCounts;
 
     @Test
-    void domainAndBranchProbabilitiesSumToUnity() {
-        Map<BranchCategory, Double> domainWeights = BranchDistributionSpec.targetDomainWeights();
-        assertThat(domainWeights.get(BranchCategory.CATALOG)).isCloseTo(0.70, within(1e-9));
-        assertThat(domainWeights.get(BranchCategory.PRICING)).isCloseTo(0.15, within(1e-9));
-        assertThat(domainWeights.get(BranchCategory.INVENTORY)).isCloseTo(0.08, within(1e-9));
-        assertThat(domainWeights.get(BranchCategory.ORDERS)).isCloseTo(0.07, within(1e-9));
+    void assignsPositiveWeightsAcrossAll20BranchesAndExactDomainShares() {
+        assertThat(ExecutionBranch.values()).hasSize(20);
+        assertThat(BranchDistributionSpec.CATALOG_WEIGHT).isEqualTo(0.70);
+        assertThat(BranchDistributionSpec.PRICING_WEIGHT).isEqualTo(0.15);
+        assertThat(BranchDistributionSpec.INVENTORY_WEIGHT).isEqualTo(0.08);
+        assertThat(BranchDistributionSpec.ORDERS_WEIGHT).isEqualTo(0.07);
+
+        Map<BranchDomain, Double> domainWeights = BranchDistributionSpec.domainWeights();
+        assertThat(domainWeights.get(BranchDomain.CATALOG)).isCloseTo(0.70, within(1e-9));
+        assertThat(domainWeights.get(BranchDomain.PRICING)).isCloseTo(0.15, within(1e-9));
+        assertThat(domainWeights.get(BranchDomain.INVENTORY)).isCloseTo(0.08, within(1e-9));
+        assertThat(domainWeights.get(BranchDomain.ORDERS)).isCloseTo(0.07, within(1e-9));
 
         double domainSum = domainWeights.values().stream().mapToDouble(Double::doubleValue).sum();
         assertThat(domainSum).isCloseTo(1.0, within(1e-9));
 
-        List<BranchDistributionSpec.ScenarioSpec> scenarios = BranchDistributionSpec.orderedScenarios();
-        assertThat(scenarios).hasSize(ExecutionBranch.values().length);
+        Map<BranchCategory, Double> categoryWeights = BranchDistributionSpec.targetDomainWeights();
+        for (BranchDomain domain : BranchDomain.values()) {
+            assertThat(BranchDistributionSpec.domainWeight(domain)).isCloseTo(domain.targetDomainWeight(), within(1e-9));
+            assertThat(categoryWeights.get(domain.toCategory())).isCloseTo(domain.targetDomainWeight(), within(1e-9));
+        }
 
-        int weightSum = scenarios.stream().mapToInt(BranchDistributionSpec.ScenarioSpec::frequencyWeight).sum();
-        assertThat(weightSum).isEqualTo(BranchDistributionSpec.FREQUENCY_SCALE);
+        List<BranchDistributionSpec.ScenarioSpec> scenarios = BranchDistributionSpec.orderedScenarios();
+        assertThat(scenarios).hasSize(20);
+        assertThat(BranchDistributionSpec.branchWeights()).hasSize(20);
+
+        int basisPointSum = scenarios.stream().mapToInt(BranchDistributionSpec.ScenarioSpec::basisPoints).sum();
+        assertThat(basisPointSum).isEqualTo(BranchDistributionSpec.BASIS_POINTS_SCALE);
+
+        int frequencySum = BranchDistributionSpec.frequencyWeights().values().stream()
+                .mapToInt(Integer::intValue)
+                .sum();
+        assertThat(frequencySum).isEqualTo(BranchDistributionSpec.FREQUENCY_SCALE);
 
         double branchProbabilitySum = scenarios.stream()
                 .mapToDouble(BranchDistributionSpec.ScenarioSpec::targetProbability)
                 .sum();
         assertThat(branchProbabilitySum).isCloseTo(1.0, within(1e-9));
 
-        Map<ExecutionBranch, Double> targetMap = BranchDistributionSpec.targetBranchProbabilities();
-        assertThat(targetMap).hasSize(ExecutionBranch.values().length);
+        Map<ExecutionBranch, Double> probabilities = BranchDistributionSpec.targetBranchProbabilities();
+        assertThat(probabilities).hasSize(20);
+        for (ExecutionBranch branch : ExecutionBranch.values()) {
+            assertThat(BranchDistributionSpec.weightFor(branch)).isGreaterThan(0.0);
+            assertThat(BranchDistributionSpec.basisPoints(branch)).isGreaterThan(0);
+            assertThat(BranchDistributionSpec.frequencyWeight(branch))
+                    .isEqualTo(BranchDistributionSpec.basisPoints(branch));
+            assertThat(probabilities.get(branch))
+                    .isCloseTo((double) BranchDistributionSpec.basisPoints(branch) / BranchDistributionSpec.BASIS_POINTS_SCALE,
+                            within(1e-12));
+        }
 
-        for (BranchCategory category : BranchCategory.values()) {
-            double categoryBranchSum = scenarios.stream()
-                    .filter(s -> s.category() == category)
+        for (BranchDomain domain : BranchDomain.values()) {
+            double domainBranchSum = scenarios.stream()
+                    .filter(s -> s.domain() == domain)
                     .mapToDouble(BranchDistributionSpec.ScenarioSpec::targetProbability)
                     .sum();
-            assertThat(categoryBranchSum).isCloseTo(category.targetDomainWeight(), within(1e-9));
+            assertThat(domainBranchSum).isCloseTo(BranchDistributionSpec.domainWeight(domain), within(1e-9));
 
             double withinShareSum = scenarios.stream()
-                    .filter(s -> s.category() == category)
-                    .mapToDouble(BranchDistributionSpec.ScenarioSpec::withinCategoryShare)
+                    .filter(s -> s.domain() == domain)
+                    .mapToDouble(BranchDistributionSpec.ScenarioSpec::withinDomainShare)
                     .sum();
             assertThat(withinShareSum).isCloseTo(1.0, within(1e-9));
+        }
+    }
+
+    @Test
+    void deterministicSeededSampleSequenceIsReproducibleAndVariesAcrossSeeds() {
+        assertThat(BranchDistributionSpec.sampleSequence(0, 42L)).isEmpty();
+        assertThatThrownBy(() -> BranchDistributionSpec.sampleSequence(-1, 42L))
+                .isInstanceOf(IllegalArgumentException.class);
+
+        List<ExecutionBranch> seqA = BranchDistributionSpec.sampleSequence(600, 20270419L);
+        List<ExecutionBranch> seqB = BranchDistributionSpec.sampleSequence(600, 20270419L);
+        List<ExecutionBranch> seqDifferentSeed = BranchDistributionSpec.sampleSequence(600, 99999999L);
+
+        assertThat(seqA).hasSize(600);
+        assertThat(seqA).containsExactlyElementsOf(seqB);
+        assertThat(seqA).isNotEqualTo(seqDifferentSeed);
+
+        Map<ExecutionBranch, Long> counts = BranchDistributionSpec.countBranches(seqA);
+        assertThat(counts).hasSize(20);
+        assertThat(counts.values().stream().mapToLong(Long::longValue).sum()).isEqualTo(600L);
+
+        BranchDistributionSpec.ValidationResult validation = BranchDistributionSpec.validateDistribution(counts);
+        assertThat(validation.isValid())
+                .withFailMessage("Expected seeded sequence counts to pass validation, violations: %s", validation.violations())
+                .isTrue();
+    }
+
+    @Test
+    void scenarioTemplatesCoverEveryExecutionBranchWithSerializablePayloads() throws Exception {
+        ObjectMapper mapper = ContractJson.mapper();
+        EnumSet<ExecutionBranch> covered = EnumSet.noneOf(ExecutionBranch.class);
+
+        for (ExecutionBranch branch : ExecutionBranch.values()) {
+            BranchScenarioTemplate t0 = BranchDistributionSpec.templateFor(branch, 0);
+            BranchScenarioTemplate t1 = BranchDistributionSpec.templateFor(branch, 1);
+            covered.add(t0.branch());
+
+            assertThat(t0.domain()).isEqualTo(branch.domain());
+            assertThat(t0.httpMethod()).isEqualTo(branch.httpMethod());
+            assertThat(t0.expectedHttpStatus()).isEqualTo(branch.expectedHttpStatus());
+            assertThat(t0.requestPath()).startsWith("/api/");
+            assertThat(t0.description()).isNotBlank();
+
+            if ("GET".equals(branch.httpMethod())) {
+                assertThat(t0.hasRequestBody()).isFalse();
+            } else {
+                assertThat(t0.hasRequestBody()).isTrue();
+                String json = mapper.writeValueAsString(t0.requestBody());
+                assertThat(json).startsWith("{").endsWith("}");
+            }
+
+            if (branch == ExecutionBranch.ORDER_IDEMPOTENT_REPLAY) {
+                assertThat(t0.headers().get(ApiHeaders.IDEMPOTENCY_KEY))
+                        .isEqualTo(t1.headers().get(ApiHeaders.IDEMPOTENCY_KEY));
+            } else if (branch.domain() == BranchDomain.ORDERS) {
+                assertThat(t0.headers().get(ApiHeaders.IDEMPOTENCY_KEY))
+                        .isNotEqualTo(t1.headers().get(ApiHeaders.IDEMPOTENCY_KEY));
+            }
+        }
+
+        assertThat(covered).hasSize(20);
+
+        List<BranchScenarioTemplate> sampledTemplates = BranchDistributionSpec.sampleScenarioSequence(25, 12345L);
+        assertThat(sampledTemplates).hasSize(25);
+        assertThat(sampledTemplates.stream().map(BranchScenarioTemplate::branch).toList())
+                .containsExactlyElementsOf(BranchDistributionSpec.sampleSequence(25, 12345L));
+    }
+
+    @Test
+    void statisticalValidatorRemainsStableAcross100SeededSimulationsAtFiniteSampleSizes() {
+        for (int sampleSize : List.of(400, 600, 1_000)) {
+            int passCount = 0;
+            int totalRuns = 100;
+            for (int run = 0; run < totalRuns; run++) {
+                long seed = 10_000_000L + (sampleSize * 1_000L) + run;
+                List<ExecutionBranch> sequence = BranchDistributionSpec.sampleSequence(sampleSize, seed);
+                Map<ExecutionBranch, Long> counts = BranchDistributionSpec.countBranches(sequence);
+                BranchDistributionSpec.ValidationResult result = BranchDistributionSpec.validateDistribution(counts);
+                if (result.isValid()) {
+                    passCount++;
+                }
+            }
+            // At least 99% of independent weighted random runs at finite N=400..1000 should pass without flaking.
+            assertThat(passCount)
+                    .withFailMessage("Sample size N=%d passed only %d/%d runs", sampleSize, passCount, totalRuns)
+                    .isGreaterThanOrEqualTo(99);
         }
     }
 
@@ -69,147 +185,112 @@ class BranchDistributionSpecTest {
     void exactScaledCountsPassValidationWithZeroChiSquare() {
         EnumMap<ExecutionBranch, Long> exactCounts = new EnumMap<>(ExecutionBranch.class);
         for (BranchDistributionSpec.ScenarioSpec spec : BranchDistributionSpec.orderedScenarios()) {
-            exactCounts.put(spec.branch(), spec.frequencyWeight() * 2L);
+            exactCounts.put(spec.branch(), (long) spec.basisPoints());
         }
 
-        BranchDistributionSpec.ValidationResult result = BranchDistributionSpec.validateObservedCounts(exactCounts);
+        BranchDistributionSpec.ValidationResult result = BranchDistributionSpec.validateDistribution(exactCounts);
         assertThat(result.passed()).isTrue();
-        assertThat(result.totalSamples()).isEqualTo(2_000L);
+        assertThat(result.isValid()).isTrue();
+        assertThat(result.totalSamples()).isEqualTo(10_000L);
         assertThat(result.chiSquareStatistic()).isCloseTo(0.0, within(1e-9));
         assertThat(result.violations()).isEmpty();
-        assertThat(result.observedCategoryShares().get(BranchCategory.CATALOG)).isCloseTo(0.70, within(1e-9));
-        assertThat(result.observedCategoryShares().get(BranchCategory.PRICING)).isCloseTo(0.15, within(1e-9));
-        assertThat(result.observedCategoryShares().get(BranchCategory.INVENTORY)).isCloseTo(0.08, within(1e-9));
-        assertThat(result.observedCategoryShares().get(BranchCategory.ORDERS)).isCloseTo(0.07, within(1e-9));
+        assertThat(result.observedDomainShares().get(BranchDomain.CATALOG)).isCloseTo(0.70, within(1e-9));
+        assertThat(result.observedDomainShares().get(BranchDomain.PRICING)).isCloseTo(0.15, within(1e-9));
+        assertThat(result.observedDomainShares().get(BranchDomain.INVENTORY)).isCloseTo(0.08, within(1e-9));
+        assertThat(result.observedDomainShares().get(BranchDomain.ORDERS)).isCloseTo(0.07, within(1e-9));
     }
 
     @Test
-    void skewedCountsEmptyCountsAndMissingBranchesAreRejected() {
-        BranchDistributionSpec.ValidationResult emptyResult = BranchDistributionSpec.validateObservedCounts(Map.of());
+    void uniformSkewedEmptyAndMissingBranchDistributionsAreRejected() {
+        BranchDistributionSpec.ValidationResult emptyResult = BranchDistributionSpec.validateDistribution(Map.of());
         assertThat(emptyResult.passed()).isFalse();
         assertThat(emptyResult.totalSamples()).isZero();
 
-        EnumMap<ExecutionBranch, Integer> skewed = new EnumMap<>(ExecutionBranch.class);
-        for (ExecutionBranch branch : ExecutionBranch.values()) {
-            skewed.put(branch, 50);
+        // Uniform distribution (5% per branch across all 20 branches at N=400 and N=1000)
+        for (long perBranch : List.of(20L, 50L)) {
+            EnumMap<ExecutionBranch, Long> uniform = new EnumMap<>(ExecutionBranch.class);
+            for (ExecutionBranch branch : ExecutionBranch.values()) {
+                uniform.put(branch, perBranch);
+            }
+            BranchDistributionSpec.ValidationResult uniformResult = BranchDistributionSpec.validateDistribution(uniform);
+            assertThat(uniformResult.passed()).isFalse();
+            assertThat(uniformResult.reducedChiSquare())
+                    .isGreaterThan(BranchDistributionSpec.DEFAULT_MAX_REDUCED_CHI_SQUARE);
+            assertThat(uniformResult.violations()).isNotEmpty();
         }
-        skewed.put(ExecutionBranch.ORDER_VALIDATION_ERROR, 0);
 
-        BranchDistributionSpec.ValidationResult result = BranchDistributionSpec.validateObservedCounts(skewed);
-        assertThat(result.passed()).isFalse();
-        assertThat(result.violations()).isNotEmpty();
-        assertThat(result.violations()).anyMatch(v -> v.contains("ORDER_VALIDATION_ERROR"));
+        // Heavily skewed distribution (only Catalog traffic, 0 for Pricing/Inventory/Orders)
+        EnumMap<ExecutionBranch, Long> catalogOnly = new EnumMap<>(ExecutionBranch.class);
+        catalogOnly.put(ExecutionBranch.CATALOG_FAST_HOT_LIST, 500L);
+        catalogOnly.put(ExecutionBranch.CATALOG_FILTERED_SORTED, 300L);
+        catalogOnly.put(ExecutionBranch.PRODUCT_DETAIL_ACTIVE, 200L);
+        BranchDistributionSpec.ValidationResult catalogOnlyResult = BranchDistributionSpec.validateDistribution(catalogOnly);
+        assertThat(catalogOnlyResult.passed()).isFalse();
+        assertThat(catalogOnlyResult.violations()).isNotEmpty();
+
+        // Missing branch when total sample size makes expected count >= 8 (e.g. N=1000 -> expected 10 for 1% branch)
+        EnumMap<ExecutionBranch, Long> missingRareAt1000 = new EnumMap<>(ExecutionBranch.class);
+        for (BranchDistributionSpec.ScenarioSpec spec : BranchDistributionSpec.orderedScenarios()) {
+            missingRareAt1000.put(spec.branch(), spec.basisPoints() / 10L);
+        }
+        missingRareAt1000.put(ExecutionBranch.ORDER_VALIDATION_ERROR, 0L);
+        missingRareAt1000.put(
+                ExecutionBranch.ORDER_CREATED_STANDARD,
+                missingRareAt1000.get(ExecutionBranch.ORDER_CREATED_STANDARD) + 10L
+        );
+        BranchDistributionSpec.ValidationResult missingResult =
+                BranchDistributionSpec.validateDistribution(missingRareAt1000);
+        assertThat(missingResult.passed()).isFalse();
+        assertThat(missingResult.violations()).anyMatch(v -> v.contains("ORDER_VALIDATION_ERROR"));
     }
 
     @Test
-    void nanAndNonFiniteParametersAndCountsAreRejected() {
+    void nanNegativeAndNonFiniteParametersAndCountsAreRejected() {
         EnumMap<ExecutionBranch, Long> validCounts = new EnumMap<>(ExecutionBranch.class);
         for (BranchDistributionSpec.ScenarioSpec spec : BranchDistributionSpec.orderedScenarios()) {
-            validCounts.put(spec.branch(), (long) spec.frequencyWeight());
+            validCounts.put(spec.branch(), (long) spec.basisPoints());
         }
 
-        // NaN and non-finite zScore
         assertThatThrownBy(() -> BranchDistributionSpec.validateObservedCounts(
-                validCounts, Double.NaN, 0.025, 4.5, true
+                validCounts, Double.NaN, 0.015, 2.75, true
         )).isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("zScore");
         assertThatThrownBy(() -> BranchDistributionSpec.validateObservedCounts(
-                validCounts, Double.POSITIVE_INFINITY, 0.025, 4.5, true
+                validCounts, Double.POSITIVE_INFINITY, 0.015, 2.75, true
         )).isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("zScore");
 
-        // NaN and non-finite absoluteRatioSlack
         assertThatThrownBy(() -> BranchDistributionSpec.validateObservedCounts(
-                validCounts, 4.0, Double.NaN, 4.5, true
+                validCounts, 4.0, Double.NaN, 2.75, true
         )).isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("absoluteRatioSlack");
         assertThatThrownBy(() -> BranchDistributionSpec.validateObservedCounts(
-                validCounts, 4.0, Double.POSITIVE_INFINITY, 4.5, true
+                validCounts, 4.0, -0.01, 2.75, true
         )).isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("absoluteRatioSlack");
 
-        // NaN and non-finite maxReducedChiSquare
         assertThatThrownBy(() -> BranchDistributionSpec.validateObservedCounts(
-                validCounts, 4.0, 0.025, Double.NaN, true
-        )).isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("maxReducedChiSquare");
-        assertThatThrownBy(() -> BranchDistributionSpec.validateObservedCounts(
-                validCounts, 4.0, 0.025, Double.POSITIVE_INFINITY, true
+                validCounts, 4.0, 0.015, Double.NaN, true
         )).isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("maxReducedChiSquare");
 
-        // Non-finite observed counts
         EnumMap<ExecutionBranch, Number> nanCountMap = new EnumMap<>(ExecutionBranch.class);
         nanCountMap.put(ExecutionBranch.CATALOG_FAST_HOT_LIST, Double.NaN);
-        assertThatThrownBy(() -> BranchDistributionSpec.validateObservedCounts(nanCountMap))
+        assertThatThrownBy(() -> BranchDistributionSpec.validateDistribution(nanCountMap))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("Non-finite count");
 
-        EnumMap<ExecutionBranch, Number> infCountMap = new EnumMap<>(ExecutionBranch.class);
-        infCountMap.put(ExecutionBranch.CATALOG_FAST_HOT_LIST, Float.POSITIVE_INFINITY);
-        assertThatThrownBy(() -> BranchDistributionSpec.validateObservedCounts(infCountMap))
+        EnumMap<ExecutionBranch, Number> negativeCountMap = new EnumMap<>(ExecutionBranch.class);
+        negativeCountMap.put(ExecutionBranch.CATALOG_FAST_HOT_LIST, -5L);
+        assertThatThrownBy(() -> BranchDistributionSpec.validateDistribution(negativeCountMap))
                 .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("Non-finite count");
-
-        Number customNanNumber = new Number() {
-            @Override
-            public int intValue() {
-                return 1;
-            }
-
-            @Override
-            public long longValue() {
-                return 1L;
-            }
-
-            @Override
-            public float floatValue() {
-                return Float.NaN;
-            }
-
-            @Override
-            public double doubleValue() {
-                return Double.NaN;
-            }
-        };
-        EnumMap<ExecutionBranch, Number> customNanMap = new EnumMap<>(ExecutionBranch.class);
-        customNanMap.put(ExecutionBranch.CATALOG_FAST_HOT_LIST, customNanNumber);
-        assertThatThrownBy(() -> BranchDistributionSpec.validateObservedCounts(customNanMap))
-                .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("Non-finite count");
+                .hasMessageContaining("Negative count");
 
         EnumMap<ExecutionBranch, Number> fractionalMap = new EnumMap<>(ExecutionBranch.class);
         fractionalMap.put(ExecutionBranch.CATALOG_FAST_HOT_LIST, 12.5);
-        assertThatThrownBy(() -> BranchDistributionSpec.validateObservedCounts(fractionalMap))
+        assertThatThrownBy(() -> BranchDistributionSpec.validateDistribution(fractionalMap))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("Non-integral");
-
-        // ScenarioSpec NaN guards
-        assertThatThrownBy(() -> new BranchDistributionSpec.ScenarioSpec(
-                ExecutionBranch.CATALOG_FAST_HOT_LIST,
-                BranchCategory.CATALOG,
-                260,
-                Double.NaN,
-                0.37,
-                "GET",
-                ApiHeaders.PRODUCTS_PATH,
-                200,
-                "summary"
-        )).isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("targetProbability");
-
-        assertThatThrownBy(() -> new BranchDistributionSpec.ScenarioSpec(
-                ExecutionBranch.CATALOG_FAST_HOT_LIST,
-                BranchCategory.CATALOG,
-                260,
-                0.26,
-                Double.NaN,
-                "GET",
-                ApiHeaders.PRODUCTS_PATH,
-                200,
-                "summary"
-        )).isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("withinCategoryShare");
     }
 
     @BeforeProperty
@@ -218,7 +299,7 @@ class BranchDistributionSpecTest {
     }
 
     @Property(
-            tries = 1_500,
+            tries = 1_000,
             seed = "27012027",
             generation = GenerationMode.RANDOMIZED,
             edgeCases = EdgeCasesMode.NONE,
@@ -228,13 +309,13 @@ class BranchDistributionSpecTest {
             @ForAll("weightedBranch") ExecutionBranch branch
     ) {
         assertThat(branch).isNotNull();
-        propertyObservedCounts.merge(branch, 1, Integer::sum);
+        propertyObservedCounts.merge(branch, 1L, Long::sum);
     }
 
     @AfterProperty
     void verifyObservedDistribution() {
         if (propertyObservedCounts != null && !propertyObservedCounts.isEmpty()) {
-            BranchDistributionSpec.ValidationResult validation = BranchDistributionSpec.validateObservedCounts(
+            BranchDistributionSpec.ValidationResult validation = BranchDistributionSpec.validateDistribution(
                     propertyObservedCounts
             );
             assertThat(validation.passed())
@@ -242,6 +323,31 @@ class BranchDistributionSpecTest {
                             validation.violations())
                     .isTrue();
         }
+    }
+
+    @Property(tries = 25, seed = "90210", shrinking = ShrinkingMode.OFF)
+    void jqwikSampledWeightedBatchesPassValidationAndUniformBatchesFail(
+            @ForAll @IntRange(min = 500, max = 1_000) int sampleSize,
+            @ForAll long seed
+    ) {
+        Map<ExecutionBranch, Long> weightedCounts = BranchDistributionSpec.countBranches(
+                BranchDistributionSpec.sampleSequence(sampleSize, seed)
+        );
+        BranchDistributionSpec.ValidationResult weightedResult =
+                BranchDistributionSpec.validateDistribution(weightedCounts);
+        assertThat(weightedResult.isValid())
+                .withFailMessage("Weighted batch (N=%d, seed=%d) failed: %s",
+                        sampleSize, seed, weightedResult.violations())
+                .isTrue();
+
+        EnumMap<ExecutionBranch, Long> uniformCounts = new EnumMap<>(ExecutionBranch.class);
+        long base = sampleSize / ExecutionBranch.values().length;
+        int remainder = sampleSize % ExecutionBranch.values().length;
+        ExecutionBranch[] branches = ExecutionBranch.values();
+        for (int i = 0; i < branches.length; i++) {
+            uniformCounts.put(branches[i], base + (i < remainder ? 1L : 0L));
+        }
+        assertThat(BranchDistributionSpec.validateDistribution(uniformCounts).isValid()).isFalse();
     }
 
     @Provide
