@@ -193,14 +193,13 @@ class ContractDtoSerializationTest {
                 1_781_260_000_000L,
                 987_654_321_000L,
                 1_781_260_000_420L,
-                DatabaseEngine.SQLITE,
-                "/tmp/aotcache/sqlite/store.db",
                 "27",
                 true,
                 List.of("-XX:AOTCache=/workspace/integration-tests/build/aot/store-app.aot")
         );
         String healthJson = mapper.writeValueAsString(health);
-        assertThat(healthJson).contains("\"databaseEngine\":\"sqlite\"");
+        assertThat(healthJson).doesNotContain("databaseEngine");
+        assertThat(healthJson).doesNotContain("databaseFilePath");
         assertThat(mapper.readValue(healthJson, HealthMetadataResponse.class)).isEqualTo(health);
     }
 }
