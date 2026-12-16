@@ -112,6 +112,8 @@ public class InventoryItemEntity {
         return version;
     }
 
+    public static final int MAX_PARTIAL_RESERVATION_UNITS = 5;
+
     public boolean isLowStock() {
         return availableQuantity <= lowStockThreshold;
     }
@@ -128,8 +130,8 @@ public class InventoryItemEntity {
             return requestedQuantity;
         }
         if (allowPartial && availableQuantity > 0) {
-            var allocated = availableQuantity;
-            availableQuantity = 0;
+            var allocated = Math.min(availableQuantity, MAX_PARTIAL_RESERVATION_UNITS);
+            availableQuantity -= allocated;
             reservedQuantity += allocated;
             updatedAt = now;
             return allocated;
