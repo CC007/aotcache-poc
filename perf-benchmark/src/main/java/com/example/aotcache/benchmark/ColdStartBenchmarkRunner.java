@@ -17,7 +17,6 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
-import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -335,12 +334,10 @@ public final class ColdStartBenchmarkRunner {
             calls.add(new PreparedScenarioCall(i, template, serializedBody));
         }
         // Also warm up Jackson deserialization path for HealthMetadataResponse before t0.
-        objectMapper.readValue(
-                "{\"status\":\"UP\",\"startupEpochMillis\":1,\"startupNanoTime\":1,\"readyEpochMillis\":1,"
-                        + "\"javaVersion\":\"27\",\"aotCacheActive\":false,\"jvmAotArguments\":[]}"
-                        .getBytes(StandardCharsets.UTF_8),
-                HealthMetadataResponse.class
+        byte[] warmupHealthBytes = objectMapper.writeValueAsBytes(
+                new HealthMetadataResponse("UP", 1L, 1L, 1L, "27", false, List.of())
         );
+        objectMapper.readValue(warmupHealthBytes, HealthMetadataResponse.class);
         return calls;
     }
 
