@@ -93,12 +93,12 @@ class BranchDistributionSpecTest {
         for (ExecutionBranch branch : ExecutionBranch.values()) {
             skewed.put(branch, 50);
         }
-        skewed.put(ExecutionBranch.ORDER_NOT_FOUND, 0);
+        skewed.put(ExecutionBranch.ORDER_VALIDATION_ERROR, 0);
 
         BranchDistributionSpec.ValidationResult result = BranchDistributionSpec.validateObservedCounts(skewed);
         assertThat(result.passed()).isFalse();
         assertThat(result.violations()).isNotEmpty();
-        assertThat(result.violations()).anyMatch(v -> v.contains("ORDER_NOT_FOUND"));
+        assertThat(result.violations()).anyMatch(v -> v.contains("ORDER_VALIDATION_ERROR"));
     }
 
     @Test

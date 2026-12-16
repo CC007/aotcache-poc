@@ -143,20 +143,16 @@ public final class BranchDistributionSpec {
                         "Stock reservation rejected with 409 Conflict when stock is exhausted"),
 
                 // Orders (70 / 1000 = 0.070)
-                createSpec(ExecutionBranch.ORDER_CREATED_STANDARD, 20,
+                createSpec(ExecutionBranch.ORDER_CREATED_STANDARD, 26,
                         "Standard transactional checkout persisting Order and OrderLines"),
-                createSpec(ExecutionBranch.ORDER_CREATED_EXPEDITED_VIP, 12,
+                createSpec(ExecutionBranch.ORDER_CREATED_EXPEDITED_VIP, 16,
                         "VIP expedited priority checkout persisting loyalty points"),
-                createSpec(ExecutionBranch.ORDER_IDEMPOTENT_REPLAY, 10,
+                createSpec(ExecutionBranch.ORDER_IDEMPOTENT_REPLAY, 12,
                         "Duplicate Idempotency-Key checkout returning prior persisted order"),
-                createSpec(ExecutionBranch.ORDER_REJECTED_INSUFFICIENT_STOCK, 7,
+                createSpec(ExecutionBranch.ORDER_REJECTED_INSUFFICIENT_STOCK, 9,
                         "Transactional checkout rolled back due to insufficient stock (409)"),
-                createSpec(ExecutionBranch.ORDER_VALIDATION_ERROR, 6,
-                        "Invalid order payload/quantity/payment token rejected with 400"),
-                createSpec(ExecutionBranch.ORDER_FOUND, 10,
-                        "Existing persisted order lookup by orderId"),
-                createSpec(ExecutionBranch.ORDER_NOT_FOUND, 5,
-                        "Missing orderId lookup returning 404 Not Found")
+                createSpec(ExecutionBranch.ORDER_VALIDATION_ERROR, 7,
+                        "Invalid order payload/quantity/payment token rejected with 400")
         );
 
         ORDERED_SCENARIOS = specs;

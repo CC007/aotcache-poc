@@ -17,60 +17,77 @@ class ExecutionBranchAndHeadersTest {
     }
 
     @Test
-    void databaseEngineBuildSwitchingEnumDoesNotExistInApiContract() {
+    void databaseEngineAndSpringDependenciesDoNotExistInApiContract() {
         assertThatThrownBy(() -> Class.forName("com.example.aotcache.contract.DatabaseEngine"))
+                .isInstanceOf(ClassNotFoundException.class);
+        assertThatThrownBy(() -> Class.forName("org.springframework.boot.SpringApplication"))
+                .isInstanceOf(ClassNotFoundException.class);
+        assertThatThrownBy(() -> Class.forName("org.springframework.web.bind.annotation.RestController"))
                 .isInstanceOf(ClassNotFoundException.class);
     }
 
     @Test
-    void executionBranchCoversAllArchitecturalBranchesAndCategories() {
+    void customerTierDefinesStandardVipAndPlatinumOnly() {
+        assertThat(CustomerTier.values()).containsExactly(
+                CustomerTier.STANDARD,
+                CustomerTier.VIP,
+                CustomerTier.PLATINUM
+        );
+        assertThat(CustomerTier.STANDARD.isLoyaltyTier()).isFalse();
+        assertThat(CustomerTier.VIP.isLoyaltyTier()).isTrue();
+        assertThat(CustomerTier.PLATINUM.isLoyaltyTier()).isTrue();
+    }
+
+    @Test
+    void executionBranchCoversAll20ArchitecturalBranchesGroupedFivePerCategory() {
         Set<ExecutionBranch> allBranches = EnumSet.allOf(ExecutionBranch.class);
-        assertThat(allBranches).containsExactlyInAnyOrder(
-                // Catalog
+        assertThat(allBranches).hasSize(20).containsExactlyInAnyOrder(
+                // Catalog (5)
                 ExecutionBranch.CATALOG_FAST_HOT_LIST,
                 ExecutionBranch.CATALOG_FILTERED_SORTED,
                 ExecutionBranch.PRODUCT_DETAIL_ACTIVE,
                 ExecutionBranch.PRODUCT_DETAIL_DISCONTINUED,
                 ExecutionBranch.PRODUCT_NOT_FOUND,
-                // Pricing
+                // Pricing (5)
                 ExecutionBranch.QUOTE_STANDARD,
                 ExecutionBranch.QUOTE_VIP_TIER,
                 ExecutionBranch.QUOTE_PROMO_APPLIED,
                 ExecutionBranch.QUOTE_BULK_DISCOUNT,
                 ExecutionBranch.QUOTE_PROMO_REJECTED,
-                // Inventory
+                // Inventory (5)
                 ExecutionBranch.INVENTORY_IN_STOCK,
                 ExecutionBranch.INVENTORY_LOW_STOCK_ALERT,
                 ExecutionBranch.RESERVE_FULL,
                 ExecutionBranch.RESERVE_PARTIAL_ALLOWED,
                 ExecutionBranch.RESERVE_OUT_OF_STOCK,
-                // Orders
+                // Orders (5)
                 ExecutionBranch.ORDER_CREATED_STANDARD,
                 ExecutionBranch.ORDER_CREATED_EXPEDITED_VIP,
                 ExecutionBranch.ORDER_IDEMPOTENT_REPLAY,
                 ExecutionBranch.ORDER_REJECTED_INSUFFICIENT_STOCK,
-                ExecutionBranch.ORDER_VALIDATION_ERROR,
-                ExecutionBranch.ORDER_FOUND,
-                ExecutionBranch.ORDER_NOT_FOUND
+                ExecutionBranch.ORDER_VALIDATION_ERROR
         );
 
         assertThat(ExecutionBranch.byCategory(BranchCategory.CATALOG)).hasSize(5);
         assertThat(ExecutionBranch.byCategory(BranchCategory.PRICING)).hasSize(5);
         assertThat(ExecutionBranch.byCategory(BranchCategory.INVENTORY)).hasSize(5);
-        assertThat(ExecutionBranch.byCategory(BranchCategory.ORDERS)).hasSize(7);
+        assertThat(ExecutionBranch.byCategory(BranchCategory.ORDERS)).hasSize(5);
 
         assertThat(ExecutionBranch.PRODUCT_NOT_FOUND.isErrorBranch()).isTrue();
+        assertThat(ExecutionBranch.PRODUCT_NOT_FOUND.isSuccessStatus()).isFalse();
         assertThat(ExecutionBranch.QUOTE_PROMO_REJECTED.expectedHttpStatus()).isEqualTo(422);
         assertThat(ExecutionBranch.RESERVE_OUT_OF_STOCK.expectedHttpStatus()).isEqualTo(409);
         assertThat(ExecutionBranch.ORDER_VALIDATION_ERROR.expectedHttpStatus()).isEqualTo(400);
         assertThat(ExecutionBranch.ORDER_CREATED_STANDARD.isErrorBranch()).isFalse();
+        assertThat(ExecutionBranch.ORDER_CREATED_STANDARD.isSuccessStatus()).isTrue();
     }
 
     @Test
     void executionBranchHeaderParsingWorksAndRejectsUnknownValues() {
         for (ExecutionBranch branch : ExecutionBranch.values()) {
-            assertThat(ExecutionBranch.fromHeaderValue(branch.name())).isEqualTo(branch);
+            assertThat(ExecutionBranch.fromHeaderValue(branch.headerValue())).isEqualTo(branch);
             assertThat(ExecutionBranch.fromHeaderValue(" " + branch.name().toLowerCase() + " ")).isEqualTo(branch);
+            assertThat(branch.endpointPattern()).isEqualTo(branch.endpointTemplate());
         }
         assertThatThrownBy(() -> ExecutionBranch.fromHeaderValue(null))
                 .isInstanceOf(IllegalArgumentException.class);
