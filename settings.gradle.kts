@@ -10,7 +10,6 @@ rootProject.name = "aotcache-poc"
 
 include(
     ":api-contract",
-    ":process-launcher",
     ":store-app",
     ":integration-tests",
     ":perf-benchmark"

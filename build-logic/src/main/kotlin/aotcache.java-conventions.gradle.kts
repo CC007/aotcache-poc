@@ -13,9 +13,13 @@ repositories {
 
 val libs = the<LibrariesForLibs>()
 
+val javaVersion = providers.gradleProperty("javaVersion")
+    .getOrElse("27")
+    .toInt()
+
 java {
     toolchain {
-        languageVersion = JavaLanguageVersion.of(27)
+        languageVersion = JavaLanguageVersion.of(javaVersion)
     }
 }
 
