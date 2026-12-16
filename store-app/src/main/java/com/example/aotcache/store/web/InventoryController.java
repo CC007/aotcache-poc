@@ -1,0 +1,38 @@
+package com.example.aotcache.store.web;
+
+import com.example.aotcache.contract.ApiHeaders;
+import com.example.aotcache.contract.InventoryReserveRequest;
+import com.example.aotcache.contract.InventoryReserveResponse;
+import com.example.aotcache.contract.InventoryStatusResponse;
+import com.example.aotcache.store.service.InventoryService;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RestController;
+
+/**
+ * REST endpoints for the Inventory domain ({@code GET /api/inventory/{sku}} and
+ * {@code POST /api/inventory/reserve}), emitting {@link ApiHeaders#EXECUTION_BRANCH}
+ * across all 5 Inventory execution branches.
+ */
+@RestController
+public class InventoryController {
+
+    private final InventoryService inventoryService;
+
+    public InventoryController(InventoryService inventoryService) {
+        this.inventoryService = inventoryService;
+    }
+
+    @GetMapping(ApiHeaders.INVENTORY_STATUS_PATH_TEMPLATE)
+    public ResponseEntity<InventoryStatusResponse> getInventoryStatus(@PathVariable("sku") String sku) {
+        return BranchResponse.of(inventoryService.getInventoryStatus(sku));
+    }
+
+    @PostMapping(ApiHeaders.INVENTORY_RESERVE_PATH)
+    public ResponseEntity<InventoryReserveResponse> reserveInventory(@RequestBody InventoryReserveRequest request) {
+        return BranchResponse.of(inventoryService.reserveStock(request));
+    }
+}
