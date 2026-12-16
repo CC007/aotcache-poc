@@ -39,7 +39,7 @@ class ExecutionBranchAndHeadersTest {
     }
 
     @Test
-    void executionBranchCoversAll20ArchitecturalBranchesGroupedFivePerDomain() {
+    void executionBranchCoversAll20ArchitecturalBranchesGroupedFivePerCategory() {
         Set<ExecutionBranch> allBranches = EnumSet.allOf(ExecutionBranch.class);
         assertThat(allBranches).hasSize(20).containsExactlyInAnyOrder(
                 // Catalog (5)
@@ -68,15 +68,10 @@ class ExecutionBranchAndHeadersTest {
                 ExecutionBranch.ORDER_VALIDATION_ERROR
         );
 
-        assertThat(ExecutionBranch.byDomain(BranchDomain.CATALOG)).hasSize(5);
-        assertThat(ExecutionBranch.byDomain(BranchDomain.PRICING)).hasSize(5);
-        assertThat(ExecutionBranch.byDomain(BranchDomain.INVENTORY)).hasSize(5);
-        assertThat(ExecutionBranch.byDomain(BranchDomain.ORDERS)).hasSize(5);
-
-        for (BranchDomain domain : BranchDomain.values()) {
-            assertThat(ExecutionBranch.byCategory(domain.toCategory()))
-                    .containsExactlyElementsOf(ExecutionBranch.byDomain(domain));
-        }
+        assertThat(ExecutionBranch.byCategory(BranchCategory.CATALOG)).hasSize(5);
+        assertThat(ExecutionBranch.byCategory(BranchCategory.PRICING)).hasSize(5);
+        assertThat(ExecutionBranch.byCategory(BranchCategory.INVENTORY)).hasSize(5);
+        assertThat(ExecutionBranch.byCategory(BranchCategory.ORDERS)).hasSize(5);
 
         assertThat(ExecutionBranch.PRODUCT_NOT_FOUND.isErrorBranch()).isTrue();
         assertThat(ExecutionBranch.PRODUCT_NOT_FOUND.isSuccessStatus()).isFalse();

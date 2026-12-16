@@ -12,7 +12,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 class ContractDtoSerializationTest {
 
-    private final ObjectMapper mapper = ContractJsonMapper.shared();
+    private final ObjectMapper mapper = ContractJson.mapper();
 
     @Test
     void roundTripsCatalogDtosIncludingDiscontinuedReplacements() throws Exception {
