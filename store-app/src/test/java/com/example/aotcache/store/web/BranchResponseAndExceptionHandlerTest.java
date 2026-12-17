@@ -5,6 +5,7 @@ import static com.example.aotcache.contract.ApiPaths.INVENTORY_RESERVE;
 import static com.example.aotcache.contract.ApiPaths.ORDERS;
 import static com.example.aotcache.contract.ApiPaths.PRICING_QUOTE;
 import static com.example.aotcache.contract.ApiPaths.PRODUCTS;
+import static com.example.aotcache.contract.ApiPaths.orderById;
 import static com.example.aotcache.contract.ApiPaths.productBySku;
 import static com.example.aotcache.contract.ExecutionBranch.CATALOG_FAST_HOT_LIST;
 import static com.example.aotcache.contract.ExecutionBranch.ORDER_CREATED_STANDARD;
@@ -16,11 +17,17 @@ import static com.example.aotcache.contract.ExecutionBranch.RESERVE_OUT_OF_STOCK
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.example.aotcache.contract.ExecutionBranch;
+import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
+import org.springframework.core.MethodParameter;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.validation.BeanPropertyBindingResult;
+import org.springframework.validation.BindException;
+import org.springframework.validation.FieldError;
+import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 class BranchResponseAndExceptionHandlerTest {
@@ -104,10 +111,26 @@ class BranchResponseAndExceptionHandlerTest {
                 ORDERS,
                 HttpStatus.BAD_REQUEST,
                 Map.of("paymentToken", "bad"));
+
+        var getOrderRequest = new MockHttpServletRequest("GET", orderById("ORD-MISSING"));
+        var orderNotFound = new BranchBusinessException(
+                ORDER_VALIDATION_ERROR,
+                HttpStatus.NOT_FOUND,
+                "ORDER_NOT_FOUND",
+                "Order 'ORD-MISSING' was not found",
+                Map.of("orderId", "ORD-MISSING"));
+        var notFoundResp = handler.handleBranchBusinessException(orderNotFound, getOrderRequest);
+        assertThat(notFoundResp.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+        assertThat(notFoundResp.getHeaders().getFirst(EXECUTION_BRANCH))
+                .isEqualTo(ORDER_VALIDATION_ERROR.headerValue());
+        assertThat(notFoundResp.getBody()).isNotNull();
+        assertThat(notFoundResp.getBody().status()).isEqualTo(404);
+        assertThat(notFoundResp.getBody().errorCode()).isEqualTo("ORDER_NOT_FOUND");
     }
 
     @Test
-    void badRequestOnOrdersEndpointAutomaticallyEmitsOrderValidationErrorBranch() {
+    void badRequestMethodArgumentNotValidAndBindExceptionOnOrdersEndpointEmitOrderValidationErrorBranch()
+            throws Exception {
         var ordersRequest = new MockHttpServletRequest("POST", ORDERS);
 
         var orderError = handler.handleBadRequestException(
@@ -120,6 +143,37 @@ class BranchResponseAndExceptionHandlerTest {
         assertThat(orderError.getBody()).isNotNull();
         assertThat(orderError.getBody().branch()).isEqualTo(ORDER_VALIDATION_ERROR);
         assertThat(orderError.getBody().path()).isEqualTo(ORDERS);
+
+        var invalidPayload = new OrderController.ValidatedOrderPayload(
+                "",
+                null,
+                null,
+                "",
+                false,
+                List.of());
+        var bindingResult = new BeanPropertyBindingResult(invalidPayload, "payload");
+        bindingResult.addError(new FieldError("payload", "customerId", "customerId must not be blank"));
+        bindingResult.addError(new FieldError("payload", "items", "items must contain at least one order line"));
+
+        var controllerMethod = OrderController.class.getMethod(
+                "createOrder", String.class, OrderController.ValidatedOrderPayload.class);
+        var parameter = new MethodParameter(controllerMethod, 1);
+        var manve = new MethodArgumentNotValidException(parameter, bindingResult);
+
+        var manveResp = handler.handleBindAndMethodArgumentNotValid(manve, ordersRequest);
+        assertThat(manveResp.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(manveResp.getHeaders().getFirst(EXECUTION_BRANCH))
+                .isEqualTo(ORDER_VALIDATION_ERROR.headerValue());
+        assertThat(manveResp.getBody()).isNotNull();
+        assertThat(manveResp.getBody().errorCode()).isEqualTo("VALIDATION_ERROR");
+        assertThat(manveResp.getBody().branch()).isEqualTo(ORDER_VALIDATION_ERROR);
+        assertThat(manveResp.getBody().details()).containsKeys("customerId", "items");
+
+        var bindEx = new BindException(bindingResult);
+        var bindResp = handler.handleBindAndMethodArgumentNotValid(bindEx, ordersRequest);
+        assertThat(bindResp.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(bindResp.getHeaders().getFirst(EXECUTION_BRANCH))
+                .isEqualTo(ORDER_VALIDATION_ERROR.headerValue());
     }
 
     @Test
