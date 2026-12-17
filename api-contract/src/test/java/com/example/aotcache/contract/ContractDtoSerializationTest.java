@@ -215,6 +215,21 @@ class ContractDtoSerializationTest {
         assertThat(healthJson).doesNotContain("databaseFilePath");
         assertThat(mapper.readValue(healthJson, HealthMetadataResponse.class)).isEqualTo(health);
 
+        HealthMetadataResponse healthWithDb = new HealthMetadataResponse(
+                "UP",
+                1_781_260_000_000L,
+                987_654_321_000L,
+                1_781_260_000_420L,
+                "27",
+                "jdbc:h2:file:./build/data/store-db/retail;AUTO_SERVER=FALSE",
+                "org.h2.Driver",
+                true,
+                List.of("-XX:AOTCache=/workspace/integration-tests/build/aot/store-app.aot")
+        );
+        String healthWithDbJson = mapper.writeValueAsString(healthWithDb);
+        assertThat(healthWithDbJson).contains("databaseUrl", "databaseDriver");
+        assertThat(mapper.readValue(healthWithDbJson, HealthMetadataResponse.class)).isEqualTo(healthWithDb);
+
         assertThat(new PriceQuoteRequest("c1", CustomerTier.STANDARD, null, null).items()).isEmpty();
         assertThat(new CreateOrderRequest("c1", CustomerTier.STANDARD, null, "tok", false, null).items()).isEmpty();
         assertThat(new ApiErrorResponse("ERR", "msg", 400, ApiPaths.ORDERS, ExecutionBranch.ORDER_VALIDATION_ERROR,
