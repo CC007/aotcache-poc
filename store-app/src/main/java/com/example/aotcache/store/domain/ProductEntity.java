@@ -1,5 +1,6 @@
 package com.example.aotcache.store.domain;
 
+import com.example.aotcache.contract.ProductStatus;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -39,11 +40,14 @@ public class ProductEntity {
     @Column(name = "description", length = 1000, nullable = false)
     private String description;
 
-    @Column(name = "base_price", precision = 12, scale = 2, nullable = false)
-    private BigDecimal basePrice;
+    @Column(name = "unit_price", precision = 12, scale = 2, nullable = false)
+    private BigDecimal unitPrice;
 
     @Column(name = "weight_kg", precision = 8, scale = 3, nullable = false)
     private BigDecimal weightKg;
+
+    @Column(name = "popularity_score", nullable = false)
+    private int popularityScore;
 
     @Column(name = "featured", nullable = false)
     private boolean featured;
@@ -67,8 +71,9 @@ public class ProductEntity {
             String name,
             String category,
             String description,
-            BigDecimal basePrice,
+            BigDecimal unitPrice,
             BigDecimal weightKg,
+            int popularityScore,
             boolean featured,
             ProductStatus status,
             List<String> replacementSkus,
@@ -78,8 +83,9 @@ public class ProductEntity {
         this.name = Objects.requireNonNull(name, "name");
         this.category = Objects.requireNonNull(category, "category");
         this.description = Objects.requireNonNull(description, "description");
-        this.basePrice = Objects.requireNonNull(basePrice, "basePrice");
+        this.unitPrice = Objects.requireNonNull(unitPrice, "unitPrice");
         this.weightKg = Objects.requireNonNull(weightKg, "weightKg");
+        this.popularityScore = popularityScore;
         this.featured = featured;
         this.status = Objects.requireNonNull(status, "status");
         setReplacementSkus(replacementSkus);
@@ -122,12 +128,12 @@ public class ProductEntity {
         this.description = description;
     }
 
-    public BigDecimal getBasePrice() {
-        return basePrice;
+    public BigDecimal getUnitPrice() {
+        return unitPrice;
     }
 
-    public void setBasePrice(BigDecimal basePrice) {
-        this.basePrice = basePrice;
+    public void setUnitPrice(BigDecimal unitPrice) {
+        this.unitPrice = unitPrice;
     }
 
     public BigDecimal getWeightKg() {
@@ -136,6 +142,14 @@ public class ProductEntity {
 
     public void setWeightKg(BigDecimal weightKg) {
         this.weightKg = weightKg;
+    }
+
+    public int getPopularityScore() {
+        return popularityScore;
+    }
+
+    public void setPopularityScore(int popularityScore) {
+        this.popularityScore = popularityScore;
     }
 
     public boolean isFeatured() {
@@ -168,7 +182,7 @@ public class ProductEntity {
                 .toList();
     }
 
-    public void setReplacementSkus(List<String> replacementSkus) {
+    public final void setReplacementSkus(List<String> replacementSkus) {
         if (replacementSkus == null || replacementSkus.isEmpty()) {
             this.replacementSkusCsv = null;
         } else {

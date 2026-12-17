@@ -1,5 +1,7 @@
 package com.example.aotcache.store.domain;
 
+import com.example.aotcache.contract.CustomerTier;
+import com.example.aotcache.contract.OrderStatus;
 import jakarta.persistence.CascadeType;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -20,12 +22,12 @@ import java.util.Objects;
 
 @Entity
 @Table(
-        name = "customer_orders",
+        name = "orders",
         indexes = {
             @Index(name = "idx_orders_customer_id", columnList = "customer_id"),
             @Index(name = "idx_orders_idempotency_key", columnList = "idempotency_key", unique = true)
         })
-public class CustomerOrderEntity {
+public class OrderEntity {
 
     @Id
     @Column(name = "id", length = 64, nullable = false, updatable = false)
@@ -57,11 +59,11 @@ public class CustomerOrderEntity {
     @Column(name = "discount_total", precision = 12, scale = 2, nullable = false)
     private BigDecimal discountTotal;
 
-    @Column(name = "tax_total", precision = 12, scale = 2, nullable = false)
-    private BigDecimal taxTotal;
+    @Column(name = "tax_amount", precision = 12, scale = 2, nullable = false)
+    private BigDecimal taxAmount;
 
-    @Column(name = "shipping_total", precision = 12, scale = 2, nullable = false)
-    private BigDecimal shippingTotal;
+    @Column(name = "shipping_fee", precision = 12, scale = 2, nullable = false)
+    private BigDecimal shippingFee;
 
     @Column(name = "grand_total", precision = 12, scale = 2, nullable = false)
     private BigDecimal grandTotal;
@@ -77,12 +79,12 @@ public class CustomerOrderEntity {
 
     @OneToMany(mappedBy = "order", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.LAZY)
     @OrderBy("sku ASC")
-    private List<OrderLineEntity> lines = new ArrayList<>();
+    private List<OrderItemEntity> items = new ArrayList<>();
 
-    protected CustomerOrderEntity() {
+    protected OrderEntity() {
     }
 
-    public CustomerOrderEntity(
+    public OrderEntity(
             String id,
             String customerId,
             CustomerTier customerTier,
@@ -92,8 +94,8 @@ public class CustomerOrderEntity {
             String promoCode,
             BigDecimal subtotal,
             BigDecimal discountTotal,
-            BigDecimal taxTotal,
-            BigDecimal shippingTotal,
+            BigDecimal taxAmount,
+            BigDecimal shippingFee,
             BigDecimal grandTotal,
             int loyaltyPointsEarned,
             String cachedResponsePayload,
@@ -103,22 +105,22 @@ public class CustomerOrderEntity {
         this.customerTier = Objects.requireNonNull(customerTier, "customerTier");
         this.status = Objects.requireNonNull(status, "status");
         this.expedited = expedited;
-        this.idempotencyKey = idempotencyKey;
-        this.promoCode = promoCode;
+        this.idempotencyKey = (idempotencyKey == null || idempotencyKey.isBlank()) ? null : idempotencyKey;
+        this.promoCode = (promoCode == null || promoCode.isBlank()) ? null : promoCode;
         this.subtotal = Objects.requireNonNull(subtotal, "subtotal");
         this.discountTotal = Objects.requireNonNull(discountTotal, "discountTotal");
-        this.taxTotal = Objects.requireNonNull(taxTotal, "taxTotal");
-        this.shippingTotal = Objects.requireNonNull(shippingTotal, "shippingTotal");
+        this.taxAmount = Objects.requireNonNull(taxAmount, "taxAmount");
+        this.shippingFee = Objects.requireNonNull(shippingFee, "shippingFee");
         this.grandTotal = Objects.requireNonNull(grandTotal, "grandTotal");
         this.loyaltyPointsEarned = loyaltyPointsEarned;
         this.cachedResponsePayload = cachedResponsePayload;
         this.createdAt = Objects.requireNonNull(createdAt, "createdAt");
     }
 
-    public void addLine(OrderLineEntity line) {
-        Objects.requireNonNull(line, "line");
-        line.setOrder(this);
-        this.lines.add(line);
+    public void addItem(OrderItemEntity item) {
+        Objects.requireNonNull(item, "item");
+        item.setOrder(this);
+        this.items.add(item);
     }
 
     public String getId() {
@@ -189,20 +191,20 @@ public class CustomerOrderEntity {
         this.discountTotal = discountTotal;
     }
 
-    public BigDecimal getTaxTotal() {
-        return taxTotal;
+    public BigDecimal getTaxAmount() {
+        return taxAmount;
     }
 
-    public void setTaxTotal(BigDecimal taxTotal) {
-        this.taxTotal = taxTotal;
+    public void setTaxAmount(BigDecimal taxAmount) {
+        this.taxAmount = taxAmount;
     }
 
-    public BigDecimal getShippingTotal() {
-        return shippingTotal;
+    public BigDecimal getShippingFee() {
+        return shippingFee;
     }
 
-    public void setShippingTotal(BigDecimal shippingTotal) {
-        this.shippingTotal = shippingTotal;
+    public void setShippingFee(BigDecimal shippingFee) {
+        this.shippingFee = shippingFee;
     }
 
     public BigDecimal getGrandTotal() {
@@ -237,7 +239,7 @@ public class CustomerOrderEntity {
         this.createdAt = createdAt;
     }
 
-    public List<OrderLineEntity> getLines() {
-        return Collections.unmodifiableList(lines);
+    public List<OrderItemEntity> getItems() {
+        return Collections.unmodifiableList(items);
     }
 }

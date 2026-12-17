@@ -13,11 +13,14 @@ public interface InventoryRepository extends JpaRepository<InventoryItemEntity, 
 
     List<InventoryItemEntity> findBySkuIn(Collection<String> skus);
 
-    List<InventoryItemEntity> findByAvailableQuantityEqualsOrderBySkuAsc(int availableQuantity);
-
-    @Query("SELECT i FROM InventoryItemEntity i WHERE i.availableQuantity <= i.lowStockThreshold ORDER BY i.sku ASC")
+    @Query("select i from InventoryItemEntity i where i.availableQuantity <= i.lowStockThreshold order by i.sku asc")
     List<InventoryItemEntity> findLowStockItems();
 
-    @Query("SELECT i FROM InventoryItemEntity i WHERE i.availableQuantity > i.lowStockThreshold ORDER BY i.sku ASC")
-    List<InventoryItemEntity> findHealthyStockItems();
+    long countByAvailableQuantity(int availableQuantity);
+
+    @Query("select count(i) from InventoryItemEntity i where i.availableQuantity > 0 and i.availableQuantity <= i.lowStockThreshold")
+    long countLowStockNonZeroItems();
+
+    @Query("select count(i) from InventoryItemEntity i where i.availableQuantity > i.lowStockThreshold")
+    long countAmpleStockItems();
 }

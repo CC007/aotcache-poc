@@ -13,12 +13,12 @@ import java.util.Objects;
 
 @Entity
 @Table(
-        name = "order_lines",
+        name = "order_items",
         indexes = {
-            @Index(name = "idx_order_lines_order_id", columnList = "order_id"),
-            @Index(name = "idx_order_lines_sku", columnList = "sku")
+            @Index(name = "idx_order_items_order_id", columnList = "order_id"),
+            @Index(name = "idx_order_items_sku", columnList = "sku")
         })
-public class OrderLineEntity {
+public class OrderItemEntity {
 
     @Id
     @Column(name = "id", length = 36, nullable = false, updatable = false)
@@ -26,7 +26,7 @@ public class OrderLineEntity {
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "order_id", nullable = false)
-    private CustomerOrderEntity order;
+    private OrderEntity order;
 
     @Column(name = "sku", length = 64, nullable = false)
     private String sku;
@@ -43,10 +43,10 @@ public class OrderLineEntity {
     @Column(name = "line_total", precision = 12, scale = 2, nullable = false)
     private BigDecimal lineTotal;
 
-    protected OrderLineEntity() {
+    protected OrderItemEntity() {
     }
 
-    public OrderLineEntity(
+    public OrderItemEntity(
             String id,
             String sku,
             String productName,
@@ -56,6 +56,9 @@ public class OrderLineEntity {
         this.id = Objects.requireNonNull(id, "id");
         this.sku = Objects.requireNonNull(sku, "sku");
         this.productName = Objects.requireNonNull(productName, "productName");
+        if (quantity <= 0) {
+            throw new IllegalArgumentException("quantity must be positive");
+        }
         this.quantity = quantity;
         this.unitPrice = Objects.requireNonNull(unitPrice, "unitPrice");
         this.lineTotal = Objects.requireNonNull(lineTotal, "lineTotal");
@@ -65,11 +68,11 @@ public class OrderLineEntity {
         return id;
     }
 
-    public CustomerOrderEntity getOrder() {
+    public OrderEntity getOrder() {
         return order;
     }
 
-    void setOrder(CustomerOrderEntity order) {
+    void setOrder(OrderEntity order) {
         this.order = order;
     }
 

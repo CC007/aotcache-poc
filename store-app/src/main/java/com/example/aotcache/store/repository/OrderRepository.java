@@ -1,15 +1,15 @@
 package com.example.aotcache.store.repository;
 
-import com.example.aotcache.store.domain.CustomerOrderEntity;
+import com.example.aotcache.store.domain.OrderEntity;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 
-public interface OrderRepository extends JpaRepository<CustomerOrderEntity, String> {
+public interface OrderRepository extends JpaRepository<OrderEntity, String> {
 
-    @EntityGraph(attributePaths = "lines")
-    Optional<CustomerOrderEntity> findWithLinesById(String id);
+    @EntityGraph(attributePaths = "items")
+    Optional<OrderEntity> findWithItemsById(String id);
 
-    @EntityGraph(attributePaths = "lines")
-    Optional<CustomerOrderEntity> findByIdempotencyKey(String idempotencyKey);
+    @EntityGraph(attributePaths = "items")
+    Optional<OrderEntity> findByIdempotencyKey(String idempotencyKey);
 }

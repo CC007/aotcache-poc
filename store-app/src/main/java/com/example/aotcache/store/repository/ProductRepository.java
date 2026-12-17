@@ -1,11 +1,12 @@
 package com.example.aotcache.store.repository;
 
+import com.example.aotcache.contract.ProductStatus;
 import com.example.aotcache.store.domain.ProductEntity;
-import com.example.aotcache.store.domain.ProductStatus;
 import java.math.BigDecimal;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
+import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -20,18 +21,18 @@ public interface ProductRepository extends JpaRepository<ProductEntity, String> 
 
     List<ProductEntity> findByFeaturedTrueAndStatusOrderBySkuAsc(ProductStatus status);
 
-    List<ProductEntity> findByFeaturedTrueAndStatus(ProductStatus status, Pageable pageable);
-
-    long countByStatus(ProductStatus status);
+    Page<ProductEntity> findByFeaturedTrueAndStatus(ProductStatus status, Pageable pageable);
 
     long countByFeaturedTrueAndStatus(ProductStatus status);
 
+    long countByStatus(ProductStatus status);
+
     @Query("""
-            SELECT p FROM ProductEntity p
-            WHERE p.status = :status
-              AND (:category IS NULL OR p.category = :category)
-              AND (:minPrice IS NULL OR p.basePrice >= :minPrice)
-              AND (:maxPrice IS NULL OR p.basePrice <= :maxPrice)
+            select p from ProductEntity p
+            where (:status is null or p.status = :status)
+              and (:category is null or p.category = :category)
+              and (:minPrice is null or p.unitPrice >= :minPrice)
+              and (:maxPrice is null or p.unitPrice <= :maxPrice)
             """)
     List<ProductEntity> findFilteredProducts(
             @Param("status") ProductStatus status,
@@ -41,13 +42,13 @@ public interface ProductRepository extends JpaRepository<ProductEntity, String> 
             Sort sort);
 
     @Query("""
-            SELECT p FROM ProductEntity p
-            WHERE p.status = :status
-              AND (:category IS NULL OR p.category = :category)
-              AND (:minPrice IS NULL OR p.basePrice >= :minPrice)
-              AND (:maxPrice IS NULL OR p.basePrice <= :maxPrice)
+            select p from ProductEntity p
+            where (:status is null or p.status = :status)
+              and (:category is null or p.category = :category)
+              and (:minPrice is null or p.unitPrice >= :minPrice)
+              and (:maxPrice is null or p.unitPrice <= :maxPrice)
             """)
-    List<ProductEntity> findFilteredProducts(
+    Page<ProductEntity> findFilteredProductsPage(
             @Param("status") ProductStatus status,
             @Param("category") String category,
             @Param("minPrice") BigDecimal minPrice,
