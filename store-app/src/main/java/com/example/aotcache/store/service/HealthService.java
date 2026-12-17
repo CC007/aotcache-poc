@@ -86,6 +86,8 @@ public class HealthService {
                 startupNanoTime,
                 resolvedReadyMillis,
                 javaVersion,
+                configuredJdbcUrl.isBlank() ? null : configuredJdbcUrl,
+                configuredDriverClassName.isBlank() ? null : configuredDriverClassName,
                 aotCacheActive,
                 jvmAotArguments);
     }

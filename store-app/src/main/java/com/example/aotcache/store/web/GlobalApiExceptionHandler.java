@@ -14,10 +14,12 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.validation.FieldError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.web.bind.MissingRequestHeaderException;
 import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 /**
  * Centralized API exception translator ensuring {@link ApiErrorResponse} payloads and
@@ -79,6 +81,7 @@ public class GlobalApiExceptionHandler {
         MethodArgumentTypeMismatchException.class,
         HttpMessageNotReadableException.class,
         MissingServletRequestParameterException.class,
+        MissingRequestHeaderException.class,
         IllegalArgumentException.class
     })
     public ResponseEntity<ApiErrorResponse> handleBadRequestException(
@@ -86,6 +89,34 @@ public class GlobalApiExceptionHandler {
             HttpServletRequest request) {
         String message = ex.getMessage() != null ? ex.getMessage() : "Malformed request";
         return buildBadRequestResponse(request, "BAD_REQUEST", message, Map.of());
+    }
+
+    @ExceptionHandler(NoResourceFoundException.class)
+    public ResponseEntity<ApiErrorResponse> handleNoResourceFound(
+            NoResourceFoundException ex,
+            HttpServletRequest request) {
+        String path = resolvePath(request);
+        if ("GET".equalsIgnoreCase(request.getMethod()) && path.startsWith(ApiHeaders.PRODUCTS_PATH + "/")) {
+            ExecutionBranch branch = ExecutionBranch.PRODUCT_NOT_FOUND;
+            ApiErrorResponse body = new ApiErrorResponse(
+                    "PRODUCT_NOT_FOUND",
+                    "Product was not found",
+                    HttpStatus.NOT_FOUND.value(),
+                    path,
+                    branch,
+                    Instant.now(),
+                    Map.of("sku", ""));
+            return BranchResponse.status(HttpStatus.NOT_FOUND, branch, body);
+        }
+        ApiErrorResponse body = new ApiErrorResponse(
+                "NOT_FOUND",
+                ex.getMessage() != null ? ex.getMessage() : "Resource not found",
+                HttpStatus.NOT_FOUND.value(),
+                path,
+                null,
+                Instant.now(),
+                Map.of());
+        return ResponseEntity.status(HttpStatus.NOT_FOUND).body(body);
     }
 
     private ResponseEntity<ApiErrorResponse> buildBadRequestResponse(
