@@ -14,7 +14,7 @@ val aotCache = configurations.create("aotCache") {
 }
 
 dependencies {
-    implementation(project(":api-contract"))
+    implementation(project(":store-client"))
 
     bootJar(project(path = ":store-app", configuration = "bootJarArtifact"))
     aotCache(project(path = ":integration-tests", configuration = "aotCacheArtifact"))

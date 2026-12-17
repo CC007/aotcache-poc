@@ -13,7 +13,7 @@ val aotCacheArtifact = configurations.create("aotCacheArtifact") {
 }
 
 dependencies {
-    testImplementation(project(":api-contract"))
+    testImplementation(project(":store-client"))
     bootJar(project(path = ":store-app", configuration = "bootJarArtifact"))
 }
 

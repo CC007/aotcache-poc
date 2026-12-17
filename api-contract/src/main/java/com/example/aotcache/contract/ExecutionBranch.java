@@ -14,28 +14,28 @@ import java.util.Objects;
  */
 public enum ExecutionBranch {
 
-    // 1. Catalog Domain (5 branches, 70% domain share)
+    // 1. Catalog Domain (5 branches)
     CATALOG_FAST_HOT_LIST(BranchCategory.CATALOG, "GET", ApiHeaders.PRODUCTS_PATH, 200),
     CATALOG_FILTERED_SORTED(BranchCategory.CATALOG, "GET", ApiHeaders.PRODUCTS_PATH, 200),
     PRODUCT_DETAIL_ACTIVE(BranchCategory.CATALOG, "GET", ApiHeaders.PRODUCT_DETAIL_PATH_TEMPLATE, 200),
     PRODUCT_DETAIL_DISCONTINUED(BranchCategory.CATALOG, "GET", ApiHeaders.PRODUCT_DETAIL_PATH_TEMPLATE, 200),
     PRODUCT_NOT_FOUND(BranchCategory.CATALOG, "GET", ApiHeaders.PRODUCT_DETAIL_PATH_TEMPLATE, 404),
 
-    // 2. Pricing Quote Domain (5 branches, 15% domain share)
+    // 2. Pricing Quote Domain (5 branches)
     QUOTE_STANDARD(BranchCategory.PRICING, "POST", ApiHeaders.PRICING_QUOTE_PATH, 200),
     QUOTE_VIP_TIER(BranchCategory.PRICING, "POST", ApiHeaders.PRICING_QUOTE_PATH, 200),
     QUOTE_PROMO_APPLIED(BranchCategory.PRICING, "POST", ApiHeaders.PRICING_QUOTE_PATH, 200),
     QUOTE_BULK_DISCOUNT(BranchCategory.PRICING, "POST", ApiHeaders.PRICING_QUOTE_PATH, 200),
     QUOTE_PROMO_REJECTED(BranchCategory.PRICING, "POST", ApiHeaders.PRICING_QUOTE_PATH, 422),
 
-    // 3. Inventory Domain (5 branches, 8% domain share)
+    // 3. Inventory Domain (5 branches)
     INVENTORY_IN_STOCK(BranchCategory.INVENTORY, "GET", ApiHeaders.INVENTORY_STATUS_PATH_TEMPLATE, 200),
     INVENTORY_LOW_STOCK_ALERT(BranchCategory.INVENTORY, "GET", ApiHeaders.INVENTORY_STATUS_PATH_TEMPLATE, 200),
     RESERVE_FULL(BranchCategory.INVENTORY, "POST", ApiHeaders.INVENTORY_RESERVE_PATH, 200),
     RESERVE_PARTIAL_ALLOWED(BranchCategory.INVENTORY, "POST", ApiHeaders.INVENTORY_RESERVE_PATH, 200),
     RESERVE_OUT_OF_STOCK(BranchCategory.INVENTORY, "POST", ApiHeaders.INVENTORY_RESERVE_PATH, 409),
 
-    // 4. Orders Domain (5 branches, 7% domain share)
+    // 4. Orders Domain (5 branches)
     ORDER_CREATED_STANDARD(BranchCategory.ORDERS, "POST", ApiHeaders.ORDERS_PATH, 201),
     ORDER_CREATED_EXPEDITED_VIP(BranchCategory.ORDERS, "POST", ApiHeaders.ORDERS_PATH, 201),
     ORDER_IDEMPOTENT_REPLAY(BranchCategory.ORDERS, "POST", ApiHeaders.ORDERS_PATH, 200),
