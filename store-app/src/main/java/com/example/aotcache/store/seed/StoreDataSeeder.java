@@ -1,13 +1,13 @@
 package com.example.aotcache.store.seed;
 
+import com.example.aotcache.contract.CustomerTier;
+import com.example.aotcache.contract.OrderStatus;
+import com.example.aotcache.contract.ProductStatus;
 import com.example.aotcache.store.config.StoreDatabaseProperties;
-import com.example.aotcache.store.domain.CustomerOrderEntity;
-import com.example.aotcache.store.domain.CustomerTier;
 import com.example.aotcache.store.domain.InventoryItemEntity;
-import com.example.aotcache.store.domain.OrderLineEntity;
-import com.example.aotcache.store.domain.OrderStatus;
+import com.example.aotcache.store.domain.OrderEntity;
+import com.example.aotcache.store.domain.OrderItemEntity;
 import com.example.aotcache.store.domain.ProductEntity;
-import com.example.aotcache.store.domain.ProductStatus;
 import com.example.aotcache.store.domain.PromoCodeEntity;
 import com.example.aotcache.store.repository.InventoryRepository;
 import com.example.aotcache.store.repository.OrderRepository;
@@ -33,7 +33,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * Deterministically populates 250 retail products, 250 inventory items, promo codes, and seed
- * customer orders on application startup using database-portable JPA entities.
+ * customer orders on application startup using database-portable JPA entities aligned with
+ * {@code BranchScenarioTemplate} fixtures.
  */
 @Component
 @Order(Ordered.HIGHEST_PRECEDENCE)
@@ -45,6 +46,17 @@ public class StoreDataSeeder implements ApplicationRunner {
     public static final int FEATURED_PRODUCT_COUNT = 30;
     public static final int DISCONTINUED_START_INDEX = 201;
     public static final int DISCONTINUED_END_INDEX = 225;
+
+    // Canonical fixture SKUs, promo codes, and idempotency key aligned with :store-client BranchScenarioTemplate
+    public static final String SEED_ACTIVE_SKU = "SKU-HOT-001";
+    public static final String SEED_SECONDARY_ACTIVE_SKU = "SKU-HOT-002";
+    public static final String SEED_DISCONTINUED_SKU = "SKU-DISC-001";
+    public static final String SEED_LOW_STOCK_SKU = "SKU-LOW-001";
+    public static final String SEED_SCARCE_RESERVE_SKU = "SKU-SCARCE-001";
+    public static final String SEED_OUT_OF_STOCK_SKU = "SKU-OOS-001";
+    public static final String SEED_VALID_PROMO_CODE = "FLASH10";
+    public static final String SEED_EXPIRED_PROMO_CODE = "EXPIRED99";
+    public static final String SEED_REPLAY_IDEMPOTENCY_KEY = "idem-seed-replay-001";
 
     public static final Instant SEED_BASE_TIMESTAMP = Instant.parse("2025-01-15T12:00:00Z");
     public static final Instant ACTIVE_PROMO_START = Instant.parse("2024-01-01T00:00:00Z");
@@ -125,7 +137,7 @@ public class StoreDataSeeder implements ApplicationRunner {
             List<PromoCodeEntity> promoCodes = buildDeterministicPromoCodes();
             promoCodeRepository.saveAll(promoCodes);
 
-            List<CustomerOrderEntity> seedOrders = buildDeterministicSeedOrders(productsBySku);
+            List<OrderEntity> seedOrders = buildDeterministicSeedOrders(productsBySku);
             orderRepository.saveAll(seedOrders);
 
             log.info(
@@ -141,7 +153,15 @@ public class StoreDataSeeder implements ApplicationRunner {
         if (index < 1 || index > TOTAL_PRODUCT_COUNT) {
             throw new IllegalArgumentException("Product index out of range: " + index);
         }
-        return String.format("SKU-%04d", index);
+        return switch (index) {
+            case 1 -> SEED_ACTIVE_SKU;
+            case 2 -> SEED_SECONDARY_ACTIVE_SKU;
+            case 171 -> SEED_LOW_STOCK_SKU;
+            case 172 -> SEED_SCARCE_RESERVE_SKU;
+            case 191 -> SEED_OUT_OF_STOCK_SKU;
+            case 201 -> SEED_DISCONTINUED_SKU;
+            default -> String.format("SKU-%04d", index);
+        };
     }
 
     static String deterministicUuid(String namespaceKey) {
@@ -152,7 +172,7 @@ public class StoreDataSeeder implements ApplicationRunner {
         Map<String, ProductEntity> products = new LinkedHashMap<>(TOTAL_PRODUCT_COUNT);
         for (int idx = 1; idx <= TOTAL_PRODUCT_COUNT; idx++) {
             String sku = skuForIndex(idx);
-            String category = CATEGORIES.get((idx - 1) % CATEGORIES.size());
+            String category = (idx <= 2) ? "ELECTRONICS" : CATEGORIES.get((idx - 1) % CATEGORIES.size());
             String adjective = ADJECTIVES.get((idx - 1) % ADJECTIVES.size());
             List<String> nouns = CATEGORY_NOUNS.get(category);
             String noun = nouns.get(((idx - 1) / CATEGORIES.size()) % nouns.size());
@@ -169,12 +189,22 @@ public class StoreDataSeeder implements ApplicationRunner {
                 replacementSkus = List.of(skuForIndex(primaryReplacementIdx), skuForIndex(secondaryReplacementIdx));
             }
 
-            // Deterministic prices spanning $9.99 up to $489.99 across categories.
-            long priceCents = 999L + ((idx * 37L) % 480L) * 100L;
-            BigDecimal basePrice = BigDecimal.valueOf(priceCents, 2);
+            BigDecimal unitPrice;
+            if (idx == 1) {
+                unitPrice = new BigDecimal("79.99");
+            } else if (idx == 2) {
+                unitPrice = new BigDecimal("129.99");
+            } else {
+                // Deterministic prices spanning $14.99 up to $489.99 across categories.
+                long priceCents = 1_499L + ((idx * 37L) % 475L) * 100L;
+                unitPrice = BigDecimal.valueOf(priceCents, 2);
+            }
 
             long weightGrams = 150L + ((idx * 125L) % 8_500L);
             BigDecimal weightKg = BigDecimal.valueOf(weightGrams, 3);
+            int popularityScore = featured
+                    ? 1_000 - (idx * 10)
+                    : Math.max(10, 700 - (idx * 2));
 
             Instant createdAt = SEED_BASE_TIMESTAMP.plusSeconds(idx * 60L);
             String description = discontinued
@@ -187,8 +217,9 @@ public class StoreDataSeeder implements ApplicationRunner {
                     name,
                     category,
                     description,
-                    basePrice,
+                    unitPrice,
                     weightKg,
+                    popularityScore,
                     featured,
                     status,
                     replacementSkus,
@@ -210,28 +241,43 @@ public class StoreDataSeeder implements ApplicationRunner {
             int reserved;
             int lowStockThreshold;
 
-            if (idx <= FEATURED_PRODUCT_COUNT) {
+            if (idx == 1 || idx == 2) {
+                // Primary hot active SKUs (SKU-HOT-001, SKU-HOT-002): deep stock for sustained reserve & checkout tests
+                available = 100_000;
+                reserved = idx;
+                lowStockThreshold = 25;
+            } else if (idx <= FEATURED_PRODUCT_COUNT) {
                 // Featured hot items: deep stock for catalog & standard traffic
                 available = 500 + (idx * 15);
                 reserved = idx % 7;
                 lowStockThreshold = 25;
             } else if (idx <= 170) {
-                // Standard active catalog items: healthy stock
+                // Standard active catalog items: ample stock
                 available = 80 + ((idx * 11) % 320);
                 reserved = idx % 5;
                 lowStockThreshold = 15;
+            } else if (idx == 171) {
+                // SKU-LOW-001: read-only low-stock alert SKU (available <= lowStockThreshold)
+                lowStockThreshold = 15;
+                available = 6;
+                reserved = 4;
+            } else if (idx == 172) {
+                // SKU-SCARCE-001: positive stock below 50 for partial-allocation scenario
+                lowStockThreshold = 25;
+                available = 18;
+                reserved = 2;
             } else if (idx <= 190) {
-                // Low-stock alert active items (available > 0 && available <= lowStockThreshold; also supports partial reserve)
+                // Low-stock alert active items (available > 0 && available <= lowStockThreshold)
                 lowStockThreshold = 15;
                 available = 1 + (idx % 10);
                 reserved = 4;
             } else if (idx <= 200) {
-                // Out-of-stock active items (available == 0 -> RESERVE_OUT_OF_STOCK / ORDER_REJECTED_INSUFFICIENT_STOCK)
+                // Out-of-stock active items including SKU-OOS-001 (available == 0)
                 lowStockThreshold = 10;
                 available = 0;
                 reserved = 12;
             } else if (idx <= DISCONTINUED_END_INDEX) {
-                // Discontinued items: zero available stock
+                // Discontinued items including SKU-DISC-001: zero available stock
                 lowStockThreshold = 5;
                 available = 0;
                 reserved = 0;
@@ -267,9 +313,9 @@ public class StoreDataSeeder implements ApplicationRunner {
     private List<PromoCodeEntity> buildDeterministicPromoCodes() {
         return List.of(
                 new PromoCodeEntity(
-                        deterministicUuid("promo:WELCOME10"),
-                        "WELCOME10",
-                        "10% off orders of $25.00 or more",
+                        deterministicUuid("promo:" + SEED_VALID_PROMO_CODE),
+                        SEED_VALID_PROMO_CODE,
+                        "10% flash-sale discount on orders of $25.00 or more",
                         new BigDecimal("10.00"),
                         new BigDecimal("0.00"),
                         new BigDecimal("25.00"),
@@ -278,6 +324,18 @@ public class StoreDataSeeder implements ApplicationRunner {
                         ACTIVE_PROMO_EXPIRY,
                         null,
                         12),
+                new PromoCodeEntity(
+                        deterministicUuid("promo:WELCOME10"),
+                        "WELCOME10",
+                        "10% off welcome promotion on orders of $25.00 or more",
+                        new BigDecimal("10.00"),
+                        new BigDecimal("0.00"),
+                        new BigDecimal("25.00"),
+                        true,
+                        ACTIVE_PROMO_START,
+                        ACTIVE_PROMO_EXPIRY,
+                        null,
+                        18),
                 new PromoCodeEntity(
                         deterministicUuid("promo:FLASH15"),
                         "FLASH15",
@@ -327,9 +385,9 @@ public class StoreDataSeeder implements ApplicationRunner {
                         10_000,
                         3),
                 new PromoCodeEntity(
-                        deterministicUuid("promo:EXPIRED20"),
-                        "EXPIRED20",
-                        "Expired 20% seasonal promotion",
+                        deterministicUuid("promo:" + SEED_EXPIRED_PROMO_CODE),
+                        SEED_EXPIRED_PROMO_CODE,
+                        "Expired seasonal promotion",
                         new BigDecimal("20.00"),
                         new BigDecimal("0.00"),
                         new BigDecimal("20.00"),
@@ -339,11 +397,11 @@ public class StoreDataSeeder implements ApplicationRunner {
                         1_000,
                         410),
                 new PromoCodeEntity(
-                        deterministicUuid("promo:SUMMER2023"),
-                        "SUMMER2023",
-                        "Expired flat $15.00 summer coupon",
+                        deterministicUuid("promo:EXPIRED20"),
+                        "EXPIRED20",
+                        "Expired 20% clearance coupon",
+                        new BigDecimal("20.00"),
                         new BigDecimal("0.00"),
-                        new BigDecimal("15.00"),
                         new BigDecimal("50.00"),
                         true,
                         EXPIRED_PROMO_START,
@@ -364,55 +422,53 @@ public class StoreDataSeeder implements ApplicationRunner {
                         0));
     }
 
-    private List<CustomerOrderEntity> buildDeterministicSeedOrders(Map<String, ProductEntity> productsBySku) {
-        List<CustomerOrderEntity> orders = new ArrayList<>(10);
+    private List<OrderEntity> buildDeterministicSeedOrders(Map<String, ProductEntity> productsBySku) {
+        List<OrderEntity> orders = new ArrayList<>(10);
         CustomerTier[] tiers = {
             CustomerTier.STANDARD,
             CustomerTier.VIP,
-            CustomerTier.GOLD,
-            CustomerTier.PLATINUM,
-            CustomerTier.SILVER
+            CustomerTier.PLATINUM
         };
 
         for (int i = 1; i <= 10; i++) {
             String orderId = String.format("ORD-SEED-%04d", i);
-            String customerId = String.format("CUST-%04d", i);
-            CustomerTier tier = tiers[(i - 1) % tiers.length];
+            String customerId = (i == 1) ? "cust-ord-replay" : String.format("CUST-%04d", i);
+            CustomerTier tier = (i == 1) ? CustomerTier.STANDARD : tiers[(i - 1) % tiers.length];
             boolean expedited = tier.isVipOrHigher();
-            OrderStatus status = expedited ? OrderStatus.EXPEDITED : OrderStatus.CREATED;
-            String idempotencyKey = String.format("seed-idem-%04d", i);
-            String promoCode = (i % 3 == 0) ? "WELCOME10" : null;
+            OrderStatus status = expedited ? OrderStatus.EXPEDITED_VIP : OrderStatus.CONFIRMED;
+            String idempotencyKey = (i == 1) ? SEED_REPLAY_IDEMPOTENCY_KEY : String.format("seed-idem-%04d", i);
+            String promoCode = (i % 3 == 0) ? SEED_VALID_PROMO_CODE : null;
 
             ProductEntity firstProduct = productsBySku.get(skuForIndex(i));
             ProductEntity secondProduct = productsBySku.get(skuForIndex(i + 10));
 
-            int firstQty = (i % 3) + 1;
+            int firstQty = (i == 1) ? 1 : ((i % 3) + 1);
             int secondQty = 1;
 
-            BigDecimal firstLineTotal = firstProduct.getBasePrice()
+            BigDecimal firstLineTotal = firstProduct.getUnitPrice()
                     .multiply(BigDecimal.valueOf(firstQty))
                     .setScale(2, RoundingMode.HALF_UP);
-            BigDecimal secondLineTotal = secondProduct.getBasePrice()
+            BigDecimal secondLineTotal = secondProduct.getUnitPrice()
                     .multiply(BigDecimal.valueOf(secondQty))
                     .setScale(2, RoundingMode.HALF_UP);
 
-            BigDecimal subtotal = firstLineTotal.add(secondLineTotal);
+            BigDecimal subtotal = (i == 1) ? firstLineTotal : firstLineTotal.add(secondLineTotal);
             BigDecimal discountTotal = promoCode != null
                     ? subtotal.multiply(new BigDecimal("0.10")).setScale(2, RoundingMode.HALF_UP)
                     : new BigDecimal("0.00");
             BigDecimal discountedSubtotal = subtotal.subtract(discountTotal);
-            BigDecimal taxTotal = discountedSubtotal
+            BigDecimal taxAmount = discountedSubtotal
                     .multiply(new BigDecimal("0.08"))
                     .setScale(2, RoundingMode.HALF_UP);
-            BigDecimal shippingTotal = expedited ? new BigDecimal("0.00") : new BigDecimal("7.99");
-            BigDecimal grandTotal = discountedSubtotal.add(taxTotal).add(shippingTotal);
+            BigDecimal shippingFee = expedited ? new BigDecimal("0.00") : new BigDecimal("7.99");
+            BigDecimal grandTotal = discountedSubtotal.add(taxAmount).add(shippingFee);
             int loyaltyPoints = expedited
                     ? discountedSubtotal.setScale(0, RoundingMode.DOWN).intValue() * 2
                     : discountedSubtotal.setScale(0, RoundingMode.DOWN).intValue();
 
             Instant createdAt = SEED_BASE_TIMESTAMP.plusSeconds(3_600L + (i * 120L));
 
-            CustomerOrderEntity order = new CustomerOrderEntity(
+            OrderEntity order = new OrderEntity(
                     orderId,
                     customerId,
                     tier,
@@ -422,27 +478,29 @@ public class StoreDataSeeder implements ApplicationRunner {
                     promoCode,
                     subtotal,
                     discountTotal,
-                    taxTotal,
-                    shippingTotal,
+                    taxAmount,
+                    shippingFee,
                     grandTotal,
                     loyaltyPoints,
                     null,
                     createdAt);
 
-            order.addLine(new OrderLineEntity(
-                    deterministicUuid("order-line:" + orderId + ":1"),
+            order.addItem(new OrderItemEntity(
+                    deterministicUuid("order-item:" + orderId + ":1"),
                     firstProduct.getSku(),
                     firstProduct.getName(),
                     firstQty,
-                    firstProduct.getBasePrice(),
+                    firstProduct.getUnitPrice(),
                     firstLineTotal));
-            order.addLine(new OrderLineEntity(
-                    deterministicUuid("order-line:" + orderId + ":2"),
-                    secondProduct.getSku(),
-                    secondProduct.getName(),
-                    secondQty,
-                    secondProduct.getBasePrice(),
-                    secondLineTotal));
+            if (i > 1) {
+                order.addItem(new OrderItemEntity(
+                        deterministicUuid("order-item:" + orderId + ":2"),
+                        secondProduct.getSku(),
+                        secondProduct.getName(),
+                        secondQty,
+                        secondProduct.getUnitPrice(),
+                        secondLineTotal));
+            }
 
             orders.add(order);
         }
