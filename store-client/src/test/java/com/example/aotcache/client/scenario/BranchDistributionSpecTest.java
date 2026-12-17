@@ -138,18 +138,25 @@ class BranchDistributionSpecTest {
         assertThat(seqA).containsExactlyElementsOf(seqFromSplittable);
         assertThat(seqA).isNotEqualTo(seqDifferentSeed);
 
+<<<<<<< HEAD:store-client/src/test/java/com/example/aotcache/client/scenario/BranchDistributionSpecTest.java
         List<BranchScenarioTemplate> javaRandomRun1 =
                 BranchDistributionSpec.sampleScenarioSequence(200, new Random(777L));
         List<BranchScenarioTemplate> javaRandomRun2 =
                 BranchDistributionSpec.sampleScenarioSequence(200, new Random(777L));
         assertThat(javaRandomRun1).containsExactlyElementsOf(javaRandomRun2);
 
+=======
+>>>>>>> 418340e (Split BranchDistributionSpec records and statistical validator into dedicated files):store-client/src/test/java/com/example/aotcache/client/BranchDistributionSpecTest.java
         Map<ExecutionBranch, Long> counts = BranchDistributionValidator.countBranches(seqA);
         assertThat(counts).hasSize(20);
         assertThat(counts.values().stream().mapToLong(Long::longValue).sum()).isEqualTo(600L);
 
         ValidationResult validation = BranchDistributionSpec.validateDistribution(counts);
+<<<<<<< HEAD:store-client/src/test/java/com/example/aotcache/client/scenario/BranchDistributionSpecTest.java
         assertThat(validation.passed())
+=======
+        assertThat(validation.isValid())
+>>>>>>> 418340e (Split BranchDistributionSpec records and statistical validator into dedicated files):store-client/src/test/java/com/example/aotcache/client/BranchDistributionSpecTest.java
                 .withFailMessage("Expected seeded sequence counts to pass validation, violations: %s", validation.violations())
                 .isTrue();
         assertThatCode(validation::assertPassed).doesNotThrowAnyException();
