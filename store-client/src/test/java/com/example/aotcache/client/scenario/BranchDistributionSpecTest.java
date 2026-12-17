@@ -1,5 +1,10 @@
 package com.example.aotcache.client.scenario;
 
+import com.example.aotcache.client.scenario.template.BranchScenarioTemplate;
+import com.example.aotcache.client.scenario.template.CatalogScenarioTemplate;
+import com.example.aotcache.client.scenario.template.InventoryScenarioTemplate;
+import com.example.aotcache.client.scenario.template.OrderScenarioTemplate;
+import com.example.aotcache.client.scenario.template.PricingQuoteScenarioTemplate;
 import com.example.aotcache.client.utils.BranchDistributionValidator;
 import com.example.aotcache.contract.ApiHeaders;
 import com.example.aotcache.contract.BranchCategory;
@@ -22,8 +27,10 @@ import org.junit.jupiter.api.Test;
 
 import java.util.EnumMap;
 import java.util.EnumSet;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -128,13 +135,33 @@ class BranchDistributionSpecTest {
 
     @Test
     void scenarioTemplatesCoverEveryExecutionBranchWithSerializablePayloads() throws Exception {
+        assertThat(BranchScenarioTemplate.class.isSealed()).isTrue();
+        assertThat(BranchScenarioTemplate.class.getPermittedSubclasses()).containsExactlyInAnyOrder(
+                CatalogScenarioTemplate.class,
+                PricingQuoteScenarioTemplate.class,
+                InventoryScenarioTemplate.class,
+                OrderScenarioTemplate.class
+        );
+        assertThatThrownBy(() -> BranchScenarioTemplate.forBranch(ExecutionBranch.CATALOG_FAST_HOT_LIST, -1))
+                .isInstanceOf(IllegalArgumentException.class);
+
         ObjectMapper mapper = ContractJson.mapper();
         EnumSet<ExecutionBranch> covered = EnumSet.noneOf(ExecutionBranch.class);
+        Set<Class<?>> implementationClasses = new HashSet<>();
 
         for (ExecutionBranch branch : ExecutionBranch.values()) {
             BranchScenarioTemplate t0 = BranchDistributionSpec.templateFor(branch, 0);
             BranchScenarioTemplate t1 = BranchDistributionSpec.templateFor(branch, 1);
             covered.add(t0.branch());
+            implementationClasses.add(t0.getClass());
+            assertThat(t0.getClass().isRecord()).isTrue();
+
+            switch (t0) {
+                case CatalogScenarioTemplate ignored -> assertThat(branch.category()).isEqualTo(BranchCategory.CATALOG);
+                case PricingQuoteScenarioTemplate ignored -> assertThat(branch.category()).isEqualTo(BranchCategory.PRICING);
+                case InventoryScenarioTemplate ignored -> assertThat(branch.category()).isEqualTo(BranchCategory.INVENTORY);
+                case OrderScenarioTemplate ignored -> assertThat(branch.category()).isEqualTo(BranchCategory.ORDERS);
+            }
 
             assertThat(t0.category()).isEqualTo(branch.category());
             assertThat(t0.httpMethod()).isEqualTo(branch.httpMethod());
@@ -160,6 +187,7 @@ class BranchDistributionSpecTest {
         }
 
         assertThat(covered).hasSize(20);
+        assertThat(implementationClasses).hasSize(20);
 
         List<BranchScenarioTemplate> sampledTemplates = BranchDistributionSpec.sampleScenarioSequence(25, 12345L);
         assertThat(sampledTemplates).hasSize(25);
