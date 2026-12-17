@@ -67,8 +67,11 @@ class HealthServiceTest {
         HealthMetadataResponse up = service.checkHealth();
         assertThat(up.status()).isEqualTo("UP");
         assertThat(up.startupEpochMillis()).isEqualTo(1_740_000_000_000L);
+        assertThat(up.startupNanoTime()).isPositive();
         assertThat(up.readyEpochMillis()).isGreaterThanOrEqualTo(up.startupEpochMillis());
         assertThat(up.javaVersion()).isNotBlank();
+        assertThat(up.databaseUrl()).isEqualTo("jdbc:h2:file:/tmp/db/retail");
+        assertThat(up.databaseDriver()).isEqualTo("org.h2.Driver");
         assertThat(up.aotCacheActive()).isTrue();
         assertThat(up.jvmAotArguments()).containsExactly("-XX:AOTCache=/tmp/store-app.aot");
         assertThat(service.getConfiguredJdbcUrl()).isEqualTo("jdbc:h2:file:/tmp/db/retail");
