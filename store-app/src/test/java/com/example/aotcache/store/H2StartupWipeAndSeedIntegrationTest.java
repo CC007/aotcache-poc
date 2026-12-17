@@ -2,11 +2,12 @@ package com.example.aotcache.store;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.example.aotcache.store.domain.CustomerOrderEntity;
-import com.example.aotcache.store.domain.CustomerTier;
+import com.example.aotcache.contract.CustomerTier;
+import com.example.aotcache.contract.OrderStatus;
+import com.example.aotcache.contract.ProductStatus;
 import com.example.aotcache.store.domain.InventoryItemEntity;
+import com.example.aotcache.store.domain.OrderEntity;
 import com.example.aotcache.store.domain.ProductEntity;
-import com.example.aotcache.store.domain.ProductStatus;
 import com.example.aotcache.store.domain.PromoCodeEntity;
 import com.example.aotcache.store.repository.InventoryRepository;
 import com.example.aotcache.store.repository.OrderRepository;
@@ -25,10 +26,13 @@ import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.WebApplicationType;
 import org.springframework.boot.actuate.context.ShutdownEndpoint;
+import org.springframework.boot.builder.SpringApplicationBuilder;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.client.TestRestTemplate;
 import org.springframework.context.ApplicationContext;
+import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -110,27 +114,29 @@ class H2StartupWipeAndSeedIntegrationTest {
         assertThat(productRepository.countByStatus(ProductStatus.DISCONTINUED)).isEqualTo(25L);
         assertThat(productRepository.countByStatus(ProductStatus.ACTIVE)).isEqualTo(225L);
 
-        // Featured hot item check
+        // Featured hot item check (aligned with BranchScenarioTemplate.SEED_ACTIVE_SKU / SEED_SECONDARY_ACTIVE_SKU)
         List<ProductEntity> featured = productRepository.findByFeaturedTrueAndStatusOrderBySkuAsc(ProductStatus.ACTIVE);
         assertThat(featured).hasSize(StoreDataSeeder.FEATURED_PRODUCT_COUNT);
-        assertThat(featured.getFirst().getSku()).isEqualTo("SKU-0001");
+        assertThat(featured).extracting(ProductEntity::getSku)
+                .contains(StoreDataSeeder.SEED_ACTIVE_SKU, StoreDataSeeder.SEED_SECONDARY_ACTIVE_SKU);
 
         // Filtered & sorted catalog check
         List<ProductEntity> electronics = productRepository.findFilteredProducts(
                 ProductStatus.ACTIVE,
                 "ELECTRONICS",
-                new BigDecimal("20.00"),
-                new BigDecimal("350.00"),
-                Sort.by(Sort.Direction.ASC, "basePrice"));
+                new BigDecimal("25.00"),
+                new BigDecimal("500.00"),
+                Sort.by(Sort.Direction.ASC, "unitPrice"));
         assertThat(electronics).isNotEmpty();
         assertThat(electronics).allSatisfy(p -> {
             assertThat(p.getCategory()).isEqualTo("ELECTRONICS");
             assertThat(p.getStatus()).isEqualTo(ProductStatus.ACTIVE);
-            assertThat(p.getBasePrice()).isBetween(new BigDecimal("20.00"), new BigDecimal("350.00"));
+            assertThat(p.getUnitPrice()).isBetween(new BigDecimal("25.00"), new BigDecimal("500.00"));
+            assertThat(p.getPopularityScore()).isPositive();
         });
 
         // Discontinued product with active replacement SKUs check
-        ProductEntity discontinued = productRepository.findBySku("SKU-0205").orElseThrow();
+        ProductEntity discontinued = productRepository.findBySku(StoreDataSeeder.SEED_DISCONTINUED_SKU).orElseThrow();
         assertThat(discontinued.getStatus()).isEqualTo(ProductStatus.DISCONTINUED);
         assertThat(discontinued.getReplacementSkus()).hasSize(2);
         for (String replacementSku : discontinued.getReplacementSkus()) {
@@ -138,42 +144,99 @@ class H2StartupWipeAndSeedIntegrationTest {
             assertThat(replacement.getStatus()).isEqualTo(ProductStatus.ACTIVE);
         }
 
-        // Inventory distribution check (healthy, low-stock alert, zero-stock, and deep perf reserve stock)
+        // Inventory distribution check (ample, low-stock alert, scarce partial, zero-stock)
         assertThat(inventoryRepository.count()).isEqualTo(StoreDataSeeder.TOTAL_PRODUCT_COUNT);
-        InventoryItemEntity deepReserveSku = inventoryRepository.findBySku("SKU-0230").orElseThrow();
-        assertThat(deepReserveSku.getAvailableQuantity()).isEqualTo(100_000);
-        assertThat(deepReserveSku.isLowStock()).isFalse();
+        assertThat(inventoryRepository.countAmpleStockItems()).isEqualTo(185L);
+        assertThat(inventoryRepository.countLowStockNonZeroItems()).isEqualTo(25L);
+        assertThat(inventoryRepository.countByAvailableQuantity(0)).isEqualTo(40L);
 
-        InventoryItemEntity lowStockSku = inventoryRepository.findBySku("SKU-0175").orElseThrow();
+        InventoryItemEntity hotSku = inventoryRepository.findBySku(StoreDataSeeder.SEED_ACTIVE_SKU).orElseThrow();
+        assertThat(hotSku.getAvailableQuantity()).isEqualTo(100_000);
+        assertThat(hotSku.isLowStock()).isFalse();
+
+        InventoryItemEntity lowStockSku = inventoryRepository.findBySku(StoreDataSeeder.SEED_LOW_STOCK_SKU).orElseThrow();
         assertThat(lowStockSku.getAvailableQuantity()).isGreaterThan(0);
         assertThat(lowStockSku.isLowStock()).isTrue();
 
-        InventoryItemEntity zeroStockSku = inventoryRepository.findBySku("SKU-0195").orElseThrow();
+        InventoryItemEntity scarceReserveSku = inventoryRepository.findBySku(StoreDataSeeder.SEED_SCARCE_RESERVE_SKU).orElseThrow();
+        assertThat(scarceReserveSku.getAvailableQuantity()).isBetween(1, 49);
+
+        InventoryItemEntity zeroStockSku = inventoryRepository.findBySku(StoreDataSeeder.SEED_OUT_OF_STOCK_SKU).orElseThrow();
         assertThat(zeroStockSku.getAvailableQuantity()).isZero();
 
         // Promo codes check (valid, minimum-spend, expired, inactive)
         Instant evaluationTime = Instant.parse("2026-03-01T12:00:00Z");
-        PromoCodeEntity flash15 = promoCodeRepository.findByCodeIgnoreCase("flash15").orElseThrow();
-        assertThat(flash15.isValidAt(evaluationTime, new BigDecimal("100.00"))).isTrue();
-        assertThat(flash15.isValidAt(evaluationTime, new BigDecimal("40.00"))).isFalse();
+        PromoCodeEntity flash10 = promoCodeRepository.findByCodeIgnoreCase(StoreDataSeeder.SEED_VALID_PROMO_CODE).orElseThrow();
+        assertThat(flash10.isValidAt(evaluationTime, new BigDecimal("100.00"))).isTrue();
+        assertThat(flash10.isValidAt(evaluationTime, new BigDecimal("10.00"))).isFalse();
 
         PromoCodeEntity highRoller = promoCodeRepository.findByCode("HIGHROLLER100").orElseThrow();
         assertThat(highRoller.isValidAt(evaluationTime, new BigDecimal("499.99"))).isFalse();
         assertThat(highRoller.isValidAt(evaluationTime, new BigDecimal("500.00"))).isTrue();
 
-        PromoCodeEntity expired = promoCodeRepository.findByCode("EXPIRED20").orElseThrow();
+        PromoCodeEntity expired = promoCodeRepository.findByCode(StoreDataSeeder.SEED_EXPIRED_PROMO_CODE).orElseThrow();
         assertThat(expired.isValidAt(evaluationTime, new BigDecimal("200.00"))).isFalse();
 
         PromoCodeEntity disabled = promoCodeRepository.findByCode("DISABLED30").orElseThrow();
         assertThat(disabled.isValidAt(evaluationTime, new BigDecimal("200.00"))).isFalse();
 
         // Seed orders check (FOUND vs NOT_FOUND and idempotency key lookup)
-        CustomerOrderEntity foundOrder = orderRepository.findWithLinesById("ORD-SEED-0001").orElseThrow();
+        OrderEntity foundOrder = orderRepository.findWithItemsById("ORD-SEED-0001").orElseThrow();
         assertThat(foundOrder.getCustomerTier()).isEqualTo(CustomerTier.STANDARD);
-        assertThat(foundOrder.getLines()).hasSize(2);
-        assertThat(orderRepository.findWithLinesById("ORD-SEED-0002").orElseThrow().isExpedited()).isTrue();
-        assertThat(orderRepository.findByIdempotencyKey("seed-idem-0001")).isPresent();
-        assertThat(orderRepository.findWithLinesById("ORD-MISSING-9999")).isEmpty();
+        assertThat(foundOrder.getStatus()).isEqualTo(OrderStatus.CONFIRMED);
+        assertThat(foundOrder.getItems()).hasSize(1);
+
+        OrderEntity vipOrder = orderRepository.findWithItemsById("ORD-SEED-0002").orElseThrow();
+        assertThat(vipOrder.isExpedited()).isTrue();
+        assertThat(vipOrder.getStatus()).isEqualTo(OrderStatus.EXPEDITED_VIP);
+        assertThat(vipOrder.getItems()).hasSize(2);
+
+        assertThat(orderRepository.findByIdempotencyKey(StoreDataSeeder.SEED_REPLAY_IDEMPOTENCY_KEY)).isPresent();
+        assertThat(orderRepository.findWithItemsById("ORD-MISSING-9999")).isEmpty();
+    }
+
+    @Test
+    void contextRestartWipesMutatedDatabaseStateAndRestoresCleanDeterministicSeed(@TempDir Path restartDbDir)
+            throws IOException {
+        Path staleMarker = restartDbDir.resolve("stale-before-first-boot.tmp");
+        Files.writeString(staleMarker, "stale", StandardCharsets.UTF_8);
+
+        try (ConfigurableApplicationContext firstRun = new SpringApplicationBuilder(StoreApplication.class)
+                .web(WebApplicationType.NONE)
+                .run(
+                        "--store.db.dir=" + restartDbDir.toAbsolutePath(),
+                        "--store.db.clean-on-startup=true",
+                        "--store.db.seed-on-startup=true")) {
+            assertThat(Files.exists(staleMarker)).isFalse();
+            InventoryRepository invRepo = firstRun.getBean(InventoryRepository.class);
+            ProductRepository prodRepo = firstRun.getBean(ProductRepository.class);
+
+            InventoryItemEntity item = invRepo.findBySku(StoreDataSeeder.SEED_ACTIVE_SKU).orElseThrow();
+            item.setAvailableQuantity(1);
+            invRepo.saveAndFlush(item);
+
+            prodRepo.deleteById(prodRepo.findBySku("SKU-0050").orElseThrow().getId());
+            assertThat(prodRepo.count()).isEqualTo(StoreDataSeeder.TOTAL_PRODUCT_COUNT - 1);
+        }
+
+        // Write an extra stale file between runs and restart against the same directory
+        Path betweenRunsMarker = restartDbDir.resolve("leftover.lock.db");
+        Files.writeString(betweenRunsMarker, "leftover", StandardCharsets.UTF_8);
+
+        try (ConfigurableApplicationContext secondRun = new SpringApplicationBuilder(StoreApplication.class)
+                .web(WebApplicationType.NONE)
+                .run(
+                        "--store.db.dir=" + restartDbDir.toAbsolutePath(),
+                        "--store.db.clean-on-startup=true",
+                        "--store.db.seed-on-startup=true")) {
+            assertThat(Files.exists(betweenRunsMarker)).isFalse();
+            InventoryRepository invRepo = secondRun.getBean(InventoryRepository.class);
+            ProductRepository prodRepo = secondRun.getBean(ProductRepository.class);
+
+            assertThat(prodRepo.count()).isEqualTo(StoreDataSeeder.TOTAL_PRODUCT_COUNT);
+            assertThat(invRepo.findBySku(StoreDataSeeder.SEED_ACTIVE_SKU).orElseThrow().getAvailableQuantity())
+                    .isEqualTo(100_000);
+        }
     }
 
     @Test
