@@ -15,10 +15,32 @@ public record HealthMetadataResponse(
         @JsonProperty("startupNanoTime") long startupNanoTime,
         @JsonProperty("readyEpochMillis") long readyEpochMillis,
         @JsonProperty("javaVersion") String javaVersion,
+        @JsonProperty("databaseUrl") String databaseUrl,
+        @JsonProperty("databaseDriver") String databaseDriver,
         @JsonProperty("aotCacheActive") boolean aotCacheActive,
         @JsonProperty("jvmAotArguments") List<String> jvmAotArguments
 ) {
     public HealthMetadataResponse {
         jvmAotArguments = jvmAotArguments == null ? List.of() : List.copyOf(jvmAotArguments);
+    }
+
+    public HealthMetadataResponse(
+            String status,
+            long startupEpochMillis,
+            long startupNanoTime,
+            long readyEpochMillis,
+            String javaVersion,
+            boolean aotCacheActive,
+            List<String> jvmAotArguments) {
+        this(
+                status,
+                startupEpochMillis,
+                startupNanoTime,
+                readyEpochMillis,
+                javaVersion,
+                null,
+                null,
+                aotCacheActive,
+                jvmAotArguments);
     }
 }
