@@ -32,6 +32,7 @@ import static com.example.aotcache.store.support.StoreTestFixtures.SEED_VALID_PR
 import static com.example.aotcache.store.support.StoreTestFixtures.seedAllStoreFixtures;
 import static com.example.aotcache.store.web.OrderController.ORDER_FOUND_BRANCH;
 import static com.example.aotcache.store.web.OrderController.ORDER_NOT_FOUND_BRANCH;
+import static java.util.Objects.requireNonNull;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.example.aotcache.contract.ApiErrorResponse;
@@ -59,6 +60,7 @@ import java.time.ZoneOffset;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Set;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -85,6 +87,7 @@ import org.springframework.http.ResponseEntity;
             "spring.jpa.hibernate.ddl-auto=create-drop"
         })
 @Import(OrderControllerIntegrationTest.FixedClockTestConfig.class)
+@SuppressWarnings("NullAway.Init")
 class OrderControllerIntegrationTest {
 
     private static final Instant FIXED_TEST_INSTANT = Instant.parse("2026-06-15T12:00:00Z");
@@ -143,8 +146,7 @@ class OrderControllerIntegrationTest {
         assertThat(stdResponse.getHeaders().getFirst(EXECUTION_BRANCH))
                 .isEqualTo(ORDER_CREATED_STANDARD.headerValue());
 
-        var stdBody = stdResponse.getBody();
-        assertThat(stdBody).isNotNull();
+        var stdBody = requireNonNull(stdResponse.getBody());
         assertThat(stdBody.orderId()).startsWith("ORD-");
         assertThat(stdBody.idempotencyKey()).isEqualTo("idem-int-std-001");
         assertThat(stdBody.idempotentReplay()).isFalse();
@@ -163,10 +165,10 @@ class OrderControllerIntegrationTest {
         assertThat(fetchedStd.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(fetchedStd.getHeaders().getFirst(EXECUTION_BRANCH))
                 .isEqualTo(ORDER_FOUND_BRANCH);
-        assertThat(fetchedStd.getBody()).isNotNull();
-        assertThat(fetchedStd.getBody().orderId()).isEqualTo(stdBody.orderId());
-        assertThat(fetchedStd.getBody().grandTotal()).isEqualByComparingTo(stdBody.grandTotal());
-        assertThat(fetchedStd.getBody().lines()).hasSize(1);
+        var fetchedStdBody = requireNonNull(fetchedStd.getBody());
+        assertThat(fetchedStdBody.orderId()).isEqualTo(stdBody.orderId());
+        assertThat(fetchedStdBody.grandTotal()).isEqualByComparingTo(stdBody.grandTotal());
+        assertThat(fetchedStdBody.lines()).hasSize(1);
     }
 
     @Test
@@ -187,8 +189,7 @@ class OrderControllerIntegrationTest {
         assertThat(vipResponse.getHeaders().getFirst(EXECUTION_BRANCH))
                 .isEqualTo(ORDER_CREATED_EXPEDITED_VIP.headerValue());
 
-        var vipBody = vipResponse.getBody();
-        assertThat(vipBody).isNotNull();
+        var vipBody = requireNonNull(vipResponse.getBody());
         assertThat(vipBody.status()).isEqualTo(EXPEDITED_VIP);
         assertThat(vipBody.expedited()).isTrue();
         assertThat(vipBody.shippingFee()).isEqualByComparingTo("0.00");
@@ -209,9 +210,9 @@ class OrderControllerIntegrationTest {
         assertThat(seedOrderOneResp.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(seedOrderOneResp.getHeaders().getFirst(EXECUTION_BRANCH))
                 .isEqualTo(ORDER_FOUND_BRANCH);
-        assertThat(seedOrderOneResp.getBody()).isNotNull();
-        assertThat(seedOrderOneResp.getBody().orderId()).isEqualTo(SEED_ORDER_ID);
-        assertThat(seedOrderOneResp.getBody().lines()).hasSize(1);
+        var seedOrderOneBody = requireNonNull(seedOrderOneResp.getBody());
+        assertThat(seedOrderOneBody.orderId()).isEqualTo(SEED_ORDER_ID);
+        assertThat(seedOrderOneBody.lines()).hasSize(1);
     }
 
     @Test
@@ -222,9 +223,9 @@ class OrderControllerIntegrationTest {
             assertThat(seededResp.getStatusCode()).isEqualTo(HttpStatus.OK);
             assertThat(seededResp.getHeaders().getFirst(EXECUTION_BRANCH))
                     .isEqualTo(ORDER_FOUND_BRANCH);
-            assertThat(seededResp.getBody()).isNotNull();
-            assertThat(seededResp.getBody().orderId()).isEqualTo(seedOrderId);
-            assertThat(seededResp.getBody().lines()).hasSize(2);
+            var seededBody = requireNonNull(seededResp.getBody());
+            assertThat(seededBody.orderId()).isEqualTo(seedOrderId);
+            assertThat(seededBody.lines()).hasSize(2);
         }
     }
 
@@ -235,11 +236,11 @@ class OrderControllerIntegrationTest {
         assertThat(missingResp.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
         assertThat(missingResp.getHeaders().getFirst(EXECUTION_BRANCH))
                 .isEqualTo(ORDER_NOT_FOUND_BRANCH);
-        assertThat(missingResp.getBody()).isNotNull();
-        assertThat(missingResp.getBody().status()).isEqualTo(404);
-        assertThat(missingResp.getBody().errorCode()).isEqualTo(ORDER_NOT_FOUND_BRANCH);
-        assertThat(missingResp.getBody().branch()).isNull();
-        assertThat(missingResp.getBody().details())
+        var missingBody = requireNonNull(missingResp.getBody());
+        assertThat(missingBody.status()).isEqualTo(404);
+        assertThat(missingBody.errorCode()).isEqualTo(ORDER_NOT_FOUND_BRANCH);
+        assertThat(missingBody.branch()).isNull();
+        assertThat(missingBody.details())
                 .containsEntry("orderId", SEED_MISSING_ORDER_ID);
     }
 
@@ -261,8 +262,8 @@ class OrderControllerIntegrationTest {
         assertThat(initialResp.getStatusCode()).isEqualTo(HttpStatus.CREATED);
         assertThat(initialResp.getHeaders().getFirst(EXECUTION_BRANCH))
                 .isEqualTo(ORDER_CREATED_STANDARD.headerValue());
-        assertThat(initialResp.getBody()).isNotNull();
-        assertThat(initialResp.getBody().idempotentReplay()).isFalse();
+        var initialBody = requireNonNull(initialResp.getBody());
+        assertThat(initialBody.idempotentReplay()).isFalse();
 
         var persistedOrder = orderRepository.findByIdempotencyKey("idem-dedup-key-777").orElseThrow();
         assertThat(persistedOrder.getCachedResponsePayload()).isNotBlank();
@@ -275,10 +276,10 @@ class OrderControllerIntegrationTest {
         assertThat(replayResp.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(replayResp.getHeaders().getFirst(EXECUTION_BRANCH))
                 .isEqualTo(ORDER_IDEMPOTENT_REPLAY.headerValue());
-        assertThat(replayResp.getBody()).isNotNull();
-        assertThat(replayResp.getBody().orderId()).isEqualTo(initialResp.getBody().orderId());
-        assertThat(replayResp.getBody().idempotentReplay()).isTrue();
-        assertThat(replayResp.getBody().grandTotal()).isEqualByComparingTo(initialResp.getBody().grandTotal());
+        var replayBody = requireNonNull(replayResp.getBody());
+        assertThat(replayBody.orderId()).isEqualTo(initialBody.orderId());
+        assertThat(replayBody.idempotentReplay()).isTrue();
+        assertThat(replayBody.grandTotal()).isEqualByComparingTo(initialBody.grandTotal());
 
         var stockAfterReplay = inventoryRepository.findBySku(sku).orElseThrow().getAvailableQuantity();
         assertThat(stockAfterReplay).isEqualTo(stockAfterFirst);
@@ -304,9 +305,9 @@ class OrderControllerIntegrationTest {
         assertThat(seededReplayResp.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(seededReplayResp.getHeaders().getFirst(EXECUTION_BRANCH))
                 .isEqualTo(ORDER_IDEMPOTENT_REPLAY.headerValue());
-        assertThat(seededReplayResp.getBody()).isNotNull();
-        assertThat(seededReplayResp.getBody().orderId()).isEqualTo(SEED_ORDER_ID);
-        assertThat(seededReplayResp.getBody().idempotentReplay()).isTrue();
+        var seededReplayBody = requireNonNull(seededReplayResp.getBody());
+        assertThat(seededReplayBody.orderId()).isEqualTo(SEED_ORDER_ID);
+        assertThat(seededReplayBody.idempotentReplay()).isTrue();
         assertThat(inventoryRepository.findBySku(SEED_ACTIVE_SKU).orElseThrow().getAvailableQuantity())
                 .isEqualTo(seedActiveStockBefore);
     }
@@ -342,10 +343,10 @@ class OrderControllerIntegrationTest {
         assertThat(conflictResp.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
         assertThat(conflictResp.getHeaders().getFirst(EXECUTION_BRANCH))
                 .isEqualTo(ORDER_REJECTED_INSUFFICIENT_STOCK.headerValue());
-        assertThat(conflictResp.getBody()).isNotNull();
-        assertThat(conflictResp.getBody().errorCode()).isEqualTo("INSUFFICIENT_STOCK");
-        assertThat(conflictResp.getBody().branch()).isEqualTo(ORDER_REJECTED_INSUFFICIENT_STOCK);
-        assertThat(conflictResp.getBody().details()).containsEntry("sku", exhaustedSecondSku);
+        var conflictBody = requireNonNull(conflictResp.getBody());
+        assertThat(conflictBody.errorCode()).isEqualTo("INSUFFICIENT_STOCK");
+        assertThat(conflictBody.branch()).isEqualTo(ORDER_REJECTED_INSUFFICIENT_STOCK);
+        assertThat(conflictBody.details()).containsEntry("sku", exhaustedSecondSku);
 
         var firstAfter = inventoryRepository.findBySku(stockedFirstSku).orElseThrow();
         assertThat(firstAfter.getAvailableQuantity())
@@ -401,10 +402,10 @@ class OrderControllerIntegrationTest {
         assertThat(beanValResp.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
         assertThat(beanValResp.getHeaders().getFirst(EXECUTION_BRANCH))
                 .isEqualTo(ORDER_VALIDATION_ERROR.headerValue());
-        assertThat(beanValResp.getBody()).isNotNull();
-        assertThat(beanValResp.getBody().errorCode()).isEqualTo("VALIDATION_ERROR");
-        assertThat(beanValResp.getBody().branch()).isEqualTo(ORDER_VALIDATION_ERROR);
-        assertThat(beanValResp.getBody().details())
+        var beanValBody = requireNonNull(beanValResp.getBody());
+        assertThat(beanValBody.errorCode()).isEqualTo("VALIDATION_ERROR");
+        assertThat(beanValBody.branch()).isEqualTo(ORDER_VALIDATION_ERROR);
+        assertThat(beanValBody.details())
                 .containsKeys("customerId", "paymentToken", "items[0].quantity");
     }
 
@@ -422,8 +423,8 @@ class OrderControllerIntegrationTest {
         assertThat(malformedJsonResp.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
         assertThat(malformedJsonResp.getHeaders().getFirst(EXECUTION_BRANCH))
                 .isEqualTo(ORDER_VALIDATION_ERROR.headerValue());
-        assertThat(malformedJsonResp.getBody()).isNotNull();
-        assertThat(malformedJsonResp.getBody().branch()).isEqualTo(ORDER_VALIDATION_ERROR);
+        var malformedBody = requireNonNull(malformedJsonResp.getBody());
+        assertThat(malformedBody.branch()).isEqualTo(ORDER_VALIDATION_ERROR);
     }
 
     @Test
@@ -441,9 +442,9 @@ class OrderControllerIntegrationTest {
         assertThat(badTokenResp.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
         assertThat(badTokenResp.getHeaders().getFirst(EXECUTION_BRANCH))
                 .isEqualTo(ORDER_VALIDATION_ERROR.headerValue());
-        assertThat(badTokenResp.getBody()).isNotNull();
-        assertThat(badTokenResp.getBody().errorCode()).isEqualTo("INVALID_PAYMENT_TOKEN");
-        assertThat(badTokenResp.getBody().branch()).isEqualTo(ORDER_VALIDATION_ERROR);
+        var badTokenBody = requireNonNull(badTokenResp.getBody());
+        assertThat(badTokenBody.errorCode()).isEqualTo("INVALID_PAYMENT_TOKEN");
+        assertThat(badTokenBody.branch()).isEqualTo(ORDER_VALIDATION_ERROR);
     }
 
     @Test
@@ -460,9 +461,9 @@ class OrderControllerIntegrationTest {
         assertThat(blankIdemResp.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
         assertThat(blankIdemResp.getHeaders().getFirst(EXECUTION_BRANCH))
                 .isEqualTo(ORDER_VALIDATION_ERROR.headerValue());
-        assertThat(blankIdemResp.getBody()).isNotNull();
-        assertThat(blankIdemResp.getBody().errorCode()).isEqualTo("INVALID_IDEMPOTENCY_KEY");
-        assertThat(blankIdemResp.getBody().branch()).isEqualTo(ORDER_VALIDATION_ERROR);
+        var blankIdemBody = requireNonNull(blankIdemResp.getBody());
+        assertThat(blankIdemBody.errorCode()).isEqualTo("INVALID_IDEMPOTENCY_KEY");
+        assertThat(blankIdemBody.branch()).isEqualTo(ORDER_VALIDATION_ERROR);
     }
 
     @Test
@@ -479,9 +480,9 @@ class OrderControllerIntegrationTest {
         assertThat(oversizedIdemResp.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
         assertThat(oversizedIdemResp.getHeaders().getFirst(EXECUTION_BRANCH))
                 .isEqualTo(ORDER_VALIDATION_ERROR.headerValue());
-        assertThat(oversizedIdemResp.getBody()).isNotNull();
-        assertThat(oversizedIdemResp.getBody().errorCode()).isEqualTo("INVALID_IDEMPOTENCY_KEY");
-        assertThat(oversizedIdemResp.getBody().branch()).isEqualTo(ORDER_VALIDATION_ERROR);
+        var oversizedIdemBody = requireNonNull(oversizedIdemResp.getBody());
+        assertThat(oversizedIdemBody.errorCode()).isEqualTo("INVALID_IDEMPOTENCY_KEY");
+        assertThat(oversizedIdemBody.branch()).isEqualTo(ORDER_VALIDATION_ERROR);
     }
 
     @Test
@@ -499,9 +500,9 @@ class OrderControllerIntegrationTest {
         assertThat(unknownSkuResp.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
         assertThat(unknownSkuResp.getHeaders().getFirst(EXECUTION_BRANCH))
                 .isEqualTo(ORDER_VALIDATION_ERROR.headerValue());
-        assertThat(unknownSkuResp.getBody()).isNotNull();
-        assertThat(unknownSkuResp.getBody().errorCode()).isEqualTo("INVALID_SKU");
-        assertThat(unknownSkuResp.getBody().branch()).isEqualTo(ORDER_VALIDATION_ERROR);
+        var unknownSkuBody = requireNonNull(unknownSkuResp.getBody());
+        assertThat(unknownSkuBody.errorCode()).isEqualTo("INVALID_SKU");
+        assertThat(unknownSkuBody.branch()).isEqualTo(ORDER_VALIDATION_ERROR);
     }
 
     @Test
@@ -519,9 +520,9 @@ class OrderControllerIntegrationTest {
         assertThat(discontinuedSkuResp.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
         assertThat(discontinuedSkuResp.getHeaders().getFirst(EXECUTION_BRANCH))
                 .isEqualTo(ORDER_VALIDATION_ERROR.headerValue());
-        assertThat(discontinuedSkuResp.getBody()).isNotNull();
-        assertThat(discontinuedSkuResp.getBody().errorCode()).isEqualTo("DISCONTINUED_SKU");
-        assertThat(discontinuedSkuResp.getBody().branch()).isEqualTo(ORDER_VALIDATION_ERROR);
+        var discontinuedSkuBody = requireNonNull(discontinuedSkuResp.getBody());
+        assertThat(discontinuedSkuBody.errorCode()).isEqualTo("DISCONTINUED_SKU");
+        assertThat(discontinuedSkuBody.branch()).isEqualTo(ORDER_VALIDATION_ERROR);
     }
 
     @Test
@@ -655,7 +656,7 @@ class OrderControllerIntegrationTest {
 
     private <T> ResponseEntity<T> postOrder(
             CreateOrderRequest payload,
-            String idempotencyKey,
+            @Nullable String idempotencyKey,
             Class<T> responseType) {
         var headers = new HttpHeaders();
         headers.setContentType(MediaType.APPLICATION_JSON);
