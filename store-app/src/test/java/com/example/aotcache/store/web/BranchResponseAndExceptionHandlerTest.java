@@ -7,9 +7,11 @@ import com.example.aotcache.contract.ApiHeaders;
 import com.example.aotcache.contract.ExecutionBranch;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 class BranchResponseAndExceptionHandlerTest {
 
@@ -97,6 +99,20 @@ class BranchResponseAndExceptionHandlerTest {
         assertThat(catalogError.getHeaders().getFirst(ApiHeaders.EXECUTION_BRANCH)).isNull();
         assertThat(catalogError.getBody()).isNotNull();
         assertThat(catalogError.getBody().branch()).isNull();
+    }
+
+    @Test
+    void noResourceFoundUnderProductsPathEmitsProductNotFoundBranch() {
+        MockHttpServletRequest productMissRequest = new MockHttpServletRequest("GET", "/api/products/");
+        ResponseEntity<ApiErrorResponse> productMiss = handler.handleNoResourceFound(
+                new NoResourceFoundException(HttpMethod.GET, "api/products/"),
+                productMissRequest);
+
+        assertThat(productMiss.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+        assertThat(productMiss.getHeaders().getFirst(ApiHeaders.EXECUTION_BRANCH))
+                .isEqualTo(ExecutionBranch.PRODUCT_NOT_FOUND.headerValue());
+        assertThat(productMiss.getBody()).isNotNull();
+        assertThat(productMiss.getBody().branch()).isEqualTo(ExecutionBranch.PRODUCT_NOT_FOUND);
     }
 
     private void assertBranchExceptionResponse(
