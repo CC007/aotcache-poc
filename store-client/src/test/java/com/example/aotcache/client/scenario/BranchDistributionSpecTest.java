@@ -1,5 +1,6 @@
-package com.example.aotcache.client;
+package com.example.aotcache.client.scenario;
 
+import com.example.aotcache.client.utils.BranchDistributionValidator;
 import com.example.aotcache.contract.ApiHeaders;
 import com.example.aotcache.contract.BranchCategory;
 import com.example.aotcache.contract.ContractJson;
@@ -34,6 +35,7 @@ class BranchDistributionSpecTest {
 
     @Test
     void assignsPositiveWeightsAcrossAll20BranchesAndExactDomainShares() {
+        assertThat(BranchDistributionValidator.values()).isEmpty();
         assertThat(ExecutionBranch.values()).hasSize(20);
         assertThat(BranchDistributionSpec.CATALOG_WEIGHT).isEqualTo(0.70);
         assertThat(BranchDistributionSpec.PRICING_WEIGHT).isEqualTo(0.15);
