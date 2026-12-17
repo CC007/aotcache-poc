@@ -1,5 +1,6 @@
-package com.example.aotcache.client;
+package com.example.aotcache.client.scenario;
 
+import com.example.aotcache.client.utils.BranchDistributionValidator;
 import com.example.aotcache.contract.BranchCategory;
 import com.example.aotcache.contract.ExecutionBranch;
 
@@ -25,8 +26,8 @@ import java.util.SplittableRandom;
  * </ul>
  *
  * <p>Supporting record types ({@link ScenarioSpec}, {@link BranchWeight}, {@link BranchEvaluation},
- * {@link ValidationResult}) and statistical evaluation logic ({@link BranchDistributionValidator})
- * live in dedicated top-level types in this package.
+ * {@link ValidationResult}) live in this {@code scenario} sub-package, while pure statistical
+ * evaluation logic ({@link BranchDistributionValidator}) lives in {@code com.example.aotcache.client.utils}.
  */
 public final class BranchDistributionSpec {
 

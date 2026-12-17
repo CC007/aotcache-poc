@@ -1,4 +1,4 @@
-package com.example.aotcache.client;
+package com.example.aotcache.client.scenario;
 
 import com.example.aotcache.contract.BranchCategory;
 
