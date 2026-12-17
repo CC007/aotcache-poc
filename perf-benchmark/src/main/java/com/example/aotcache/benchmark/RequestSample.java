@@ -1,7 +1,8 @@
 package com.example.aotcache.benchmark;
 
-import com.example.aotcache.contract.BranchDomain;
+import com.example.aotcache.contract.BranchCategory;
 import com.example.aotcache.contract.ExecutionBranch;
+import com.fasterxml.jackson.annotation.JsonAlias;
 import com.fasterxml.jackson.annotation.JsonProperty;
 
 import java.util.Objects;
@@ -13,7 +14,7 @@ public record RequestSample(
         @JsonProperty("sequenceIndex") int sequenceIndex,
         @JsonProperty("expectedBranch") ExecutionBranch expectedBranch,
         @JsonProperty("observedBranch") ExecutionBranch observedBranch,
-        @JsonProperty("domain") BranchDomain domain,
+        @JsonProperty("category") @JsonAlias("domain") BranchCategory category,
         @JsonProperty("httpMethod") String httpMethod,
         @JsonProperty("requestPath") String requestPath,
         @JsonProperty("httpStatus") int httpStatus,
@@ -29,7 +30,7 @@ public record RequestSample(
             throw new IllegalArgumentException("sequenceIndex must be >= 0, got: " + sequenceIndex);
         }
         Objects.requireNonNull(expectedBranch, "expectedBranch");
-        Objects.requireNonNull(domain, "domain");
+        Objects.requireNonNull(category, "category");
         Objects.requireNonNull(httpMethod, "httpMethod");
         Objects.requireNonNull(requestPath, "requestPath");
         if (latencyNanos < 0L) {
@@ -46,7 +47,7 @@ public record RequestSample(
                 sequenceIndex,
                 expectedBranch,
                 observedBranch,
-                domain,
+                category,
                 httpMethod,
                 requestPath,
                 httpStatus,
