@@ -217,6 +217,30 @@ class PricingServiceTest {
                     assertThat(ex.getBranch()).isEqualTo(ExecutionBranch.QUOTE_PROMO_REJECTED);
                     assertThat(ex.getErrorCode()).isEqualTo("PROMO_INVALID");
                 });
+
+        // Expired promo even with VIP + bulk quantity >= 10 -> Precedence (1) QUOTE_PROMO_REJECTED wins
+        PromoCodeEntity expired99 = new PromoCodeEntity(
+                "promo-exp",
+                "EXPIRED99",
+                "Expired promo",
+                new BigDecimal("25.00"),
+                new BigDecimal("0.00"),
+                new BigDecimal("10.00"),
+                true,
+                Instant.parse("2023-01-01T00:00:00Z"),
+                Instant.parse("2023-12-31T23:59:59Z"),
+                1_000,
+                100);
+        when(promoCodeRepository.findByCodeIgnoreCase("EXPIRED99")).thenReturn(Optional.of(expired99));
+        assertThatThrownBy(() -> pricingService.calculateQuote(new PriceQuoteRequest(
+                "cust-overlap",
+                CustomerTier.PLATINUM,
+                "EXPIRED99",
+                List.of(new QuoteItemRequest("SKU-FIFTY", 10)))))
+                .isInstanceOfSatisfying(BranchBusinessException.class, ex -> {
+                    assertThat(ex.getBranch()).isEqualTo(ExecutionBranch.QUOTE_PROMO_REJECTED);
+                    assertThat(ex.getErrorCode()).isEqualTo("PROMO_EXPIRED");
+                });
     }
 
     @Test

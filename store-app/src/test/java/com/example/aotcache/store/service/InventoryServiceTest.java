@@ -61,7 +61,22 @@ class InventoryServiceTest {
     }
 
     @Test
-    void reserveStockCapsPartialAllocationAndFlushesOptimisticLockedEntity() {
+    void reserveStockAllocatesScarceRemainderOrCapsFlashPoolAndFlushesOptimisticLockedEntity() {
+        // Scarce item (available <= lowStockThreshold): allocates full remaining 4 units
+        InventoryItemEntity scarceItem = new InventoryItemEntity(
+                "inv-scarce", "SKU-SCARCE", 4, 1, 10, "WH-EAST", FIXED_NOW.minusSeconds(60));
+        when(inventoryRepository.findBySku("SKU-SCARCE")).thenReturn(Optional.of(scarceItem));
+
+        BranchResult<InventoryReserveResponse> scarcePartial = inventoryService.reserveStock(
+                new InventoryReserveRequest("SKU-SCARCE", 6, true, "cust-0"));
+
+        assertThat(scarcePartial.branch()).isEqualTo(ExecutionBranch.RESERVE_PARTIAL_ALLOWED);
+        assertThat(scarcePartial.body().status()).isEqualTo(ReservationStatus.RESERVED_PARTIAL);
+        assertThat(scarcePartial.body().reservedQuantity()).isEqualTo(4);
+        assertThat(scarcePartial.body().remainingAvailable()).isZero();
+        verify(inventoryRepository).saveAndFlush(scarceItem);
+
+        // Flash-pool item (available > lowStockThreshold, requested > available): rations MAX_PARTIAL_RESERVATION_UNITS
         InventoryItemEntity poolItem = new InventoryItemEntity(
                 "inv-pool", "SKU-POOL", 1_000, 0, 10, "WH-CENTRAL", FIXED_NOW.minusSeconds(60));
         when(inventoryRepository.findBySku("SKU-POOL")).thenReturn(Optional.of(poolItem));
