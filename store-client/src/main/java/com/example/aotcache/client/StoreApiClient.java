@@ -1,5 +1,8 @@
 package com.example.aotcache.client;
 
+import com.example.aotcache.client.scenario.BranchScenarioTemplate;
+import com.example.aotcache.client.utils.ClientHttpCodec;
+import com.example.aotcache.client.utils.ClientUris;
 import com.example.aotcache.contract.ApiHeaders;
 import com.example.aotcache.contract.CatalogPageResponse;
 import com.example.aotcache.contract.ContractJson;

@@ -1,5 +1,9 @@
-package com.example.aotcache.client;
+package com.example.aotcache.client.utils;
 
+import com.example.aotcache.client.scenario.BranchDistributionSpec;
+import com.example.aotcache.client.scenario.BranchEvaluation;
+import com.example.aotcache.client.scenario.ScenarioSpec;
+import com.example.aotcache.client.scenario.ValidationResult;
 import com.example.aotcache.contract.BranchCategory;
 import com.example.aotcache.contract.ExecutionBranch;
 
@@ -12,7 +16,7 @@ import java.util.Map;
 import java.util.Objects;
 
 /**
- * Pure statistical validator verifying observed {@link ExecutionBranch} execution counts
+ * Pure statistical validator utility enum verifying observed {@link ExecutionBranch} execution counts
  * against {@link BranchDistributionSpec} using continuity-corrected binomial confidence bands
  * and Pearson's chi-squared goodness-of-fit statistic.
  */

@@ -1,5 +1,6 @@
-package com.example.aotcache.client;
+package com.example.aotcache.client.utils;
 
+import com.example.aotcache.client.ApiCallResponse;
 import com.example.aotcache.contract.ApiErrorResponse;
 import com.example.aotcache.contract.ApiHeaders;
 import com.example.aotcache.contract.ExecutionBranch;

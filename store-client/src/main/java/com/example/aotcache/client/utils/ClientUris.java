@@ -1,4 +1,4 @@
-package com.example.aotcache.client;
+package com.example.aotcache.client.utils;
 
 import com.example.aotcache.contract.ApiHeaders;
 import com.example.aotcache.contract.ProductSort;
