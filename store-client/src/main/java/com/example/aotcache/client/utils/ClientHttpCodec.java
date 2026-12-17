@@ -1,6 +1,7 @@
 package com.example.aotcache.client.utils;
 
 import com.example.aotcache.client.ApiCallResponse;
+import com.example.aotcache.client.ApiCallResult;
 import com.example.aotcache.contract.ApiErrorResponse;
 import com.example.aotcache.contract.ApiHeaders;
 import com.example.aotcache.contract.ExecutionBranch;
@@ -19,7 +20,7 @@ import java.util.Optional;
 
 /**
  * Stateless utility enum for pure HTTP request building, JSON payload mapping,
- * {@link ApiHeaders#EXECUTION_BRANCH} extraction, and {@link ApiCallResponse} assembly.
+ * {@link ApiHeaders#EXECUTION_BRANCH} extraction, and {@link ApiCallResult} / {@link ApiCallResponse} assembly.
  */
 public enum ClientHttpCodec {
     ; // no instance
@@ -50,7 +51,9 @@ public enum ClientHttpCodec {
 
         if (headers != null) {
             for (Map.Entry<String, String> header : headers.entrySet()) {
-                builder.header(header.getKey(), header.getValue());
+                if (header.getKey() != null && header.getValue() != null) {
+                    builder.header(header.getKey(), header.getValue());
+                }
             }
         }
 
@@ -88,9 +91,9 @@ public enum ClientHttpCodec {
     }
 
     /**
-     * Maps a raw JDK {@link HttpResponse} and elapsed nanoseconds into a raw {@link ApiCallResponse}.
+     * Maps a raw JDK {@link HttpResponse} and elapsed nanoseconds into a raw {@link ApiCallResult}.
      */
-    public static ApiCallResponse<String> toRawCallResponse(
+    public static ApiCallResult<String> toRawCallResult(
             ObjectMapper objectMapper,
             HttpResponse<String> response,
             long durationNanos
@@ -98,20 +101,87 @@ public enum ClientHttpCodec {
         Objects.requireNonNull(objectMapper, "objectMapper");
         Objects.requireNonNull(response, "response");
 
+        long positiveDurationNanos = Math.max(1L, durationNanos);
         Optional<ExecutionBranch> branch = extractExecutionBranch(response.headers());
         String rawBody = response.body() == null ? "" : response.body();
-        ApiErrorResponse errorBody = (response.statusCode() >= 400 && !rawBody.isBlank())
-                ? tryDeserializeError(objectMapper, rawBody)
-                : null;
+        int status = response.statusCode();
+        boolean is2xx = status >= 200 && status < 300;
 
-        return new ApiCallResponse<>(
-                response.statusCode(),
+        Optional<String> successBody = is2xx ? Optional.of(rawBody) : Optional.empty();
+        Optional<ApiErrorResponse> errorBody = (status >= 400 && !rawBody.isBlank())
+                ? Optional.ofNullable(tryDeserializeError(objectMapper, rawBody))
+                : Optional.empty();
+
+        return new ApiCallResult<>(
+                status,
+                successBody,
+                errorBody,
                 branch,
                 response.headers(),
                 rawBody,
-                rawBody,
+                positiveDurationNanos
+        );
+    }
+
+    /**
+     * Converts a raw {@link ApiCallResult} into a typed {@link ApiCallResult}, deserializing
+     * {@code responseType} on 2xx responses or {@link ApiErrorResponse} on non-2xx responses.
+     */
+    @SuppressWarnings("unchecked")
+    public static <T> ApiCallResult<T> toTypedCallResult(
+            ObjectMapper objectMapper,
+            ApiCallResult<String> raw,
+            Class<T> responseType
+    ) {
+        Objects.requireNonNull(objectMapper, "objectMapper");
+        Objects.requireNonNull(raw, "raw");
+        Objects.requireNonNull(responseType, "responseType");
+
+        Optional<T> parsedBody = Optional.empty();
+        Optional<ApiErrorResponse> errorBody = raw.errorBody();
+
+        if (!raw.rawBody().isBlank()) {
+            if (raw.is2xxSuccessful()) {
+                if (responseType == String.class) {
+                    parsedBody = Optional.of((T) raw.rawBody());
+                } else {
+                    parsedBody = Optional.ofNullable(deserializeJson(objectMapper, raw.rawBody(), responseType));
+                }
+            } else if (errorBody.isEmpty()) {
+                errorBody = Optional.ofNullable(tryDeserializeError(objectMapper, raw.rawBody()));
+            }
+        } else if (raw.is2xxSuccessful() && responseType == String.class) {
+            parsedBody = Optional.of((T) raw.rawBody());
+        }
+
+        return new ApiCallResult<>(
+                raw.statusCode(),
+                parsedBody,
                 errorBody,
-                durationNanos
+                raw.executionBranch(),
+                raw.headers(),
+                raw.rawBody(),
+                raw.durationNanos()
+        );
+    }
+
+    /**
+     * Maps a raw JDK {@link HttpResponse} and elapsed nanoseconds into a raw {@link ApiCallResponse}.
+     */
+    public static ApiCallResponse<String> toRawCallResponse(
+            ObjectMapper objectMapper,
+            HttpResponse<String> response,
+            long durationNanos
+    ) {
+        ApiCallResult<String> result = toRawCallResult(objectMapper, response, durationNanos);
+        return new ApiCallResponse<>(
+                result.statusCode(),
+                result.executionBranch(),
+                result.headers(),
+                result.rawBody(),
+                result.rawBody(),
+                result.errorBody().orElse(null),
+                result.durationNanos()
         );
     }
 
@@ -146,7 +216,7 @@ public enum ClientHttpCodec {
                 raw.rawBody(),
                 parsedBody,
                 errorBody,
-                raw.durationNanos()
+                Math.max(1L, raw.durationNanos())
         );
     }
 

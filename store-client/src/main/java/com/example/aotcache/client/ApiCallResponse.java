@@ -10,6 +10,8 @@ import java.util.Optional;
 /**
  * Captures an HTTP call result together with parsed {@link ExecutionBranch} header (when present)
  * and measured round-trip duration in nanoseconds.
+ *
+ * @see ApiCallResult
  */
 public record ApiCallResponse<T>(
         int statusCode,
@@ -28,5 +30,29 @@ public record ApiCallResponse<T>(
 
     public boolean is2xxSuccessful() {
         return statusCode >= 200 && statusCode < 300;
+    }
+
+    public boolean is4xxClientError() {
+        return statusCode >= 400 && statusCode < 500;
+    }
+
+    public Optional<T> optionalBody() {
+        return Optional.ofNullable(body);
+    }
+
+    public Optional<ApiErrorResponse> optionalErrorBody() {
+        return Optional.ofNullable(errorBody);
+    }
+
+    public ApiCallResult<T> toCallResult() {
+        return new ApiCallResult<>(
+                statusCode,
+                Optional.ofNullable(body),
+                Optional.ofNullable(errorBody),
+                executionBranch,
+                headers,
+                rawBody,
+                Math.max(1L, durationNanos)
+        );
     }
 }
