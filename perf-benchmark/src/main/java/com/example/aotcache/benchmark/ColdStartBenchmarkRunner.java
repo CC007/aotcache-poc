@@ -4,15 +4,18 @@ import com.example.aotcache.benchmark.BenchmarkSuiteResult.ComparisonSummary;
 import com.example.aotcache.benchmark.LatencyStatsCalculator.LatencySummaryStats;
 import com.example.aotcache.benchmark.TargetProcessLauncher.PreparedTarget;
 import com.example.aotcache.benchmark.TargetProcessLauncher.TargetProcessHandle;
+import com.example.aotcache.client.ApiCallResponse;
+import com.example.aotcache.client.StoreApiClient;
+import com.example.aotcache.client.scenario.BranchDistributionSpec;
+import com.example.aotcache.client.scenario.template.BranchScenarioTemplate;
 import com.example.aotcache.contract.ApiHeaders;
-import com.example.aotcache.contract.BranchDistributionSpec;
-import com.example.aotcache.contract.BranchScenarioTemplate;
 import com.example.aotcache.contract.ContractJson;
 import com.example.aotcache.contract.ExecutionBranch;
 import com.example.aotcache.contract.HealthMetadataResponse;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -22,21 +25,19 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.locks.LockSupport;
 
 /**
  * Cold-start benchmark runner measuring exact nanosecond Time-Until-First-Response (TTFR) on
- * {@code GET /api/health} followed immediately by a deterministic weighted API call sequence sampled
- * from {@link BranchDistributionSpec}.
+ * {@code GET /api/health} via {@link StoreApiClient} followed immediately by a deterministic
+ * weighted API call sequence sampled from {@link BranchDistributionSpec}.
  */
 public final class ColdStartBenchmarkRunner {
 
     public static final String ACTUATOR_SHUTDOWN_PATH = "/actuator/shutdown";
 
     private static final Duration HEALTH_PROBE_TIMEOUT = Duration.ofMillis(250);
-    private static final Duration SHUTDOWN_REQUEST_TIMEOUT = Duration.ofSeconds(3);
 
     private final TargetProcessLauncher processLauncher;
     private final ObjectMapper objectMapper;
@@ -57,24 +58,25 @@ public final class ColdStartBenchmarkRunner {
     /**
      * Executes the benchmark suite according to {@link BenchmarkConfig#aotMode()}:
      * {@code FALSE} (baseline only), {@code TRUE} (AOTCache only), or {@code COMPARE} (cold baseline
-     * followed by cold AOTCache using the exact same deterministic request sequence).
+     * followed by cold AOTCache using the exact same deterministic {@link BranchScenarioTemplate} sequence).
      */
     public BenchmarkSuiteResult runSuite(BenchmarkConfig config) throws IOException, InterruptedException {
         Objects.requireNonNull(config, "config");
 
-        List<PreparedScenarioCall> preparedCalls = prepareScenarioCalls(config.requestCount(), config.seed());
-        HttpClient httpClient = createPreWarmedHttpClient();
+        List<BranchScenarioTemplate> scenarioSequence =
+                BranchDistributionSpec.sampleScenarioSequence(config.requestCount(), config.seed());
+        HttpClient httpClient = createPreWarmedHttpClient(scenarioSequence);
 
         List<BenchmarkRunResult> runs = new ArrayList<>(2);
         BenchmarkRunResult baselineRun = null;
         BenchmarkRunResult aotRun = null;
 
         if (config.aotMode().runsBaseline()) {
-            baselineRun = executeSingleColdRun(config, false, preparedCalls, httpClient);
+            baselineRun = executeSingleColdRun(config, false, scenarioSequence, httpClient);
             runs.add(baselineRun);
         }
         if (config.aotMode().runsAotCache()) {
-            aotRun = executeSingleColdRun(config, true, preparedCalls, httpClient);
+            aotRun = executeSingleColdRun(config, true, scenarioSequence, httpClient);
             runs.add(aotRun);
         }
 
@@ -99,35 +101,24 @@ public final class ColdStartBenchmarkRunner {
     public BenchmarkRunResult runSingle(BenchmarkConfig config, boolean aotCacheEnabled)
             throws IOException, InterruptedException {
         Objects.requireNonNull(config, "config");
-        List<PreparedScenarioCall> preparedCalls = prepareScenarioCalls(config.requestCount(), config.seed());
-        HttpClient httpClient = createPreWarmedHttpClient();
-        return executeSingleColdRun(config, aotCacheEnabled, preparedCalls, httpClient);
+        List<BranchScenarioTemplate> scenarioSequence =
+                BranchDistributionSpec.sampleScenarioSequence(config.requestCount(), config.seed());
+        HttpClient httpClient = createPreWarmedHttpClient(scenarioSequence);
+        return executeSingleColdRun(config, aotCacheEnabled, scenarioSequence, httpClient);
     }
 
     private BenchmarkRunResult executeSingleColdRun(
             BenchmarkConfig config,
             boolean aotCacheEnabled,
-            List<PreparedScenarioCall> preparedCalls,
+            List<BranchScenarioTemplate> scenarioSequence,
             HttpClient httpClient
     ) throws IOException, InterruptedException {
         PreparedTarget preparedTarget = processLauncher.prepare(config, aotCacheEnabled);
         URI baseUri = preparedTarget.baseUri();
 
-        // Pre-build health probe, shutdown request, and all N HTTP requests BEFORE t0 so zero parent-JVM
-        // URI/request allocation or JSON serialization overhead skews TTFR or initial request latencies.
-        HttpRequest healthRequest = HttpRequest.newBuilder(baseUri.resolve(ApiHeaders.HEALTH_PATH))
-                .GET()
-                .timeout(minDuration(HEALTH_PROBE_TIMEOUT, config.startupTimeout()))
-                .header("Accept", "application/json")
-                .build();
-
-        HttpRequest shutdownRequest = HttpRequest.newBuilder(baseUri.resolve(ACTUATOR_SHUTDOWN_PATH))
-                .POST(HttpRequest.BodyPublishers.noBody())
-                .timeout(SHUTDOWN_REQUEST_TIMEOUT)
-                .header("Content-Type", "application/json")
-                .build();
-
-        List<BoundScenarioCall> boundCalls = bindCallsToBaseUri(baseUri, preparedCalls, config.requestTimeout());
+        Duration probeTimeout = minDuration(HEALTH_PROBE_TIMEOUT, config.startupTimeout());
+        StoreApiClient probeClient = new StoreApiClient(baseUri, httpClient, objectMapper, probeTimeout);
+        StoreApiClient workloadClient = new StoreApiClient(baseUri, httpClient, objectMapper, config.requestTimeout());
 
         Instant startedAt = Instant.now();
         TargetProcessHandle handle = null;
@@ -136,49 +127,44 @@ public final class ColdStartBenchmarkRunner {
             handle = preparedTarget.start();
 
             ReadinessProbeOutcome readiness = awaitFirstHealthResponse(
-                    httpClient,
-                    healthRequest,
+                    probeClient,
                     handle,
                     t0,
                     config.pollInterval(),
                     config.startupTimeout()
             );
 
-            long ttfrNanos = readiness.firstResponseNanoTime() - t0;
+            long ttfrNanos = Math.max(0L, readiness.firstResponseNanoTime() - t0);
             double ttfrMillis = LatencyStatsCalculator.nanosToMillis(ttfrNanos);
 
-            List<RequestSample> rawSamples = new ArrayList<>(boundCalls.size());
+            List<RequestSample> rawSamples = new ArrayList<>(scenarioSequence.size());
             EnumMap<ExecutionBranch, Long> branchCounts = new EnumMap<>(ExecutionBranch.class);
             for (ExecutionBranch branch : ExecutionBranch.values()) {
                 branchCounts.put(branch, 0L);
             }
 
-            for (BoundScenarioCall boundCall : boundCalls) {
-                PreparedScenarioCall spec = boundCall.scenario();
-                long callStart = System.nanoTime();
-                HttpResponse<byte[]> response = httpClient.send(
-                        boundCall.httpRequest(),
-                        HttpResponse.BodyHandlers.ofByteArray()
-                );
+            for (int i = 0; i < scenarioSequence.size(); i++) {
+                BranchScenarioTemplate template = scenarioSequence.get(i);
+                ApiCallResponse<String> response = executeScenarioCall(workloadClient, template);
                 long callEnd = System.nanoTime();
 
-                long latencyNanos = Math.max(0L, callEnd - callStart);
+                long latencyNanos = Math.max(0L, response.durationNanos());
                 double latencyMillis = LatencyStatsCalculator.nanosToMillis(latencyNanos);
-                double elapsedSinceStartMillis = LatencyStatsCalculator.nanosToMillis(callEnd - t0);
+                double elapsedSinceStartMillis = LatencyStatsCalculator.nanosToMillis(Math.max(0L, callEnd - t0));
 
-                ExecutionBranch observedBranch = parseExecutionBranchHeader(response);
-                ExecutionBranch effectiveBranch = observedBranch != null ? observedBranch : spec.template().branch();
+                ExecutionBranch observedBranch = response.executionBranch().orElse(null);
+                ExecutionBranch effectiveBranch = observedBranch != null ? observedBranch : template.branch();
                 branchCounts.merge(effectiveBranch, 1L, Long::sum);
 
                 rawSamples.add(new RequestSample(
-                        spec.sequenceIndex(),
-                        spec.template().branch(),
+                        i,
+                        template.branch(),
                         observedBranch,
-                        spec.template().domain(),
-                        spec.template().httpMethod(),
-                        spec.template().requestPath(),
+                        template.category(),
+                        template.httpMethod(),
+                        template.requestPath(),
                         response.statusCode(),
-                        spec.template().expectedHttpStatus(),
+                        template.expectedHttpStatus(),
                         latencyNanos,
                         latencyMillis,
                         0.0,
@@ -195,7 +181,7 @@ public final class ColdStartBenchmarkRunner {
                     .toList();
             LatencySummaryStats latencyStats = LatencyStatsCalculator.calculateFromSamples(samplesWithMovingAvg);
 
-            requestGracefulShutdownQuietly(httpClient, shutdownRequest);
+            requestGracefulShutdownQuietly(probeClient);
 
             return new BenchmarkRunResult(
                     BenchmarkRunResult.defaultLabel(aotCacheEnabled),
@@ -213,15 +199,31 @@ public final class ColdStartBenchmarkRunner {
             );
         } finally {
             if (handle != null) {
-                requestGracefulShutdownQuietly(httpClient, shutdownRequest);
+                requestGracefulShutdownQuietly(probeClient);
                 handle.close();
             }
         }
     }
 
-    private ReadinessProbeOutcome awaitFirstHealthResponse(
-            HttpClient httpClient,
-            HttpRequest healthRequest,
+    private static ApiCallResponse<String> executeScenarioCall(
+            StoreApiClient workloadClient,
+            BranchScenarioTemplate template
+    ) throws IOException, InterruptedException {
+        try {
+            return workloadClient.executeScenario(template);
+        } catch (UncheckedIOException uio) {
+            throw uio.getCause();
+        } catch (IllegalStateException ex) {
+            if (ex.getCause() instanceof InterruptedException ie) {
+                Thread.currentThread().interrupt();
+                throw ie;
+            }
+            throw ex;
+        }
+    }
+
+    private static ReadinessProbeOutcome awaitFirstHealthResponse(
+            StoreApiClient probeClient,
             TargetProcessHandle handle,
             long t0,
             Duration pollInterval,
@@ -236,25 +238,23 @@ public final class ColdStartBenchmarkRunner {
         while (System.nanoTime() <= deadlineNanos) {
             attempts++;
             try {
-                HttpResponse<byte[]> response = httpClient.send(
-                        healthRequest,
-                        HttpResponse.BodyHandlers.ofByteArray()
-                );
+                ApiCallResponse<HealthMetadataResponse> response = probeClient.getHealth();
                 lastStatus = response.statusCode();
                 if (lastStatus == 200) {
                     long t1 = System.nanoTime();
-                    HealthMetadataResponse metadata = parseHealthMetadataQuietly(response.body());
-                    return new ReadinessProbeOutcome(t1, attempts, metadata);
+                    return new ReadinessProbeOutcome(t1, attempts, response.body());
                 }
-            } catch (InterruptedException ie) {
-                Thread.currentThread().interrupt();
-                throw ie;
-            } catch (IOException ex) {
+            } catch (UncheckedIOException uio) {
+                lastError = uio.getCause() != null ? uio.getCause() : uio;
+            } catch (IllegalStateException ex) {
+                if (ex.getCause() instanceof InterruptedException ie) {
+                    Thread.currentThread().interrupt();
+                    throw ie;
+                }
                 lastError = ex;
             }
 
             if (!handle.isAlive()) {
-                // Perform one final immediate check in case response raced with shutdown, otherwise fail fast.
                 String diag = handle.diagnostics();
                 throw new IllegalStateException(buildPrematureExitMessage(attempts, lastStatus, diag), lastError);
             }
@@ -271,9 +271,10 @@ public final class ColdStartBenchmarkRunner {
 
         String diag = handle.diagnostics();
         String suffix = (diag == null || diag.isBlank()) ? "" : "\nProcess output:\n" + diag;
+        URI healthUri = probeClient.baseUri().resolve(ApiHeaders.HEALTH_PATH);
         throw new IllegalStateException(
                 "Timed out after " + startupTimeout.toMillis() + " ms (" + attempts
-                        + " polls, lastStatus=" + lastStatus + ") waiting for 200 OK from " + healthRequest.uri()
+                        + " polls, lastStatus=" + lastStatus + ") waiting for 200 OK from " + healthUri
                         + suffix,
                 lastError
         );
@@ -288,88 +289,30 @@ public final class ColdStartBenchmarkRunner {
         return base + "\nProcess output:\n" + diagnostics;
     }
 
-    private HealthMetadataResponse parseHealthMetadataQuietly(byte[] body) {
-        if (body == null || body.length == 0) {
-            return null;
-        }
+    private static void requestGracefulShutdownQuietly(StoreApiClient client) {
         try {
-            return objectMapper.readValue(body, HealthMetadataResponse.class);
-        } catch (IOException ignored) {
-            return null;
-        }
-    }
-
-    private static ExecutionBranch parseExecutionBranchHeader(HttpResponse<?> response) {
-        return response.headers()
-                .firstValue(ApiHeaders.EXECUTION_BRANCH)
-                .filter(val -> !val.isBlank())
-                .map(val -> {
-                    try {
-                        return ExecutionBranch.fromHeaderValue(val);
-                    } catch (IllegalArgumentException ignored) {
-                        return null;
-                    }
-                })
-                .orElse(null);
-    }
-
-    private static void requestGracefulShutdownQuietly(HttpClient httpClient, HttpRequest shutdownRequest) {
-        try {
-            httpClient.send(shutdownRequest, HttpResponse.BodyHandlers.discarding());
-        } catch (InterruptedException ie) {
-            Thread.currentThread().interrupt();
+            client.triggerActuatorShutdown();
+        } catch (IllegalStateException ex) {
+            if (ex.getCause() instanceof InterruptedException) {
+                Thread.currentThread().interrupt();
+            }
         } catch (Exception ignored) {
             // Best-effort graceful shutdown; TargetProcessHandle.close() guarantees process cleanup.
         }
     }
 
-    private List<PreparedScenarioCall> prepareScenarioCalls(int count, long seed) throws IOException {
-        List<ExecutionBranch> sampledBranches = BranchDistributionSpec.sampleSequence(count, seed);
-        List<PreparedScenarioCall> calls = new ArrayList<>(sampledBranches.size());
-        for (int i = 0; i < sampledBranches.size(); i++) {
-            BranchScenarioTemplate template = BranchScenarioTemplate.forBranch(sampledBranches.get(i), i);
-            byte[] serializedBody = template.hasRequestBody()
-                    ? objectMapper.writeValueAsBytes(template.requestBody())
-                    : null;
-            calls.add(new PreparedScenarioCall(i, template, serializedBody));
+    private HttpClient createPreWarmedHttpClient(List<BranchScenarioTemplate> scenarioSequence) throws IOException {
+        // Warm up Jackson serializers/deserializers for scenario request bodies and HealthMetadataResponse before t0.
+        for (BranchScenarioTemplate template : scenarioSequence) {
+            if (template.hasRequestBody()) {
+                objectMapper.writeValueAsString(template.requestBody());
+            }
         }
-        // Also warm up Jackson deserialization path for HealthMetadataResponse before t0.
         byte[] warmupHealthBytes = objectMapper.writeValueAsBytes(
                 new HealthMetadataResponse("UP", 1L, 1L, 1L, "27", false, List.of())
         );
         objectMapper.readValue(warmupHealthBytes, HealthMetadataResponse.class);
-        return calls;
-    }
 
-    private static List<BoundScenarioCall> bindCallsToBaseUri(
-            URI baseUri,
-            List<PreparedScenarioCall> preparedCalls,
-            Duration requestTimeout
-    ) {
-        List<BoundScenarioCall> bound = new ArrayList<>(preparedCalls.size());
-        for (PreparedScenarioCall call : preparedCalls) {
-            BranchScenarioTemplate template = call.template();
-            HttpRequest.Builder builder = HttpRequest.newBuilder(baseUri.resolve(template.requestPath()))
-                    .timeout(requestTimeout)
-                    .header("Accept", "application/json");
-
-            for (Map.Entry<String, String> header : template.headers().entrySet()) {
-                builder.header(header.getKey(), header.getValue());
-            }
-
-            if (call.serializedBody() != null) {
-                builder.header("Content-Type", "application/json");
-                builder.method(template.httpMethod(), HttpRequest.BodyPublishers.ofByteArray(call.serializedBody()));
-            } else {
-                builder.method(template.httpMethod(), HttpRequest.BodyPublishers.noBody());
-            }
-
-            bound.add(new BoundScenarioCall(call, builder.build()));
-        }
-        return bound;
-    }
-
-    private static HttpClient createPreWarmedHttpClient() {
         HttpClient client = HttpClient.newBuilder()
                 .version(HttpClient.Version.HTTP_1_1)
                 .connectTimeout(HEALTH_PROBE_TIMEOUT)
@@ -393,19 +336,6 @@ public final class ColdStartBenchmarkRunner {
 
     private static Duration minDuration(Duration a, Duration b) {
         return a.compareTo(b) <= 0 ? a : b;
-    }
-
-    private record PreparedScenarioCall(
-            int sequenceIndex,
-            BranchScenarioTemplate template,
-            byte[] serializedBody
-    ) {
-    }
-
-    private record BoundScenarioCall(
-            PreparedScenarioCall scenario,
-            HttpRequest httpRequest
-    ) {
     }
 
     private record ReadinessProbeOutcome(
