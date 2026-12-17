@@ -29,7 +29,10 @@ import java.io.OutputStream;
 import java.math.BigDecimal;
 import java.net.InetSocketAddress;
 import java.net.URI;
+import java.net.http.HttpHeaders;
+import java.net.http.HttpRequest;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -148,7 +151,7 @@ class StoreApiClientTest {
 
     @Test
     void probesHealthAndParsesTypedCatalogAndOrderResponses() {
-        StoreApiClient.ApiCallResponse<HealthMetadataResponse> health = client.getHealth();
+        ApiCallResponse<HealthMetadataResponse> health = client.getHealth();
         assertThat(health.statusCode()).isEqualTo(200);
         assertThat(health.is2xxSuccessful()).isTrue();
         assertThat(health.executionBranch()).isEmpty();
@@ -156,7 +159,7 @@ class StoreApiClientTest {
         assertThat(health.body().aotCacheActive()).isTrue();
         assertThat(health.durationNanos()).isPositive();
 
-        StoreApiClient.ApiCallResponse<CatalogPageResponse> catalog = client.listProducts(
+        ApiCallResponse<CatalogPageResponse> catalog = client.listProducts(
                 false,
                 "ELECTRONICS",
                 new BigDecimal("25.00"),
@@ -177,7 +180,7 @@ class StoreApiClientTest {
                 false,
                 List.of(new OrderItemRequest("SKU-HOT-001", 1))
         );
-        StoreApiClient.ApiCallResponse<OrderResponse> order = client.createOrder(orderRequest, "idem-key-55");
+        ApiCallResponse<OrderResponse> order = client.createOrder(orderRequest, "idem-key-55");
         assertThat(order.statusCode()).isEqualTo(201);
         assertThat(order.executionBranch()).contains(ExecutionBranch.ORDER_CREATED_STANDARD);
         assertThat(order.body().idempotencyKey()).isEqualTo("idem-key-55");
@@ -187,7 +190,7 @@ class StoreApiClientTest {
     void executesScenarioTemplatesAndDeserializesStructuredErrorsOnNon2xx() {
         BranchScenarioTemplate rejectedQuoteScenario =
                 BranchDistributionSpec.templateFor(ExecutionBranch.QUOTE_PROMO_REJECTED, 0);
-        StoreApiClient.ApiCallResponse<String> scenarioResponse = client.executeScenario(rejectedQuoteScenario);
+        ApiCallResponse<String> scenarioResponse = client.executeScenario(rejectedQuoteScenario);
 
         assertThat(scenarioResponse.statusCode()).isEqualTo(422);
         assertThat(scenarioResponse.is2xxSuccessful()).isFalse();
@@ -208,7 +211,10 @@ class StoreApiClientTest {
     }
 
     @Test
-    void validatesBaseUriAndPortArguments() {
+    void validatesBaseUriPortAndPureClientUtilityEnums() {
+        assertThat(ClientUris.values()).isEmpty();
+        assertThat(ClientHttpCodec.values()).isEmpty();
+
         assertThatThrownBy(() -> StoreApiClient.forPort(0))
                 .isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> new StoreApiClient(URI.create("/relative/only")))
@@ -219,6 +225,39 @@ class StoreApiClientTest {
         );
         assertThat(trailingSlashClient.baseUri().toString())
                 .isEqualTo("http://127.0.0.1:" + server.getAddress().getPort());
+
+        assertThat(ClientUris.encodePathSegment("SKU HOT/01"))
+                .isEqualTo("SKU%20HOT%2F01");
+        assertThat(ClientUris.catalogProductsPath(null, null, null, null, null, null, null))
+                .isEqualTo("/api/products");
+        assertThat(ClientUris.catalogProductsPath(
+                true, "HOME & OFFICE", new BigDecimal("10.00"), null, ProductSort.PRICE_DESC, 1, 10))
+                .isEqualTo("/api/products?featuredOnly=true&category=HOME+%26+OFFICE&minPrice=10.00&sort=PRICE_DESC&page=1&size=10");
+
+        assertThat(ClientHttpCodec.idempotencyHeader("  ")).isEmpty();
+        assertThat(ClientHttpCodec.idempotencyHeader("idem-1"))
+                .containsEntry(ApiHeaders.IDEMPOTENCY_KEY, "idem-1");
+
+        HttpHeaders headers = HttpHeaders.of(
+                Map.of(ApiHeaders.EXECUTION_BRANCH, List.of("ORDER_CREATED_STANDARD")),
+                (k, v) -> true
+        );
+        assertThat(ClientHttpCodec.extractExecutionBranch(headers))
+                .contains(ExecutionBranch.ORDER_CREATED_STANDARD);
+
+        HttpRequest built = ClientHttpCodec.buildRequest(
+                URI.create("http://127.0.0.1:8080"),
+                Duration.ofSeconds(3),
+                mapper,
+                "POST",
+                "api/orders",
+                Map.of(ApiHeaders.IDEMPOTENCY_KEY, "idem-abc"),
+                Map.of("sku", "SKU-1")
+        );
+        assertThat(built.uri()).isEqualTo(URI.create("http://127.0.0.1:8080/api/orders"));
+        assertThat(built.headers().firstValue("Content-Type")).contains("application/json");
+        assertThat(built.headers().firstValue(ApiHeaders.IDEMPOTENCY_KEY)).contains("idem-abc");
+        assertThat(ClientHttpCodec.tryDeserializeError(mapper, "not-json")).isNull();
     }
 
     private void respondJson(HttpExchange exchange, int status, ExecutionBranch branch, Object payload)
