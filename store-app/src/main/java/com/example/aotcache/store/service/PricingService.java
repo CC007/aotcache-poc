@@ -31,9 +31,26 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Dynamic pricing quote engine evaluating cart line items against {@link ProductRepository}
- * and {@link PromoCodeRepository} across all 5 deterministic {@link ExecutionBranch} paths:
- * {@code QUOTE_PROMO_REJECTED}, {@code QUOTE_PROMO_APPLIED}, {@code QUOTE_BULK_DISCOUNT},
- * {@code QUOTE_VIP_TIER}, and {@code QUOTE_STANDARD}.
+ * and {@link PromoCodeRepository} across all 5 deterministic {@link ExecutionBranch} paths.
+ *
+ * <h3>Deterministic Branch Precedence (aligned with {@code BranchScenarioTemplate})</h3>
+ * <p>When a quote request matches multiple discount conditions (e.g., VIP loyalty tier, promo code,
+ * and bulk quantity break simultaneously), branches are evaluated in strict deterministic order:
+ * <ol>
+ *   <li>{@link ExecutionBranch#QUOTE_PROMO_REJECTED} ({@code 422 Unprocessable Entity}) — non-blank
+ *       {@code promoCode} that is unknown, inactive, outside its validity window, over redemption
+ *       limit, or below {@code minimumSpend}.</li>
+ *   <li>{@link ExecutionBranch#QUOTE_PROMO_APPLIED} ({@code 200 OK}) — non-blank {@code promoCode}
+ *       passing all validity and minimum-spend checks.</li>
+ *   <li>{@link ExecutionBranch#QUOTE_BULK_DISCOUNT} ({@code 200 OK}) — no promo code, and cart
+ *       {@code totalQuantity >= 5} ({@value #BULK_TIER_ONE_QUANTITY}+ units: 8%,
+ *       {@value #BULK_TIER_TWO_QUANTITY}+ units: 12%).</li>
+ *   <li>{@link ExecutionBranch#QUOTE_VIP_TIER} ({@code 200 OK}) — no promo code, non-bulk quantity,
+ *       and {@code customerTier} is {@link CustomerTier#VIP} (10%) or {@link CustomerTier#PLATINUM}
+ *       (15%) with complimentary shipping.</li>
+ *   <li>{@link ExecutionBranch#QUOTE_STANDARD} ({@code 200 OK}) — baseline standard quote with
+ *       regular shipping ({@code $0.00} at {@code >= $100.00}, otherwise {@code $7.99}) and 8% tax.</li>
+ * </ol>
  */
 @Service
 @Transactional(readOnly = true)
