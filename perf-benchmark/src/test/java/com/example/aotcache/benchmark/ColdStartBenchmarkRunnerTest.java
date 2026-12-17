@@ -2,8 +2,9 @@ package com.example.aotcache.benchmark;
 
 import com.example.aotcache.benchmark.TargetProcessLauncher.PreparedTarget;
 import com.example.aotcache.benchmark.TargetProcessLauncher.TargetProcessHandle;
+import com.example.aotcache.client.scenario.BranchDistributionSpec;
+import com.example.aotcache.client.scenario.template.BranchScenarioTemplate;
 import com.example.aotcache.contract.ApiHeaders;
-import com.example.aotcache.contract.BranchDistributionSpec;
 import com.example.aotcache.contract.ContractJson;
 import com.example.aotcache.contract.ExecutionBranch;
 import com.example.aotcache.contract.HealthMetadataResponse;
@@ -81,7 +82,10 @@ class ColdStartBenchmarkRunnerTest {
         assertThat(aotCache.healthMetadata()).isNotNull();
         assertThat(aotCache.healthMetadata().aotCacheActive()).isTrue();
 
-        List<ExecutionBranch> expectedSequence = BranchDistributionSpec.sampleSequence(40, 123456L);
+        List<BranchScenarioTemplate> expectedTemplates = BranchDistributionSpec.sampleScenarioSequence(40, 123456L);
+        List<ExecutionBranch> expectedSequence = expectedTemplates.stream()
+                .map(BranchScenarioTemplate::branch)
+                .toList();
         assertThat(baseline.samples()).hasSize(40);
         assertThat(aotCache.samples()).hasSize(40);
 
@@ -95,14 +99,21 @@ class ColdStartBenchmarkRunnerTest {
         assertThat(baselineBranches).isEqualTo(expectedSequence);
         assertThat(aotBranches).isEqualTo(expectedSequence);
 
-        // Verify X-Execution-Branch headers & expected HTTP statuses were captured accurately.
+        // Verify exact same request paths and X-Execution-Branch headers & expected HTTP statuses across both runs.
         for (int i = 0; i < 40; i++) {
-            RequestSample sample = baseline.samples().get(i);
-            assertThat(sample.sequenceIndex()).isEqualTo(i);
-            assertThat(sample.observedBranch()).isEqualTo(sample.expectedBranch());
-            assertThat(sample.httpStatus()).isEqualTo(sample.expectedHttpStatus());
-            assertThat(sample.latencyNanos()).isPositive();
-            assertThat(sample.movingAverageMillis()).isPositive();
+            RequestSample baselineSample = baseline.samples().get(i);
+            RequestSample aotSample = aotCache.samples().get(i);
+            assertThat(baselineSample.sequenceIndex()).isEqualTo(i);
+            assertThat(baselineSample.observedBranch()).isEqualTo(baselineSample.expectedBranch());
+            assertThat(baselineSample.category()).isEqualTo(baselineSample.expectedBranch().category());
+            assertThat(baselineSample.httpStatus()).isEqualTo(baselineSample.expectedHttpStatus());
+            assertThat(baselineSample.latencyNanos()).isPositive();
+            assertThat(baselineSample.movingAverageMillis()).isPositive();
+
+            assertThat(aotSample.sequenceIndex()).isEqualTo(i);
+            assertThat(aotSample.requestPath()).isEqualTo(baselineSample.requestPath());
+            assertThat(aotSample.httpMethod()).isEqualTo(baselineSample.httpMethod());
+            assertThat(aotSample.observedBranch()).isEqualTo(aotSample.expectedBranch());
         }
 
         // Verify both servers received /actuator/shutdown and closed cleanly.
@@ -111,6 +122,40 @@ class ColdStartBenchmarkRunnerTest {
             assertThat(instance.shutdownEndpointInvoked.get()).isTrue();
             assertThat(instance.closed.get()).isTrue();
         }
+    }
+
+    @Test
+    void executesFullEndToEndBenchmarkAndExportsCsvAndJson(@TempDir Path tempDir) throws Exception {
+        FakeServerLauncher launcher = new FakeServerLauncher(1, 0);
+        ColdStartBenchmarkRunner runner = new ColdStartBenchmarkRunner(launcher);
+        BenchmarkDataExporter exporter = new BenchmarkDataExporter();
+        Path reportDir = tempDir.resolve("perf-reports");
+
+        BenchmarkConfig config = new BenchmarkConfig(
+                tempDir.resolve("store-app.jar"),
+                AotMode.COMPARE,
+                tempDir.resolve("store-app.aot"),
+                reportDir,
+                20,
+                2027L,
+                4,
+                Duration.ofMillis(2),
+                Duration.ofSeconds(5),
+                Duration.ofSeconds(5),
+                BenchmarkConfig.currentJavaExecutable(),
+                List.of()
+        );
+
+        var artifacts = PerfBenchmarkMain.executeAndExport(config, runner, exporter, null);
+        assertThat(artifacts.metricsCsv()).exists();
+        assertThat(artifacts.summaryJson()).exists();
+
+        BenchmarkSuiteResult parsed = ContractJson.mapper()
+                .readValue(artifacts.summaryJson().toFile(), BenchmarkSuiteResult.class);
+        assertThat(parsed.mode()).isEqualTo(AotMode.COMPARE);
+        assertThat(parsed.runs()).hasSize(2);
+        assertThat(parsed.baselineRun().samples()).hasSize(20);
+        assertThat(parsed.aotCacheRun().samples()).hasSize(20);
     }
 
     @Test
