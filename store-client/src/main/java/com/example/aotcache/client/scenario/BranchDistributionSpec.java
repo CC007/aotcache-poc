@@ -1,5 +1,6 @@
 package com.example.aotcache.client.scenario;
 
+import com.example.aotcache.client.scenario.template.BranchScenarioTemplate;
 import com.example.aotcache.client.utils.BranchDistributionValidator;
 import com.example.aotcache.contract.BranchCategory;
 import com.example.aotcache.contract.ExecutionBranch;
