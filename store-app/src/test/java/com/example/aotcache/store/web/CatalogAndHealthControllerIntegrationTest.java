@@ -20,14 +20,22 @@ import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.client.TestRestTemplate;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.web.servlet.MockMvc;
+
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+@AutoConfigureMockMvc
 class CatalogAndHealthControllerIntegrationTest {
 
     @TempDir
@@ -44,6 +52,9 @@ class CatalogAndHealthControllerIntegrationTest {
     private TestRestTemplate restTemplate;
 
     @Autowired
+    private MockMvc mockMvc;
+
+    @Autowired
     private HealthService healthService;
 
     @Test
@@ -56,12 +67,54 @@ class CatalogAndHealthControllerIntegrationTest {
         assertThat(body).isNotNull();
         assertThat(body.status()).isEqualTo("UP");
         assertThat(body.startupEpochMillis()).isPositive();
+        assertThat(body.startupNanoTime()).isPositive();
         assertThat(body.readyEpochMillis()).isGreaterThanOrEqualTo(body.startupEpochMillis());
         assertThat(body.javaVersion()).startsWith("27");
+        assertThat(body.databaseDriver()).isEqualTo("org.h2.Driver");
+        assertThat(body.databaseUrl()).startsWith("jdbc:h2:file:");
         assertThat(body.jvmAotArguments()).isNotNull();
 
         assertThat(healthService.getConfiguredDriverClassName()).isEqualTo("org.h2.Driver");
         assertThat(healthService.getConfiguredJdbcUrl()).startsWith("jdbc:h2:file:");
+    }
+
+    @Test
+    void mockMvcVerifiesHealthAndAllFiveCatalogExecutionBranches() throws Exception {
+        mockMvc.perform(get(ApiHeaders.HEALTH_PATH))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("UP"))
+                .andExpect(jsonPath("$.databaseDriver").value("org.h2.Driver"))
+                .andExpect(jsonPath("$.startupEpochMillis").isNumber())
+                .andExpect(jsonPath("$.readyEpochMillis").isNumber())
+                .andExpect(jsonPath("$.jvmAotArguments").isArray());
+
+        mockMvc.perform(get(ApiHeaders.PRODUCTS_PATH))
+                .andExpect(status().isOk())
+                .andExpect(header().string(ApiHeaders.EXECUTION_BRANCH, ExecutionBranch.CATALOG_FAST_HOT_LIST.headerValue()))
+                .andExpect(jsonPath("$.hotList").value(true));
+
+        mockMvc.perform(get(ApiHeaders.PRODUCTS_PATH)
+                        .param("category", "GAMING")
+                        .param("sort", "POPULARITY"))
+                .andExpect(status().isOk())
+                .andExpect(header().string(ApiHeaders.EXECUTION_BRANCH, ExecutionBranch.CATALOG_FILTERED_SORTED.headerValue()))
+                .andExpect(jsonPath("$.hotList").value(false))
+                .andExpect(jsonPath("$.categoryFilter").value("GAMING"));
+
+        mockMvc.perform(get("/api/products/SKU-0001"))
+                .andExpect(status().isOk())
+                .andExpect(header().string(ApiHeaders.EXECUTION_BRANCH, ExecutionBranch.PRODUCT_DETAIL_ACTIVE.headerValue()))
+                .andExpect(jsonPath("$.sku").value("SKU-0001"));
+
+        mockMvc.perform(get("/api/products/SKU-0205"))
+                .andExpect(status().isOk())
+                .andExpect(header().string(ApiHeaders.EXECUTION_BRANCH, ExecutionBranch.PRODUCT_DETAIL_DISCONTINUED.headerValue()))
+                .andExpect(jsonPath("$.replacementSkus").isNotEmpty());
+
+        mockMvc.perform(get("/api/products/SKU-DOES-NOT-EXIST"))
+                .andExpect(status().isNotFound())
+                .andExpect(header().string(ApiHeaders.EXECUTION_BRANCH, ExecutionBranch.PRODUCT_NOT_FOUND.headerValue()))
+                .andExpect(jsonPath("$.branch").value(ExecutionBranch.PRODUCT_NOT_FOUND.name()));
     }
 
     @Test
