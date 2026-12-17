@@ -15,6 +15,7 @@ import java.util.Map;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.validation.BindException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.MissingRequestHeaderException;
 import org.springframework.web.bind.MissingServletRequestParameterException;
@@ -35,7 +36,7 @@ public class GlobalApiExceptionHandler {
             BranchBusinessException ex,
             HttpServletRequest request) {
         var branch = ex.getBranch();
-        var status = HttpStatus.valueOf(branch.expectedHttpStatus());
+        var status = ex.getHttpStatus();
         var body = new ApiErrorResponse(
                 ex.getErrorCode(),
                 ex.getMessage(),
@@ -47,9 +48,9 @@ public class GlobalApiExceptionHandler {
         return BranchResponse.status(status, branch, body);
     }
 
-    @ExceptionHandler(MethodArgumentNotValidException.class)
-    public ResponseEntity<ApiErrorResponse> handleMethodArgumentNotValid(
-            MethodArgumentNotValidException ex,
+    @ExceptionHandler({MethodArgumentNotValidException.class, BindException.class})
+    public ResponseEntity<ApiErrorResponse> handleBindAndMethodArgumentNotValid(
+            BindException ex,
             HttpServletRequest request) {
         var details = new LinkedHashMap<String, String>();
         for (var fieldError : ex.getBindingResult().getFieldErrors()) {
@@ -98,7 +99,9 @@ public class GlobalApiExceptionHandler {
             NoResourceFoundException ex,
             HttpServletRequest request) {
         var path = resolvePath(request);
-        if ("GET".equalsIgnoreCase(request.getMethod()) && path.startsWith(PRODUCTS + "/")) {
+        if (request != null
+                && "GET".equalsIgnoreCase(request.getMethod())
+                && path.startsWith(PRODUCTS + "/")) {
             var body = new ApiErrorResponse(
                     "PRODUCT_NOT_FOUND",
                     "Product was not found",
@@ -108,6 +111,19 @@ public class GlobalApiExceptionHandler {
                     Instant.now(),
                     Map.of("sku", ""));
             return BranchResponse.status(HttpStatus.NOT_FOUND, PRODUCT_NOT_FOUND, body);
+        }
+        if (request != null
+                && "GET".equalsIgnoreCase(request.getMethod())
+                && path.startsWith(ORDERS + "/")) {
+            var body = new ApiErrorResponse(
+                    "ORDER_NOT_FOUND",
+                    "Order was not found",
+                    HttpStatus.NOT_FOUND.value(),
+                    path,
+                    ORDER_VALIDATION_ERROR,
+                    Instant.now(),
+                    Map.of("orderId", ""));
+            return BranchResponse.status(HttpStatus.NOT_FOUND, ORDER_VALIDATION_ERROR, body);
         }
         var body = new ApiErrorResponse(
                 "NOT_FOUND",
@@ -126,7 +142,9 @@ public class GlobalApiExceptionHandler {
             String message,
             Map<String, String> details) {
         var path = resolvePath(request);
-        if ("POST".equalsIgnoreCase(request.getMethod()) && ORDERS.equals(path)) {
+        if (request != null
+                && "POST".equalsIgnoreCase(request.getMethod())
+                && ORDERS.equals(path)) {
             var body = new ApiErrorResponse(
                     errorCode,
                     message,
