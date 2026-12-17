@@ -69,6 +69,97 @@ public record BranchScenarioTemplate(
     }
 
     /**
+     * Creates a body-less scenario template deriving {@link BranchCategory}, HTTP method,
+     * and expected HTTP status directly from {@code branch}.
+     */
+    public static BranchScenarioTemplate withoutBody(
+            ExecutionBranch branch,
+            String requestPath,
+            String description
+    ) {
+        Objects.requireNonNull(branch, "branch");
+        return new BranchScenarioTemplate(
+                branch,
+                branch.category(),
+                branch.httpMethod(),
+                requestPath,
+                branch.expectedHttpStatus(),
+                Map.of(),
+                null,
+                description
+        );
+    }
+
+    /**
+     * Creates a JSON-body scenario template deriving {@link BranchCategory}, HTTP method,
+     * and expected HTTP status directly from {@code branch}.
+     */
+    public static BranchScenarioTemplate withBody(
+            ExecutionBranch branch,
+            String requestPath,
+            Object requestBody,
+            String description
+    ) {
+        return withHeadersAndBody(branch, requestPath, Map.of(), requestBody, description);
+    }
+
+    /**
+     * Creates a scenario template with custom HTTP headers and a JSON request payload,
+     * deriving {@link BranchCategory}, HTTP method, and expected HTTP status from {@code branch}.
+     */
+    public static BranchScenarioTemplate withHeadersAndBody(
+            ExecutionBranch branch,
+            String requestPath,
+            Map<String, String> headers,
+            Object requestBody,
+            String description
+    ) {
+        Objects.requireNonNull(branch, "branch");
+        Objects.requireNonNull(requestBody, "requestBody");
+        return new BranchScenarioTemplate(
+                branch,
+                branch.category(),
+                branch.httpMethod(),
+                requestPath,
+                branch.expectedHttpStatus(),
+                headers,
+                requestBody,
+                description
+        );
+    }
+
+    private static BranchScenarioTemplate quoteScenario(
+            ExecutionBranch branch,
+            PriceQuoteRequest request,
+            String description
+    ) {
+        return withBody(branch, ApiHeaders.PRICING_QUOTE_PATH, request, description);
+    }
+
+    private static BranchScenarioTemplate reserveScenario(
+            ExecutionBranch branch,
+            InventoryReserveRequest request,
+            String description
+    ) {
+        return withBody(branch, ApiHeaders.INVENTORY_RESERVE_PATH, request, description);
+    }
+
+    private static BranchScenarioTemplate orderScenario(
+            ExecutionBranch branch,
+            String idempotencyKey,
+            CreateOrderRequest request,
+            String description
+    ) {
+        return withHeadersAndBody(
+                branch,
+                ApiHeaders.ORDERS_PATH,
+                Map.of(ApiHeaders.IDEMPOTENCY_KEY, idempotencyKey),
+                request,
+                description
+        );
+    }
+
+    /**
      * Builds the canonical deterministic scenario template for a given {@link ExecutionBranch}
      * and sequence index (allowing unique idempotency keys on non-replay order creation calls).
      */
@@ -79,64 +170,34 @@ public record BranchScenarioTemplate(
         }
 
         return switch (branch) {
-            case CATALOG_FAST_HOT_LIST -> new BranchScenarioTemplate(
+            case CATALOG_FAST_HOT_LIST -> withoutBody(
                     branch,
-                    branch.category(),
-                    branch.httpMethod(),
                     ApiHeaders.PRODUCTS_PATH + "?featuredOnly=true&page=0&size=20",
-                    branch.expectedHttpStatus(),
-                    Map.of(),
-                    null,
                     "Unfiltered featured/hot products fast catalog query"
             );
-            case CATALOG_FILTERED_SORTED -> new BranchScenarioTemplate(
+            case CATALOG_FILTERED_SORTED -> withoutBody(
                     branch,
-                    branch.category(),
-                    branch.httpMethod(),
                     ApiHeaders.PRODUCTS_PATH + "?category=ELECTRONICS&minPrice=25.00&maxPrice=500.00&sort="
                             + ProductSort.PRICE_ASC.name() + "&page=0&size=20",
-                    branch.expectedHttpStatus(),
-                    Map.of(),
-                    null,
                     "Filtered category and price-range catalog query with explicit sort"
             );
-            case PRODUCT_DETAIL_ACTIVE -> new BranchScenarioTemplate(
+            case PRODUCT_DETAIL_ACTIVE -> withoutBody(
                     branch,
-                    branch.category(),
-                    branch.httpMethod(),
                     ApiHeaders.PRODUCTS_PATH + "/" + SEED_ACTIVE_SKU,
-                    branch.expectedHttpStatus(),
-                    Map.of(),
-                    null,
                     "Active SKU product detail lookup with stock summary"
             );
-            case PRODUCT_DETAIL_DISCONTINUED -> new BranchScenarioTemplate(
+            case PRODUCT_DETAIL_DISCONTINUED -> withoutBody(
                     branch,
-                    branch.category(),
-                    branch.httpMethod(),
                     ApiHeaders.PRODUCTS_PATH + "/" + SEED_DISCONTINUED_SKU,
-                    branch.expectedHttpStatus(),
-                    Map.of(),
-                    null,
                     "Discontinued SKU lookup returning replacement SKU suggestions"
             );
-            case PRODUCT_NOT_FOUND -> new BranchScenarioTemplate(
+            case PRODUCT_NOT_FOUND -> withoutBody(
                     branch,
-                    branch.category(),
-                    branch.httpMethod(),
                     ApiHeaders.PRODUCTS_PATH + "/" + SEED_MISSING_SKU,
-                    branch.expectedHttpStatus(),
-                    Map.of(),
-                    null,
                     "Unknown SKU lookup returning 404 Not Found"
             );
-            case QUOTE_STANDARD -> new BranchScenarioTemplate(
+            case QUOTE_STANDARD -> quoteScenario(
                     branch,
-                    branch.category(),
-                    branch.httpMethod(),
-                    ApiHeaders.PRICING_QUOTE_PATH,
-                    branch.expectedHttpStatus(),
-                    Map.of(),
                     new PriceQuoteRequest(
                             "cust-std-101",
                             CustomerTier.STANDARD,
@@ -145,13 +206,8 @@ public record BranchScenarioTemplate(
                     ),
                     "Standard customer tier quote with baseline tax and shipping"
             );
-            case QUOTE_VIP_TIER -> new BranchScenarioTemplate(
+            case QUOTE_VIP_TIER -> quoteScenario(
                     branch,
-                    branch.category(),
-                    branch.httpMethod(),
-                    ApiHeaders.PRICING_QUOTE_PATH,
-                    branch.expectedHttpStatus(),
-                    Map.of(),
                     new PriceQuoteRequest(
                             "cust-vip-202",
                             CustomerTier.VIP,
@@ -160,13 +216,8 @@ public record BranchScenarioTemplate(
                     ),
                     "VIP/PLATINUM loyalty tier discount quote"
             );
-            case QUOTE_PROMO_APPLIED -> new BranchScenarioTemplate(
+            case QUOTE_PROMO_APPLIED -> quoteScenario(
                     branch,
-                    branch.category(),
-                    branch.httpMethod(),
-                    ApiHeaders.PRICING_QUOTE_PATH,
-                    branch.expectedHttpStatus(),
-                    Map.of(),
                     new PriceQuoteRequest(
                             "cust-std-103",
                             CustomerTier.STANDARD,
@@ -175,13 +226,8 @@ public record BranchScenarioTemplate(
                     ),
                     "Valid promo coupon applied to qualifying cart"
             );
-            case QUOTE_BULK_DISCOUNT -> new BranchScenarioTemplate(
+            case QUOTE_BULK_DISCOUNT -> quoteScenario(
                     branch,
-                    branch.category(),
-                    branch.httpMethod(),
-                    ApiHeaders.PRICING_QUOTE_PATH,
-                    branch.expectedHttpStatus(),
-                    Map.of(),
                     new PriceQuoteRequest(
                             "cust-std-104",
                             CustomerTier.STANDARD,
@@ -190,13 +236,8 @@ public record BranchScenarioTemplate(
                     ),
                     "Multi-unit bulk quantity break discount quote"
             );
-            case QUOTE_PROMO_REJECTED -> new BranchScenarioTemplate(
+            case QUOTE_PROMO_REJECTED -> quoteScenario(
                     branch,
-                    branch.category(),
-                    branch.httpMethod(),
-                    ApiHeaders.PRICING_QUOTE_PATH,
-                    branch.expectedHttpStatus(),
-                    Map.of(),
                     new PriceQuoteRequest(
                             "cust-std-105",
                             CustomerTier.STANDARD,
@@ -205,63 +246,34 @@ public record BranchScenarioTemplate(
                     ),
                     "Expired or invalid promo code rejected with 422 Unprocessable Entity"
             );
-            case INVENTORY_IN_STOCK -> new BranchScenarioTemplate(
+            case INVENTORY_IN_STOCK -> withoutBody(
                     branch,
-                    branch.category(),
-                    branch.httpMethod(),
                     "/api/inventory/" + SEED_ACTIVE_SKU,
-                    branch.expectedHttpStatus(),
-                    Map.of(),
-                    null,
                     "Inventory status lookup for SKU comfortably above low-stock threshold"
             );
-            case INVENTORY_LOW_STOCK_ALERT -> new BranchScenarioTemplate(
+            case INVENTORY_LOW_STOCK_ALERT -> withoutBody(
                     branch,
-                    branch.category(),
-                    branch.httpMethod(),
                     "/api/inventory/" + SEED_LOW_STOCK_SKU,
-                    branch.expectedHttpStatus(),
-                    Map.of(),
-                    null,
                     "Inventory status lookup triggering low-stock scarcity alert"
             );
-            case RESERVE_FULL -> new BranchScenarioTemplate(
+            case RESERVE_FULL -> reserveScenario(
                     branch,
-                    branch.category(),
-                    branch.httpMethod(),
-                    ApiHeaders.INVENTORY_RESERVE_PATH,
-                    branch.expectedHttpStatus(),
-                    Map.of(),
                     new InventoryReserveRequest(SEED_ACTIVE_SKU, 1, false, "cust-res-" + sequenceIndex),
                     "Full stock reservation when requested quantity is available"
             );
-            case RESERVE_PARTIAL_ALLOWED -> new BranchScenarioTemplate(
+            case RESERVE_PARTIAL_ALLOWED -> reserveScenario(
                     branch,
-                    branch.category(),
-                    branch.httpMethod(),
-                    ApiHeaders.INVENTORY_RESERVE_PATH,
-                    branch.expectedHttpStatus(),
-                    Map.of(),
                     new InventoryReserveRequest(SEED_SCARCE_RESERVE_SKU, 50, true, "cust-part-" + sequenceIndex),
                     "Partial stock allocation when allowPartial=true and stock is scarce"
             );
-            case RESERVE_OUT_OF_STOCK -> new BranchScenarioTemplate(
+            case RESERVE_OUT_OF_STOCK -> reserveScenario(
                     branch,
-                    branch.category(),
-                    branch.httpMethod(),
-                    ApiHeaders.INVENTORY_RESERVE_PATH,
-                    branch.expectedHttpStatus(),
-                    Map.of(),
                     new InventoryReserveRequest(SEED_OUT_OF_STOCK_SKU, 2, false, "cust-oos-" + sequenceIndex),
                     "Stock reservation rejected with 409 Conflict when stock is exhausted"
             );
-            case ORDER_CREATED_STANDARD -> new BranchScenarioTemplate(
+            case ORDER_CREATED_STANDARD -> orderScenario(
                     branch,
-                    branch.category(),
-                    branch.httpMethod(),
-                    ApiHeaders.ORDERS_PATH,
-                    branch.expectedHttpStatus(),
-                    Map.of(ApiHeaders.IDEMPOTENCY_KEY, "idem-std-" + sequenceIndex),
+                    "idem-std-" + sequenceIndex,
                     new CreateOrderRequest(
                             "cust-ord-std-" + sequenceIndex,
                             CustomerTier.STANDARD,
@@ -272,13 +284,9 @@ public record BranchScenarioTemplate(
                     ),
                     "Standard transactional checkout persisting Order and OrderLines"
             );
-            case ORDER_CREATED_EXPEDITED_VIP -> new BranchScenarioTemplate(
+            case ORDER_CREATED_EXPEDITED_VIP -> orderScenario(
                     branch,
-                    branch.category(),
-                    branch.httpMethod(),
-                    ApiHeaders.ORDERS_PATH,
-                    branch.expectedHttpStatus(),
-                    Map.of(ApiHeaders.IDEMPOTENCY_KEY, "idem-vip-" + sequenceIndex),
+                    "idem-vip-" + sequenceIndex,
                     new CreateOrderRequest(
                             "cust-ord-vip-" + sequenceIndex,
                             CustomerTier.VIP,
@@ -289,13 +297,9 @@ public record BranchScenarioTemplate(
                     ),
                     "VIP expedited priority checkout persisting loyalty points"
             );
-            case ORDER_IDEMPOTENT_REPLAY -> new BranchScenarioTemplate(
+            case ORDER_IDEMPOTENT_REPLAY -> orderScenario(
                     branch,
-                    branch.category(),
-                    branch.httpMethod(),
-                    ApiHeaders.ORDERS_PATH,
-                    branch.expectedHttpStatus(),
-                    Map.of(ApiHeaders.IDEMPOTENCY_KEY, SEED_REPLAY_IDEMPOTENCY_KEY),
+                    SEED_REPLAY_IDEMPOTENCY_KEY,
                     new CreateOrderRequest(
                             "cust-ord-replay",
                             CustomerTier.STANDARD,
@@ -306,13 +310,9 @@ public record BranchScenarioTemplate(
                     ),
                     "Duplicate Idempotency-Key checkout returning cached persisted order"
             );
-            case ORDER_REJECTED_INSUFFICIENT_STOCK -> new BranchScenarioTemplate(
+            case ORDER_REJECTED_INSUFFICIENT_STOCK -> orderScenario(
                     branch,
-                    branch.category(),
-                    branch.httpMethod(),
-                    ApiHeaders.ORDERS_PATH,
-                    branch.expectedHttpStatus(),
-                    Map.of(ApiHeaders.IDEMPOTENCY_KEY, "idem-oos-" + sequenceIndex),
+                    "idem-oos-" + sequenceIndex,
                     new CreateOrderRequest(
                             "cust-ord-oos-" + sequenceIndex,
                             CustomerTier.STANDARD,
@@ -323,13 +323,9 @@ public record BranchScenarioTemplate(
                     ),
                     "Transactional checkout rolled back due to insufficient stock (409)"
             );
-            case ORDER_VALIDATION_ERROR -> new BranchScenarioTemplate(
+            case ORDER_VALIDATION_ERROR -> orderScenario(
                     branch,
-                    branch.category(),
-                    branch.httpMethod(),
-                    ApiHeaders.ORDERS_PATH,
-                    branch.expectedHttpStatus(),
-                    Map.of(ApiHeaders.IDEMPOTENCY_KEY, "idem-invalid-" + sequenceIndex),
+                    "idem-invalid-" + sequenceIndex,
                     new CreateOrderRequest(
                             "cust-ord-invalid-" + sequenceIndex,
                             CustomerTier.STANDARD,
