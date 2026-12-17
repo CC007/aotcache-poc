@@ -11,9 +11,25 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 class ExecutionBranchAndHeadersTest {
 
     @Test
-    void apiHeaderConstantsMatchSpecification() {
+    void apiHeaderAndPathConstantsMatchSpecification() {
         assertThat(ApiHeaders.EXECUTION_BRANCH).isEqualTo("X-Execution-Branch");
         assertThat(ApiHeaders.IDEMPOTENCY_KEY).isEqualTo("Idempotency-Key");
+        assertThat(ApiHeaders.PRODUCTS_PATH).isEqualTo(ApiPaths.PRODUCTS);
+        assertThat(ApiHeaders.PRODUCT_DETAIL_PATH_TEMPLATE).isEqualTo(ApiPaths.PRODUCT_BY_SKU_TEMPLATE);
+        assertThat(ApiHeaders.PRICING_QUOTE_PATH).isEqualTo(ApiPaths.PRICING_QUOTE);
+        assertThat(ApiHeaders.INVENTORY_STATUS_PATH_TEMPLATE).isEqualTo(ApiPaths.INVENTORY_BY_SKU_TEMPLATE);
+        assertThat(ApiHeaders.INVENTORY_RESERVE_PATH).isEqualTo(ApiPaths.INVENTORY_RESERVE);
+        assertThat(ApiHeaders.ORDERS_PATH).isEqualTo(ApiPaths.ORDERS);
+        assertThat(ApiHeaders.ORDER_DETAIL_PATH_TEMPLATE).isEqualTo(ApiPaths.ORDER_BY_ID_TEMPLATE);
+        assertThat(ApiHeaders.HEALTH_PATH).isEqualTo(ApiPaths.HEALTH);
+        assertThat(ApiPaths.ACTUATOR_HEALTH).isEqualTo("/actuator/health");
+        assertThat(ApiPaths.ACTUATOR_SHUTDOWN).isEqualTo("/actuator/shutdown");
+
+        assertThat(ApiPaths.productBySku("SKU HOT/01")).isEqualTo("/api/products/SKU%20HOT%2F01");
+        assertThat(ApiPaths.inventoryBySku("SKU-01")).isEqualTo("/api/inventory/SKU-01");
+        assertThat(ApiPaths.orderById("ord-1001")).isEqualTo("/api/orders/ord-1001");
+        assertThatThrownBy(() -> ApiPaths.productBySku("  "))
+                .isInstanceOf(IllegalArgumentException.class);
     }
 
     @Test
@@ -23,6 +39,8 @@ class ExecutionBranchAndHeadersTest {
         assertThatThrownBy(() -> Class.forName("com.example.aotcache.contract.BranchDistributionSpec"))
                 .isInstanceOf(ClassNotFoundException.class);
         assertThatThrownBy(() -> Class.forName("com.example.aotcache.contract.BranchScenarioTemplate"))
+                .isInstanceOf(ClassNotFoundException.class);
+        assertThatThrownBy(() -> Class.forName("com.example.aotcache.contract.StoreApiClient"))
                 .isInstanceOf(ClassNotFoundException.class);
         assertThatThrownBy(() -> Class.forName("org.springframework.boot.SpringApplication"))
                 .isInstanceOf(ClassNotFoundException.class);
@@ -91,8 +109,12 @@ class ExecutionBranchAndHeadersTest {
         for (ExecutionBranch branch : ExecutionBranch.values()) {
             assertThat(ExecutionBranch.fromHeaderValue(branch.headerValue())).isEqualTo(branch);
             assertThat(ExecutionBranch.fromHeaderValue(" " + branch.name().toLowerCase() + " ")).isEqualTo(branch);
+            assertThat(ExecutionBranch.findByHeaderValue(branch.headerValue())).contains(branch);
             assertThat(branch.endpointPattern()).isEqualTo(branch.endpointTemplate());
         }
+        assertThat(ExecutionBranch.findByHeaderValue(null)).isEmpty();
+        assertThat(ExecutionBranch.findByHeaderValue("   ")).isEmpty();
+        assertThat(ExecutionBranch.findByHeaderValue("UNKNOWN_BRANCH")).isEmpty();
         assertThatThrownBy(() -> ExecutionBranch.fromHeaderValue(null))
                 .isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> ExecutionBranch.fromHeaderValue("   "))
