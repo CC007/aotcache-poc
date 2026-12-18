@@ -11,7 +11,8 @@ import java.util.Collections;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
+
+import static java.util.Objects.requireNonNull;
 
 /**
  * Complete result of a single cold-start benchmark execution (either baseline without AOTCache or with AOTCache).
@@ -33,9 +34,9 @@ public record BenchmarkRunResult(
 ) {
 
     public BenchmarkRunResult {
-        Objects.requireNonNull(runLabel, "runLabel");
-        Objects.requireNonNull(startedAt, "startedAt");
-        Objects.requireNonNull(latencyStats, "latencyStats");
+        requireNonNull(runLabel, "runLabel");
+        requireNonNull(startedAt, "startedAt");
+        requireNonNull(latencyStats, "latencyStats");
         if (ttfrNanos < 0L) {
             throw new IllegalArgumentException("ttfrNanos must be >= 0, got: " + ttfrNanos);
         }

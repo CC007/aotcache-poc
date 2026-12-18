@@ -5,9 +5,10 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 
 import java.time.Instant;
 import java.util.List;
-import java.util.Objects;
 import java.util.Optional;
-import java.util.function.Predicate;
+
+import static java.util.Objects.requireNonNull;
+import static java.util.function.Predicate.not;
 
 /**
  * Top-level benchmark suite output across {@link AotMode#FALSE}, {@link AotMode#TRUE}, or {@link AotMode#COMPARE}.
@@ -24,8 +25,8 @@ public record BenchmarkSuiteResult(
 ) {
 
     public BenchmarkSuiteResult {
-        Objects.requireNonNull(mode, "mode");
-        Objects.requireNonNull(generatedAt, "generatedAt");
+        requireNonNull(mode, "mode");
+        requireNonNull(generatedAt, "generatedAt");
         if (requestCount < 0) {
             throw new IllegalArgumentException("requestCount must be >= 0, got: " + requestCount);
         }
@@ -53,8 +54,8 @@ public record BenchmarkSuiteResult(
             @JsonProperty("p95LatencyImprovementPercent") double p95LatencyImprovementPercent
     ) {
         public static ComparisonSummary between(BenchmarkRunResult baseline, BenchmarkRunResult aotCache) {
-            Objects.requireNonNull(baseline, "baseline");
-            Objects.requireNonNull(aotCache, "aotCache");
+            requireNonNull(baseline, "baseline");
+            requireNonNull(aotCache, "aotCache");
 
             double baseTtfr = baseline.ttfrMillis();
             double aotTtfr = aotCache.ttfrMillis();
@@ -95,7 +96,7 @@ public record BenchmarkSuiteResult(
 
     public Optional<BenchmarkRunResult> baselineRun() {
         return runs.stream()
-                .filter(Predicate.not(BenchmarkRunResult::aotCacheEnabled))
+                .filter(not(BenchmarkRunResult::aotCacheEnabled))
                 .findFirst();
     }
 

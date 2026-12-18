@@ -10,7 +10,8 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Locale;
-import java.util.Objects;
+
+import static java.util.Objects.requireNonNull;
 
 /**
  * Exports benchmark raw latency series ({@code metrics.csv}) and Jackson-serialized aggregate statistics
@@ -47,7 +48,7 @@ public final class BenchmarkDataExporter {
     }
 
     public BenchmarkDataExporter(ObjectMapper objectMapper) {
-        Objects.requireNonNull(objectMapper, "objectMapper");
+        requireNonNull(objectMapper, "objectMapper");
         this.jsonWriter = objectMapper.writerWithDefaultPrettyPrinter();
     }
 
@@ -61,8 +62,8 @@ public final class BenchmarkDataExporter {
     }
 
     public ExportedArtifacts export(BenchmarkSuiteResult suiteResult, Path reportDir) throws IOException {
-        Objects.requireNonNull(suiteResult, "suiteResult");
-        Objects.requireNonNull(reportDir, "reportDir");
+        requireNonNull(suiteResult, "suiteResult");
+        requireNonNull(reportDir, "reportDir");
 
         Files.createDirectories(reportDir);
         Path csvPath = reportDir.resolve(METRICS_CSV_FILENAME);
@@ -75,8 +76,8 @@ public final class BenchmarkDataExporter {
     }
 
     public void writeMetricsCsv(BenchmarkSuiteResult suiteResult, Path csvFile) throws IOException {
-        Objects.requireNonNull(suiteResult, "suiteResult");
-        Objects.requireNonNull(csvFile, "csvFile");
+        requireNonNull(suiteResult, "suiteResult");
+        requireNonNull(csvFile, "csvFile");
         if (csvFile.getParent() != null) {
             Files.createDirectories(csvFile.getParent());
         }
@@ -114,8 +115,8 @@ public final class BenchmarkDataExporter {
     }
 
     public void writeSummaryJson(BenchmarkSuiteResult suiteResult, Path jsonFile) throws IOException {
-        Objects.requireNonNull(suiteResult, "suiteResult");
-        Objects.requireNonNull(jsonFile, "jsonFile");
+        requireNonNull(suiteResult, "suiteResult");
+        requireNonNull(jsonFile, "jsonFile");
         if (jsonFile.getParent() != null) {
             Files.createDirectories(jsonFile.getParent());
         }

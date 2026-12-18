@@ -4,8 +4,9 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
-import java.util.Objects;
 import java.util.Properties;
+
+import static java.util.Objects.requireNonNull;
 
 /**
  * Immutable configuration for a cold-start TTFR and post-startup weighted latency benchmark suite.
@@ -44,12 +45,12 @@ public record BenchmarkConfig(
     public static final Duration DEFAULT_REQUEST_TIMEOUT = Duration.ofSeconds(10);
 
     public BenchmarkConfig {
-        Objects.requireNonNull(aotMode, "aotMode");
-        Objects.requireNonNull(reportDir, "reportDir");
-        Objects.requireNonNull(pollInterval, "pollInterval");
-        Objects.requireNonNull(startupTimeout, "startupTimeout");
-        Objects.requireNonNull(requestTimeout, "requestTimeout");
-        Objects.requireNonNull(javaExecutable, "javaExecutable");
+        requireNonNull(aotMode, "aotMode");
+        requireNonNull(reportDir, "reportDir");
+        requireNonNull(pollInterval, "pollInterval");
+        requireNonNull(startupTimeout, "startupTimeout");
+        requireNonNull(requestTimeout, "requestTimeout");
+        requireNonNull(javaExecutable, "javaExecutable");
         if (requestCount < 0) {
             throw new IllegalArgumentException("requestCount must be >= 0, got: " + requestCount);
         }
@@ -89,7 +90,7 @@ public record BenchmarkConfig(
     }
 
     public static BenchmarkConfig fromProperties(Properties properties, boolean validateInputFilesExist) {
-        Objects.requireNonNull(properties, "properties");
+        requireNonNull(properties, "properties");
 
         AotMode mode = AotMode.parse(properties.getProperty(PROP_AOT_CACHE_MODE, AotMode.COMPARE.propertyValue()));
 

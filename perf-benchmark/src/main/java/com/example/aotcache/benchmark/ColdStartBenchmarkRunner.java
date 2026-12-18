@@ -26,8 +26,9 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.List;
-import java.util.Objects;
 import java.util.concurrent.locks.LockSupport;
+
+import static java.util.Objects.requireNonNull;
 
 /**
  * Cold-start benchmark runner measuring exact nanosecond Time-Until-First-Response (TTFR) on
@@ -50,8 +51,8 @@ public final class ColdStartBenchmarkRunner {
     }
 
     public ColdStartBenchmarkRunner(TargetProcessLauncher processLauncher, ObjectMapper objectMapper) {
-        this.processLauncher = Objects.requireNonNull(processLauncher, "processLauncher");
-        this.objectMapper = Objects.requireNonNull(objectMapper, "objectMapper");
+        this.processLauncher = requireNonNull(processLauncher, "processLauncher");
+        this.objectMapper = requireNonNull(objectMapper, "objectMapper");
     }
 
     /**
@@ -60,7 +61,7 @@ public final class ColdStartBenchmarkRunner {
      * followed by cold AOTCache using the exact same deterministic {@link BranchScenarioTemplate} sequence).
      */
     public BenchmarkSuiteResult runSuite(BenchmarkConfig config) throws IOException, InterruptedException {
-        Objects.requireNonNull(config, "config");
+        requireNonNull(config, "config");
 
         List<BranchScenarioTemplate> scenarioSequence =
                 BranchDistributionSpec.sampleScenarioSequence(config.requestCount(), config.seed());
@@ -100,7 +101,7 @@ public final class ColdStartBenchmarkRunner {
      */
     public BenchmarkRunResult runSingle(BenchmarkConfig config, boolean aotCacheEnabled)
             throws IOException, InterruptedException {
-        Objects.requireNonNull(config, "config");
+        requireNonNull(config, "config");
         List<BranchScenarioTemplate> scenarioSequence =
                 BranchDistributionSpec.sampleScenarioSequence(config.requestCount(), config.seed());
         try (HttpClient httpClient = createPreWarmedHttpClient(scenarioSequence)) {

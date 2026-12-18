@@ -4,7 +4,7 @@ import com.example.aotcache.contract.BranchCategory;
 import com.example.aotcache.contract.ExecutionBranch;
 import com.fasterxml.jackson.annotation.JsonProperty;
 
-import java.util.Objects;
+import static java.util.Objects.requireNonNull;
 
 /**
  * Per-call post-startup request latency measurement recorded immediately after cold-start readiness.
@@ -28,10 +28,10 @@ public record RequestSample(
         if (sequenceIndex < 0) {
             throw new IllegalArgumentException("sequenceIndex must be >= 0, got: " + sequenceIndex);
         }
-        Objects.requireNonNull(expectedBranch, "expectedBranch");
-        Objects.requireNonNull(category, "category");
-        Objects.requireNonNull(httpMethod, "httpMethod");
-        Objects.requireNonNull(requestPath, "requestPath");
+        requireNonNull(expectedBranch, "expectedBranch");
+        requireNonNull(category, "category");
+        requireNonNull(httpMethod, "httpMethod");
+        requireNonNull(requestPath, "requestPath");
         if (latencyNanos < 0L) {
             throw new IllegalArgumentException("latencyNanos must be >= 0, got: " + latencyNanos);
         }

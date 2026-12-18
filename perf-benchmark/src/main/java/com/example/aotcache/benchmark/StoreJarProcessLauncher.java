@@ -9,9 +9,10 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
-import java.util.Objects;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Stream;
+
+import static java.util.Objects.requireNonNull;
 
 /**
  * Default {@link TargetProcessLauncher} spawning a cold standalone {@code store-app.jar} JVM via
@@ -24,7 +25,7 @@ public final class StoreJarProcessLauncher implements TargetProcessLauncher {
 
     @Override
     public PreparedTarget prepare(BenchmarkConfig config, boolean aotCacheEnabled) throws IOException {
-        Objects.requireNonNull(config, "config");
+        requireNonNull(config, "config");
         if (config.storeAppJar() == null) {
             throw new IllegalArgumentException("BenchmarkConfig.storeAppJar must not be null");
         }
@@ -71,8 +72,8 @@ public final class StoreJarProcessLauncher implements TargetProcessLauncher {
             int port,
             Path dataDir
     ) {
-        Objects.requireNonNull(config, "config");
-        Objects.requireNonNull(dataDir, "dataDir");
+        requireNonNull(config, "config");
+        requireNonNull(dataDir, "dataDir");
 
         List<String> cmd = new ArrayList<>();
         cmd.add(config.javaExecutable().toAbsolutePath().toString());

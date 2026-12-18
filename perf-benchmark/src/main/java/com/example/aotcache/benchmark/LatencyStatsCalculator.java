@@ -6,7 +6,8 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
-import java.util.Objects;
+
+import static java.util.Objects.requireNonNull;
 
 /**
  * Computes nanosecond/millisecond latency percentiles, summary aggregates, and rolling moving-average curves.
@@ -46,20 +47,20 @@ public enum LatencyStatsCalculator {
     }
 
     public static LatencySummaryStats calculateFromSamples(List<RequestSample> samples) {
-        Objects.requireNonNull(samples, "samples");
+        requireNonNull(samples, "samples");
         if (samples.isEmpty()) {
             return LatencySummaryStats.empty();
         }
         long[] latencies = new long[samples.size()];
         for (int i = 0; i < samples.size(); i++) {
-            RequestSample sample = Objects.requireNonNull(samples.get(i), "samples must not contain null elements");
+            RequestSample sample = requireNonNull(samples.get(i), "samples must not contain null elements");
             latencies[i] = sample.latencyNanos();
         }
         return calculateFromNanos(latencies);
     }
 
     public static LatencySummaryStats calculateFromNanos(long[] rawLatenciesNanos) {
-        Objects.requireNonNull(rawLatenciesNanos, "rawLatenciesNanos");
+        requireNonNull(rawLatenciesNanos, "rawLatenciesNanos");
         if (rawLatenciesNanos.length == 0) {
             return LatencySummaryStats.empty();
         }
@@ -105,7 +106,7 @@ public enum LatencyStatsCalculator {
      * Computes nearest-rank percentile on a pre-sorted non-empty array for {@code quantile} in {@code (0.0, 1.0]}.
      */
     public static long nearestRankPercentile(long[] sortedLatenciesNanos, double quantile) {
-        Objects.requireNonNull(sortedLatenciesNanos, "sortedLatenciesNanos");
+        requireNonNull(sortedLatenciesNanos, "sortedLatenciesNanos");
         if (sortedLatenciesNanos.length == 0) {
             throw new IllegalArgumentException("sortedLatenciesNanos must not be empty");
         }
@@ -122,7 +123,7 @@ public enum LatencyStatsCalculator {
      * Early points ({@code i < windowSize - 1}) average over the prefix {@code [0..i]}.
      */
     public static List<Double> computeMovingAverageMillis(long[] latenciesNanos, int windowSize) {
-        Objects.requireNonNull(latenciesNanos, "latenciesNanos");
+        requireNonNull(latenciesNanos, "latenciesNanos");
         if (windowSize <= 0) {
             throw new IllegalArgumentException("windowSize must be > 0, got: " + windowSize);
         }
@@ -149,7 +150,7 @@ public enum LatencyStatsCalculator {
     }
 
     public static List<RequestSample> attachMovingAverages(List<RequestSample> samples, int windowSize) {
-        Objects.requireNonNull(samples, "samples");
+        requireNonNull(samples, "samples");
         if (windowSize <= 0) {
             throw new IllegalArgumentException("windowSize must be > 0, got: " + windowSize);
         }
@@ -158,7 +159,7 @@ public enum LatencyStatsCalculator {
         }
         long[] latencies = new long[samples.size()];
         for (int i = 0; i < samples.size(); i++) {
-            latencies[i] = Objects.requireNonNull(samples.get(i), "sample").latencyNanos();
+            latencies[i] = requireNonNull(samples.get(i), "sample").latencyNanos();
         }
         List<Double> movingAverages = computeMovingAverageMillis(latencies, windowSize);
         List<RequestSample> enriched = new ArrayList<>(samples.size());
