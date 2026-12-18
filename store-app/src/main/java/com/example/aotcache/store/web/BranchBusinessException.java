@@ -1,8 +1,9 @@
 package com.example.aotcache.store.web;
 
+import static java.util.Objects.requireNonNull;
+
 import com.example.aotcache.contract.ExecutionBranch;
 import java.util.Map;
-import java.util.Objects;
 
 /**
  * Business-rule exception associated with a deterministic {@link ExecutionBranch}
@@ -24,9 +25,9 @@ public class BranchBusinessException extends RuntimeException {
             String errorCode,
             String message,
             Map<String, String> details) {
-        super(Objects.requireNonNull(message, "message"));
-        this.branch = Objects.requireNonNull(branch, "branch");
-        this.errorCode = Objects.requireNonNull(errorCode, "errorCode");
+        super(requireNonNull(message, "message"));
+        this.branch = requireNonNull(branch, "branch");
+        this.errorCode = requireNonNull(errorCode, "errorCode");
         this.details = details == null ? Map.of() : Map.copyOf(details);
     }
 
