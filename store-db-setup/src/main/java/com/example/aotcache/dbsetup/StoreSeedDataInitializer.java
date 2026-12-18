@@ -9,6 +9,7 @@ import com.example.aotcache.contract.ProductStatus;
 import com.example.aotcache.store.domain.InventoryItemEntity;
 import com.example.aotcache.store.domain.OrderEntity;
 import com.example.aotcache.store.domain.OrderItemEntity;
+import com.example.aotcache.store.domain.OrderTotals;
 import com.example.aotcache.store.domain.ProductEntity;
 import com.example.aotcache.store.domain.PromoCodeEntity;
 import com.example.aotcache.store.repository.InventoryRepository;
@@ -160,7 +161,7 @@ class StoreSeedDataInitializer implements ApplicationRunner {
             // Indices 1..30 (30 SKUs, including SKU-HOT-001 and SKU-HOT-002) are featured hot-list items
             var featured = !discontinued && idx <= FEATURED_PRODUCT_COUNT;
 
-            List<String> replacementSkus = List.of();
+            var replacementSkus = List.<String>of();
             if (discontinued) {
                 var primaryReplacementIdx = ((idx - DISCONTINUED_START_INDEX) % FEATURED_PRODUCT_COUNT) + 1;
                 var secondaryReplacementIdx = ((idx - DISCONTINUED_START_INDEX + 8) % FEATURED_PRODUCT_COUNT) + 1;
@@ -498,6 +499,12 @@ class StoreSeedDataInitializer implements ApplicationRunner {
                     grandTotal,
                     createdAt));
 
+            var totals = new OrderTotals(
+                    subtotal,
+                    discountTotal,
+                    taxAmount,
+                    shippingFee,
+                    grandTotal);
             var order = new OrderEntity(
                     orderId,
                     customerId,
@@ -506,11 +513,7 @@ class StoreSeedDataInitializer implements ApplicationRunner {
                     expedited,
                     idempotencyKey,
                     promoCode,
-                    subtotal,
-                    discountTotal,
-                    taxAmount,
-                    shippingFee,
-                    grandTotal,
+                    totals,
                     loyaltyPoints,
                     cachedResponsePayload,
                     createdAt);

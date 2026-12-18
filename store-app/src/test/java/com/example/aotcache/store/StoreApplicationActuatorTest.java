@@ -1,9 +1,17 @@
 package com.example.aotcache.store;
 
 import com.example.aotcache.store.repository.ProductRepository;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import org.hibernate.tool.schema.spi.SchemaManagementException;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.WebApplicationType;
 import org.springframework.boot.actuate.context.ShutdownEndpoint;
+import org.springframework.boot.builder.SpringApplicationBuilder;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.client.TestRestTemplate;
 import org.springframework.context.ApplicationContext;
@@ -11,6 +19,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 @SpringBootTest(
         webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
@@ -39,5 +48,21 @@ class StoreApplicationActuatorTest {
         assertThat(applicationContext.getBeansOfType(ShutdownEndpoint.class)).hasSize(1);
         ResponseEntity<String> shutdownGet = restTemplate.getForEntity("/actuator/shutdown", String.class);
         assertThat(shutdownGet.getStatusCode()).isEqualTo(HttpStatus.METHOD_NOT_ALLOWED);
+    }
+
+    @Test
+    void pureProductionBootDefaultsToDdlValidateAndNeverWipesDatabaseDirectory(@TempDir Path uninitializedDbDir)
+            throws IOException {
+        Path untouchedMarker = uninitializedDbDir.resolve("untouched-on-normal-boot.txt");
+        Files.writeString(untouchedMarker, "keep", StandardCharsets.UTF_8);
+
+        assertThatThrownBy(() -> new SpringApplicationBuilder(StoreApplication.class)
+                        .web(WebApplicationType.NONE)
+                        .run("--store.db.dir=" + uninitializedDbDir.toAbsolutePath()))
+                .hasRootCauseInstanceOf(SchemaManagementException.class);
+
+        assertThat(Files.exists(untouchedMarker))
+                .as("Pure store-app production boot must never delete files in store.db.dir")
+                .isTrue();
     }
 }
