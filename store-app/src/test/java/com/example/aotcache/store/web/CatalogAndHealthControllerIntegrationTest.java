@@ -17,6 +17,7 @@ import com.example.aotcache.contract.ProductSort;
 import com.example.aotcache.contract.ProductStatus;
 import com.example.aotcache.contract.ProductSummaryResponse;
 import com.example.aotcache.store.seed.StoreDataSeeder;
+import com.example.aotcache.store.seed.StoreDatabasePreparer;
 import com.example.aotcache.store.service.HealthService;
 import java.math.BigDecimal;
 import java.nio.file.Path;
@@ -43,9 +44,8 @@ class CatalogAndHealthControllerIntegrationTest {
 
     @DynamicPropertySource
     static void registerProperties(DynamicPropertyRegistry registry) {
+        StoreDatabasePreparer.prepareDatabase(tempDbDir);
         registry.add("store.db.dir", () -> tempDbDir.toAbsolutePath().toString());
-        registry.add("store.db.clean-on-startup", () -> "true");
-        registry.add("store.db.seed-on-startup", () -> "true");
     }
 
     @Autowired
