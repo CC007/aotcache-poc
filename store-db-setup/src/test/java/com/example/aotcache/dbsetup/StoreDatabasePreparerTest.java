@@ -1,6 +1,8 @@
 package com.example.aotcache.dbsetup;
 
+import com.example.aotcache.contract.ContractJson;
 import com.example.aotcache.contract.CustomerTier;
+import com.example.aotcache.contract.OrderResponse;
 import com.example.aotcache.contract.OrderStatus;
 import com.example.aotcache.contract.ProductStatus;
 import java.io.IOException;
@@ -226,7 +228,8 @@ class StoreDatabasePreparerTest {
                 .isEqualTo(19L);
 
         try (PreparedStatement ps = conn.prepareStatement(
-                "SELECT customer_id, customer_tier, status, expedited, idempotency_key, grand_total FROM orders WHERE id = ?")) {
+                "SELECT customer_id, customer_tier, status, expedited, idempotency_key, grand_total, cached_response_payload "
+                        + "FROM orders WHERE id = ?")) {
             ps.setString(1, StoreDatabasePreparer.SEED_ORDER_ID);
             try (ResultSet rs = ps.executeQuery()) {
                 assertThat(rs.next()).isTrue();
@@ -236,12 +239,29 @@ class StoreDatabasePreparerTest {
                 assertThat(rs.getBoolean("expedited")).isFalse();
                 assertThat(rs.getString("idempotency_key")).isEqualTo(StoreDatabasePreparer.SEED_REPLAY_IDEMPOTENCY_KEY);
                 assertThat(rs.getBigDecimal("grand_total")).isEqualByComparingTo(new BigDecimal("94.38"));
+                String cachedPayload = rs.getString("cached_response_payload");
+                assertThat(cachedPayload).isNotBlank();
+                OrderResponse replayOrder = decodeOrderResponse(cachedPayload);
+                assertThat(replayOrder.orderId()).isEqualTo(StoreDatabasePreparer.SEED_ORDER_ID);
+                assertThat(replayOrder.idempotencyKey()).isEqualTo(StoreDatabasePreparer.SEED_REPLAY_IDEMPOTENCY_KEY);
+                assertThat(replayOrder.idempotentReplay()).isTrue();
+                assertThat(replayOrder.grandTotal()).isEqualByComparingTo("94.38");
+                assertThat(replayOrder.lines()).hasSize(1);
+                assertThat(replayOrder.lines().getFirst().sku()).isEqualTo(StoreDatabasePreparer.SEED_ACTIVE_SKU);
             }
 
             ps.setString(1, StoreDatabasePreparer.SEED_MISSING_ORDER_ID);
             try (ResultSet rs = ps.executeQuery()) {
                 assertThat(rs.next()).isFalse();
             }
+        }
+    }
+
+    private static OrderResponse decodeOrderResponse(String json) {
+        try {
+            return ContractJson.mapper().readValue(json, OrderResponse.class);
+        } catch (IOException ex) {
+            throw new IllegalStateException("Failed to deserialize OrderResponse JSON: " + json, ex);
         }
     }
 

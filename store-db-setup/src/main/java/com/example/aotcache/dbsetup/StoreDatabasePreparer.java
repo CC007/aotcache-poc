@@ -1,8 +1,12 @@
 package com.example.aotcache.dbsetup;
 
+import com.example.aotcache.contract.ContractJson;
 import com.example.aotcache.contract.CustomerTier;
+import com.example.aotcache.contract.OrderLineResponse;
+import com.example.aotcache.contract.OrderResponse;
 import com.example.aotcache.contract.OrderStatus;
 import com.example.aotcache.contract.ProductStatus;
+import com.fasterxml.jackson.core.JsonProcessingException;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.math.BigDecimal;
@@ -668,6 +672,32 @@ public enum StoreDatabasePreparer {
                         secondLineTotal));
             }
 
+            List<OrderLineResponse> responseLines = items.stream()
+                    .sorted(Comparator.comparing(SeedOrderItem::sku))
+                    .map(item -> new OrderLineResponse(
+                            item.sku(),
+                            item.productName(),
+                            item.quantity(),
+                            item.unitPrice(),
+                            item.lineTotal()))
+                    .toList();
+            String cachedResponsePayload = serializeOrderReplayPayload(new OrderResponse(
+                    orderId,
+                    idempotencyKey,
+                    true,
+                    customerId,
+                    tier,
+                    status,
+                    expedited,
+                    loyaltyPoints,
+                    responseLines,
+                    subtotal,
+                    discountTotal,
+                    shippingFee,
+                    taxAmount,
+                    grandTotal,
+                    createdAt));
+
             orders.add(new SeedOrder(
                     orderId,
                     customerId,
@@ -682,11 +712,19 @@ public enum StoreDatabasePreparer {
                     shippingFee,
                     grandTotal,
                     loyaltyPoints,
-                    null,
+                    cachedResponsePayload,
                     createdAt,
                     items));
         }
         return orders;
+    }
+
+    private static String serializeOrderReplayPayload(OrderResponse response) {
+        try {
+            return ContractJson.mapper().writeValueAsString(response);
+        } catch (JsonProcessingException ex) {
+            throw new IllegalStateException("Failed to serialize seed order replay payload for " + response.orderId(), ex);
+        }
     }
 
     private static void rollbackQuietly(Connection connection, Throwable primary) {
