@@ -1,6 +1,6 @@
 package com.example.aotcache.client.scenario.template;
 
-import com.example.aotcache.contract.ApiHeaders;
+import com.example.aotcache.contract.ApiPaths;
 import com.example.aotcache.contract.ExecutionBranch;
 
 /**
@@ -15,7 +15,7 @@ public record ProductDetailDiscontinuedScenario() implements CatalogScenarioTemp
 
     @Override
     public String requestPath() {
-        return ApiHeaders.PRODUCTS_PATH + "/" + SEED_DISCONTINUED_SKU;
+        return ApiPaths.productBySku(SEED_DISCONTINUED_SKU);
     }
 
     @Override

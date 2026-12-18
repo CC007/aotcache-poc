@@ -1,6 +1,7 @@
 package com.example.aotcache.client.scenario.template;
 
 import com.example.aotcache.contract.ApiHeaders;
+import com.example.aotcache.contract.ApiPaths;
 import com.example.aotcache.contract.CreateOrderRequest;
 
 import java.util.Map;
@@ -19,7 +20,7 @@ public sealed interface OrderScenarioTemplate extends BranchScenarioTemplate
 
     @Override
     default String requestPath() {
-        return ApiHeaders.ORDERS_PATH;
+        return ApiPaths.ORDERS;
     }
 
     @Override

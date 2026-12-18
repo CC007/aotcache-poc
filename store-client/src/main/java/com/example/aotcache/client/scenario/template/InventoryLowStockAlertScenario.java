@@ -1,5 +1,6 @@
 package com.example.aotcache.client.scenario.template;
 
+import com.example.aotcache.contract.ApiPaths;
 import com.example.aotcache.contract.ExecutionBranch;
 
 /**
@@ -14,7 +15,7 @@ public record InventoryLowStockAlertScenario() implements InventoryScenarioTempl
 
     @Override
     public String requestPath() {
-        return "/api/inventory/" + SEED_LOW_STOCK_SKU;
+        return ApiPaths.inventoryBySku(SEED_LOW_STOCK_SKU);
     }
 
     @Override

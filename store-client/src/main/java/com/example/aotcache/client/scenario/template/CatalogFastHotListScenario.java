@@ -1,6 +1,6 @@
 package com.example.aotcache.client.scenario.template;
 
-import com.example.aotcache.contract.ApiHeaders;
+import com.example.aotcache.contract.ApiPaths;
 import com.example.aotcache.contract.ExecutionBranch;
 
 /**
@@ -15,7 +15,7 @@ public record CatalogFastHotListScenario() implements CatalogScenarioTemplate {
 
     @Override
     public String requestPath() {
-        return ApiHeaders.PRODUCTS_PATH + "?featuredOnly=true&page=0&size=20";
+        return ApiPaths.PRODUCTS + "?featuredOnly=true&page=0&size=20";
     }
 
     @Override

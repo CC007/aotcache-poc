@@ -6,6 +6,7 @@ import com.example.aotcache.client.utils.ClientHttpCodec;
 import com.example.aotcache.client.utils.ClientUris;
 import com.example.aotcache.contract.ApiErrorResponse;
 import com.example.aotcache.contract.ApiHeaders;
+import com.example.aotcache.contract.ApiPaths;
 import com.example.aotcache.contract.CatalogPageResponse;
 import com.example.aotcache.contract.ContractJson;
 import com.example.aotcache.contract.CreateOrderRequest;
@@ -54,7 +55,7 @@ class StoreApiClientTest {
     void setUp() throws IOException {
         server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
 
-        server.createContext(ApiHeaders.HEALTH_PATH, exchange -> {
+        server.createContext(ApiPaths.HEALTH, exchange -> {
             HealthMetadataResponse payload = new HealthMetadataResponse(
                     "UP",
                     1_780_000_000_000L,
@@ -67,7 +68,7 @@ class StoreApiClientTest {
             respondJson(exchange, 200, null, payload);
         });
 
-        server.createContext(ApiHeaders.PRODUCTS_PATH, exchange -> {
+        server.createContext(ApiPaths.PRODUCTS, exchange -> {
             String query = exchange.getRequestURI().getQuery();
             ExecutionBranch branch = (query != null && query.contains("category="))
                     ? ExecutionBranch.CATALOG_FILTERED_SORTED
@@ -93,7 +94,7 @@ class StoreApiClientTest {
             respondJson(exchange, 200, branch, page);
         });
 
-        server.createContext(ApiHeaders.PRICING_QUOTE_PATH, exchange -> {
+        server.createContext(ApiPaths.PRICING_QUOTE, exchange -> {
             String requestBody = new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
             PriceQuoteRequest req = mapper.readValue(requestBody, PriceQuoteRequest.class);
             if ("EXPIRED99".equals(req.promoCode())) {
@@ -101,7 +102,7 @@ class StoreApiClientTest {
                         "PROMO_EXPIRED",
                         "Promo code EXPIRED99 has expired",
                         422,
-                        ApiHeaders.PRICING_QUOTE_PATH,
+                        ApiPaths.PRICING_QUOTE,
                         ExecutionBranch.QUOTE_PROMO_REJECTED,
                         Instant.parse("2026-06-12T10:15:30Z"),
                         Map.of("promoCode", "EXPIRED99")
@@ -112,7 +113,7 @@ class StoreApiClientTest {
             }
         });
 
-        server.createContext(ApiHeaders.ORDERS_PATH, exchange -> {
+        server.createContext(ApiPaths.ORDERS, exchange -> {
             String idemKey = exchange.getRequestHeaders().getFirst(ApiHeaders.IDEMPOTENCY_KEY);
             String body = new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
             CreateOrderRequest req = mapper.readValue(body, CreateOrderRequest.class);
@@ -248,6 +249,14 @@ class StoreApiClientTest {
         );
         assertThat(ClientHttpCodec.extractExecutionBranch(headers))
                 .contains(ExecutionBranch.ORDER_CREATED_STANDARD);
+
+        HttpHeaders unknownBranchHeaders = HttpHeaders.of(
+                Map.of(ApiHeaders.EXECUTION_BRANCH, List.of("UNKNOWN_BRANCH")),
+                (k, v) -> true
+        );
+        assertThatThrownBy(() -> ClientHttpCodec.extractExecutionBranch(unknownBranchHeaders))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("UNKNOWN_BRANCH");
 
         HttpRequest built = ClientHttpCodec.buildRequest(
                 URI.create("http://127.0.0.1:8080"),

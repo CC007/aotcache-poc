@@ -3,7 +3,7 @@ package com.example.aotcache.client;
 import com.example.aotcache.client.scenario.template.BranchScenarioTemplate;
 import com.example.aotcache.client.utils.ClientHttpCodec;
 import com.example.aotcache.client.utils.ClientUris;
-import com.example.aotcache.contract.ApiHeaders;
+import com.example.aotcache.contract.ApiPaths;
 import com.example.aotcache.contract.CatalogPageResponse;
 import com.example.aotcache.contract.ContractJson;
 import com.example.aotcache.contract.CreateOrderRequest;
@@ -104,14 +104,14 @@ public final class StoreApiClient {
      * Calls {@code GET /api/health} and parses {@link HealthMetadataResponse} on 2xx.
      */
     public ApiCallResponse<HealthMetadataResponse> getHealth() {
-        return sendTyped(buildRequest("GET", ApiHeaders.HEALTH_PATH, Map.of(), null), HealthMetadataResponse.class);
+        return sendTyped(buildRequest("GET", ApiPaths.HEALTH, Map.of(), null), HealthMetadataResponse.class);
     }
 
     /**
      * Sends {@code POST /actuator/shutdown} to request graceful Spring Boot shutdown.
      */
     public ApiCallResponse<String> triggerActuatorShutdown() {
-        return sendRaw(buildRequest("POST", "/actuator/shutdown", Map.of(), Map.of()));
+        return sendRaw(buildRequest("POST", ApiPaths.ACTUATOR_SHUTDOWN, Map.of(), Map.of()));
     }
 
     /**
@@ -143,7 +143,7 @@ public final class StoreApiClient {
      */
     public ApiCallResponse<PriceQuoteResponse> priceQuote(PriceQuoteRequest quoteRequest) {
         Objects.requireNonNull(quoteRequest, "quoteRequest");
-        HttpRequest request = buildRequest("POST", ApiHeaders.PRICING_QUOTE_PATH, Map.of(), quoteRequest);
+        HttpRequest request = buildRequest("POST", ApiPaths.PRICING_QUOTE, Map.of(), quoteRequest);
         return sendTyped(request, PriceQuoteResponse.class);
     }
 
@@ -160,7 +160,7 @@ public final class StoreApiClient {
      */
     public ApiCallResponse<InventoryReserveResponse> reserveInventory(InventoryReserveRequest reserveRequest) {
         Objects.requireNonNull(reserveRequest, "reserveRequest");
-        HttpRequest request = buildRequest("POST", ApiHeaders.INVENTORY_RESERVE_PATH, Map.of(), reserveRequest);
+        HttpRequest request = buildRequest("POST", ApiPaths.INVENTORY_RESERVE, Map.of(), reserveRequest);
         return sendTyped(request, InventoryReserveResponse.class);
     }
 
@@ -170,7 +170,7 @@ public final class StoreApiClient {
     public ApiCallResponse<OrderResponse> createOrder(CreateOrderRequest orderRequest, String idempotencyKey) {
         Objects.requireNonNull(orderRequest, "orderRequest");
         Map<String, String> headers = ClientHttpCodec.idempotencyHeader(idempotencyKey);
-        HttpRequest request = buildRequest("POST", ApiHeaders.ORDERS_PATH, headers, orderRequest);
+        HttpRequest request = buildRequest("POST", ApiPaths.ORDERS, headers, orderRequest);
         return sendTyped(request, OrderResponse.class);
     }
 

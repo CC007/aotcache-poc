@@ -22,7 +22,7 @@ import java.util.Optional;
  * {@link ApiHeaders#EXECUTION_BRANCH} extraction, and {@link ApiCallResponse} assembly.
  */
 public enum ClientHttpCodec {
-    ;
+    ; // no instance
 
     /**
      * Builds an immutable {@link HttpRequest} with {@code Accept: application/json},
@@ -81,7 +81,10 @@ public enum ClientHttpCodec {
         Objects.requireNonNull(headers, "headers");
         return headers.firstValue(ApiHeaders.EXECUTION_BRANCH)
                 .filter(value -> !value.isBlank())
-                .map(ExecutionBranch::fromHeaderValue);
+                .map(value -> ExecutionBranch.findByHeaderValue(value)
+                        .orElseThrow(() -> new IllegalArgumentException(
+                                "Unknown execution branch header value: '" + value + "'"
+                        )));
     }
 
     /**

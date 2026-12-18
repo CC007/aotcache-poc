@@ -1,6 +1,6 @@
 package com.example.aotcache.client.scenario.template;
 
-import com.example.aotcache.contract.ApiHeaders;
+import com.example.aotcache.contract.ApiPaths;
 import com.example.aotcache.contract.PriceQuoteRequest;
 
 /**
@@ -15,7 +15,7 @@ public sealed interface PricingQuoteScenarioTemplate extends BranchScenarioTempl
 
     @Override
     default String requestPath() {
-        return ApiHeaders.PRICING_QUOTE_PATH;
+        return ApiPaths.PRICING_QUOTE;
     }
 
     @Override
