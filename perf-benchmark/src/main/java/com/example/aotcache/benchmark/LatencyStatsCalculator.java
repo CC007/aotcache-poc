@@ -11,12 +11,10 @@ import java.util.Objects;
 /**
  * Computes nanosecond/millisecond latency percentiles, summary aggregates, and rolling moving-average curves.
  */
-public final class LatencyStatsCalculator {
+public enum LatencyStatsCalculator {
+    ; // no instance
 
     private static final double NANOS_PER_MILLI = 1_000_000.0;
-
-    private LatencyStatsCalculator() {
-    }
 
     /**
      * Summary latency distribution metrics across a post-startup call sequence.

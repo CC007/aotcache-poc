@@ -2,7 +2,6 @@ package com.example.aotcache.benchmark;
 
 import com.example.aotcache.contract.BranchCategory;
 import com.example.aotcache.contract.ExecutionBranch;
-import com.fasterxml.jackson.annotation.JsonAlias;
 import com.fasterxml.jackson.annotation.JsonProperty;
 
 import java.util.Objects;
@@ -14,7 +13,7 @@ public record RequestSample(
         @JsonProperty("sequenceIndex") int sequenceIndex,
         @JsonProperty("expectedBranch") ExecutionBranch expectedBranch,
         @JsonProperty("observedBranch") ExecutionBranch observedBranch,
-        @JsonProperty("category") @JsonAlias("domain") BranchCategory category,
+        @JsonProperty("category") BranchCategory category,
         @JsonProperty("httpMethod") String httpMethod,
         @JsonProperty("requestPath") String requestPath,
         @JsonProperty("httpStatus") int httpStatus,

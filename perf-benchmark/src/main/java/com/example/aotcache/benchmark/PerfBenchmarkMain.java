@@ -10,10 +10,8 @@ import java.util.Locale;
 /**
  * CLI entrypoint invoked by {@code ./gradlew perfTest [-PaotCache=false|true|compare]}.
  */
-public final class PerfBenchmarkMain {
-
-    private PerfBenchmarkMain() {
-    }
+public enum PerfBenchmarkMain {
+    ; // no instance
 
     public static void main(String[] args) throws Exception {
         BenchmarkConfig config = BenchmarkConfig.fromSystemProperties();

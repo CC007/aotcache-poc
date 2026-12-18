@@ -6,6 +6,7 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 
 /**
  * Top-level benchmark suite output across {@link AotMode#FALSE}, {@link AotMode#TRUE}, or {@link AotMode#COMPARE}.
@@ -91,17 +92,15 @@ public record BenchmarkSuiteResult(
         }
     }
 
-    public BenchmarkRunResult baselineRun() {
+    public Optional<BenchmarkRunResult> baselineRun() {
         return runs.stream()
                 .filter(run -> !run.aotCacheEnabled())
-                .findFirst()
-                .orElse(null);
+                .findFirst();
     }
 
-    public BenchmarkRunResult aotCacheRun() {
+    public Optional<BenchmarkRunResult> aotCacheRun() {
         return runs.stream()
                 .filter(BenchmarkRunResult::aotCacheEnabled)
-                .findFirst()
-                .orElse(null);
+                .findFirst();
     }
 }
