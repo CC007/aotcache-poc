@@ -1,6 +1,6 @@
 package com.example.aotcache.store.web;
 
-import com.example.aotcache.contract.ApiHeaders;
+import com.example.aotcache.contract.ApiPaths;
 import com.example.aotcache.contract.HealthMetadataResponse;
 import com.example.aotcache.store.service.HealthService;
 import org.springframework.http.HttpStatus;
@@ -21,7 +21,7 @@ public class HealthController {
         this.healthService = healthService;
     }
 
-    @GetMapping(ApiHeaders.HEALTH_PATH)
+    @GetMapping(ApiPaths.HEALTH)
     public ResponseEntity<HealthMetadataResponse> health() {
         HealthMetadataResponse metadata = healthService.checkHealth();
         HttpStatus status = "UP".equals(metadata.status()) ? HttpStatus.OK : HttpStatus.SERVICE_UNAVAILABLE;
