@@ -2,22 +2,17 @@ package com.example.aotcache.store.config;
 
 import java.nio.file.Path;
 import org.springframework.boot.context.properties.ConfigurationProperties;
-
-import static java.util.Objects.requireNonNull;
+import org.springframework.boot.context.properties.bind.DefaultValue;
 
 @ConfigurationProperties(prefix = "store.db")
-public class StoreDatabaseProperties {
+public record StoreDatabaseProperties(@DefaultValue(DEFAULT_DIR) String dir) {
 
     public static final String DEFAULT_DIR = "./build/data/store-db";
 
-    private String dir = DEFAULT_DIR;
-
-    public String getDir() {
-        return dir;
-    }
-
-    public void setDir(String dir) {
-        this.dir = requireNonNull(dir, "dir");
+    public StoreDatabaseProperties {
+        if (dir == null || dir.isBlank()) {
+            dir = DEFAULT_DIR;
+        }
     }
 
     public Path resolveDirectory() {
