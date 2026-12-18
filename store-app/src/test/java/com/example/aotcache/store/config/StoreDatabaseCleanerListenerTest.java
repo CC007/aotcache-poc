@@ -16,6 +16,9 @@ class StoreDatabaseCleanerListenerTest {
 
     @Test
     void preservesExistingFilesWhenCleanOnStartupIsFalse() throws IOException {
+        assertThat(StoreDatabaseCleanerListener.class.isEnum()).isTrue();
+        assertThat(StoreDatabaseCleanerListener.values()).isEmpty();
+
         Path existingFile = tempDir.resolve("existing.mv.db");
         Files.writeString(existingFile, "KEEP_ME", StandardCharsets.UTF_8);
 

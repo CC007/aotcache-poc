@@ -13,12 +13,10 @@ import org.slf4j.LoggerFactory;
  * Utility that wipes stale database files in {@code store.db.dir} before {@code DataSource}
  * initialization when {@code store.db.clean-on-startup=true} (default {@code true}).
  */
-public final class StoreDatabaseCleanerListener {
+public enum StoreDatabaseCleanerListener {
+    ; // no instance
 
     private static final Logger log = LoggerFactory.getLogger(StoreDatabaseCleanerListener.class);
-
-    private StoreDatabaseCleanerListener() {
-    }
 
     public static void cleanDirectoryIfConfigured(Path dbDir, boolean cleanOnStartup) {
         try {

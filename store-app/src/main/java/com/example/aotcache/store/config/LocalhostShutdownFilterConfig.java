@@ -1,5 +1,6 @@
 package com.example.aotcache.store.config;
 
+import com.example.aotcache.contract.ApiPaths;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -33,7 +34,9 @@ public class LocalhostShutdownFilterConfig {
                     HttpServletResponse response,
                     FilterChain filterChain) throws ServletException, IOException {
                 String path = request.getRequestURI();
-                if (path != null && (path.equals("/actuator/shutdown") || path.endsWith("/actuator/shutdown"))) {
+                if (path != null
+                        && (path.equals(ApiPaths.ACTUATOR_SHUTDOWN)
+                                || path.endsWith(ApiPaths.ACTUATOR_SHUTDOWN))) {
                     if (!isLoopback(request.getRemoteAddr())) {
                         response.sendError(HttpStatus.FORBIDDEN.value(), "Shutdown endpoint is restricted to localhost");
                         return;
@@ -42,7 +45,7 @@ public class LocalhostShutdownFilterConfig {
                 filterChain.doFilter(request, response);
             }
         });
-        registration.addUrlPatterns("/actuator/shutdown");
+        registration.addUrlPatterns(ApiPaths.ACTUATOR_SHUTDOWN);
         registration.setOrder(Ordered.HIGHEST_PRECEDENCE);
         return registration;
     }
