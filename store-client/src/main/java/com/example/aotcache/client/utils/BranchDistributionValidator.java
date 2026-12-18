@@ -21,7 +21,7 @@ import java.util.Objects;
  * and Pearson's chi-squared goodness-of-fit statistic.
  */
 public enum BranchDistributionValidator {
-    ;
+    ; // no instance
 
     /**
      * Default normal-approximation z-score (~99.994% two-sided confidence per branch).

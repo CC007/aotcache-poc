@@ -22,7 +22,7 @@ import java.util.Optional;
  * {@link ApiHeaders#EXECUTION_BRANCH} extraction, and {@link ApiCallResponse} assembly.
  */
 public enum ClientHttpCodec {
-    ;
+    ; // no instance
 
     /**
      * Builds an immutable {@link HttpRequest} with {@code Accept: application/json},

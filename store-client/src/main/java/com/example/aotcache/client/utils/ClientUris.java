@@ -16,7 +16,7 @@ import java.util.Objects;
  * path segment encoding, and endpoint path construction in {@code :store-client}.
  */
 public enum ClientUris {
-    ;
+    ; // no instance
 
     /**
      * Validates that {@code uri} specifies scheme and host, and strips any trailing slashes.
