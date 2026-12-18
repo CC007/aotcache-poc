@@ -13,13 +13,14 @@ import com.example.aotcache.contract.ContractJson;
 import com.example.aotcache.contract.ExecutionBranch;
 import com.example.aotcache.contract.HealthMetadataResponse;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.sun.net.httpserver.HttpServer;
 
 import java.io.IOException;
+import java.io.OutputStream;
 import java.io.UncheckedIOException;
+import java.net.InetSocketAddress;
 import java.net.URI;
 import java.net.http.HttpClient;
-import java.net.http.HttpRequest;
-import java.net.http.HttpResponse;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -159,13 +160,14 @@ public final class ColdStartBenchmarkRunner {
                     ApiCallResult<?> response = executeScenarioCall(workloadClient, template);
                     long callEnd = System.nanoTime();
 
+                    validateScenarioResponse(i, template, response);
+
                     long latencyNanos = Math.max(0L, response.durationNanos());
                     double latencyMillis = LatencyStatsCalculator.nanosToMillis(latencyNanos);
                     double elapsedSinceStartMillis = LatencyStatsCalculator.nanosToMillis(Math.max(0L, callEnd - t0));
 
-                    ExecutionBranch observedBranch = response.executionBranch().orElse(null);
-                    ExecutionBranch effectiveBranch = observedBranch != null ? observedBranch : template.branch();
-                    branchCounts.merge(effectiveBranch, 1L, Long::sum);
+                    ExecutionBranch observedBranch = response.executionBranch().orElseThrow();
+                    branchCounts.merge(observedBranch, 1L, Long::sum);
 
                     rawSamples.add(new RequestSample(
                             i,
@@ -234,6 +236,41 @@ public final class ColdStartBenchmarkRunner {
         }
     }
 
+    private static void validateScenarioResponse(
+            int sequenceIndex,
+            BranchScenarioTemplate template,
+            ApiCallResult<?> response
+    ) {
+        int expectedStatus = template.expectedHttpStatus();
+        int actualStatus = response.statusCode();
+        if (actualStatus != expectedStatus) {
+            throw new IllegalStateException(
+                    "Unexpected HTTP status for scenario #" + sequenceIndex
+                            + " (" + template.httpMethod() + " " + template.requestPath()
+                            + ", expectedBranch=" + template.branch() + "): expected "
+                            + expectedStatus + " but got " + actualStatus
+            );
+        }
+
+        ExecutionBranch expectedBranch = template.branch();
+        ExecutionBranch observedBranch = response.executionBranch().orElseThrow(() ->
+                new IllegalStateException(
+                        "Missing X-Execution-Branch header for scenario #" + sequenceIndex
+                                + " (" + template.httpMethod() + " " + template.requestPath()
+                                + ", status=" + actualStatus
+                                + ", expectedBranch=" + expectedBranch + ")"
+                ));
+
+        if (observedBranch != expectedBranch) {
+            throw new IllegalStateException(
+                    "Mismatched X-Execution-Branch for scenario #" + sequenceIndex
+                            + " (" + template.httpMethod() + " " + template.requestPath()
+                            + ", status=" + actualStatus + "): expected "
+                            + expectedBranch + " but observed " + observedBranch
+            );
+        }
+    }
+
     private static ReadinessProbeOutcome awaitFirstHealthResponse(
             StoreApiClient probeClient,
             TargetProcessHandle handle,
@@ -254,7 +291,10 @@ public final class ColdStartBenchmarkRunner {
                 lastStatus = response.statusCode();
                 if (lastStatus == 200) {
                     long t1 = System.nanoTime();
-                    return new ReadinessProbeOutcome(t1, attempts, response.body().orElse(null));
+                    if (t1 <= deadlineNanos) {
+                        return new ReadinessProbeOutcome(t1, attempts, response.body().orElse(null));
+                    }
+                    break;
                 }
             } catch (UncheckedIOException uio) {
                 lastError = uio.getCause() != null ? uio.getCause() : uio;
@@ -329,19 +369,39 @@ public final class ColdStartBenchmarkRunner {
                 .version(HttpClient.Version.HTTP_1_1)
                 .connectTimeout(HEALTH_PROBE_TIMEOUT)
                 .build();
-        // Warm up HttpClient internal selector/request machinery against an unbound local URI so classloading
-        // and selector thread initialization finish prior to t0 = System.nanoTime().
+        // Complete a full local HTTP exchange through StoreApiClient.checkHealth() so HttpClient response
+        // handling and StoreApiClient/ClientHttpCodec result processing are warm prior to either run's t0.
+        HttpServer warmupServer = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         try {
-            int closedPort = StoreJarProcessLauncher.allocateEphemeralPort();
-            HttpRequest warmupProbe = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + closedPort + "/warmup"))
-                    .GET()
-                    .timeout(Duration.ofMillis(50))
-                    .build();
-            client.send(warmupProbe, HttpResponse.BodyHandlers.discarding());
-        } catch (InterruptedException ie) {
-            Thread.currentThread().interrupt();
-        } catch (Exception ignored) {
-            // Expected connection refused; HttpClient internal state is now initialized.
+            warmupServer.createContext(ApiPaths.HEALTH, exchange -> {
+                exchange.getResponseHeaders().set("Content-Type", "application/json");
+                exchange.sendResponseHeaders(200, warmupHealthBytes.length);
+                try (OutputStream os = exchange.getResponseBody()) {
+                    os.write(warmupHealthBytes);
+                }
+            });
+            warmupServer.start();
+            URI warmupBaseUri = URI.create("http://127.0.0.1:" + warmupServer.getAddress().getPort());
+            try (StoreApiClient warmupClient = StoreApiClient.builder(warmupBaseUri)
+                    .httpClient(client)
+                    .objectMapper(objectMapper)
+                    .requestTimeout(HEALTH_PROBE_TIMEOUT)
+                    .closeHttpClientOnClose(false)
+                    .build()) {
+                ApiCallResult<HealthMetadataResponse> warmupResult = warmupClient.checkHealth();
+                if (warmupResult.statusCode() != 200 || warmupResult.body().isEmpty()) {
+                    throw new IllegalStateException(
+                            "Pre-warm checkHealth() failed with status=" + warmupResult.statusCode());
+                }
+            }
+        } catch (RuntimeException ex) {
+            client.close();
+            if (ex.getCause() instanceof InterruptedException) {
+                Thread.currentThread().interrupt();
+            }
+            throw ex;
+        } finally {
+            warmupServer.stop(0);
         }
         return client;
     }
