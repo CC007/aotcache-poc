@@ -45,7 +45,24 @@ artifacts {
     add(bootJarArtifact.name, bootJarTask)
 }
 
+val defaultStoreDbDir = layout.buildDirectory.dir("data/store-db")
+
+val prepareStoreDb = tasks.register<JavaExec>("prepareStoreDb") {
+    group = "application"
+    description = "Wipes and deterministically seeds the file-backed store database prior to running store-app."
+    classpath = sourceSets.main.get().runtimeClasspath
+    mainClass = "com.example.aotcache.store.seed.StoreDatabasePreparer"
+    javaLauncher = javaToolchains.launcherFor(java.toolchain)
+    argumentProviders.add(CommandLineArgumentProvider {
+        listOf("--store.db.dir=${defaultStoreDbDir.get().asFile.absolutePath}")
+    })
+}
+
 tasks.named<BootRun>("bootRun") {
+    dependsOn(prepareStoreDb)
+    argumentProviders.add(CommandLineArgumentProvider {
+        listOf("--store.db.dir=${defaultStoreDbDir.get().asFile.absolutePath}")
+    })
     if (providers.gradleProperty("aotCache").orNull.toBoolean()) {
         // Launch the packaged bootJar so the runtime classpath matches the layout trained in :integration-tests:test.
         dependsOn(bootJarTask, aotCache)
