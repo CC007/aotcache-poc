@@ -4,13 +4,29 @@ import com.example.aotcache.benchmark.TargetProcessLauncher.PreparedTarget;
 import com.example.aotcache.benchmark.TargetProcessLauncher.TargetProcessHandle;
 import com.example.aotcache.client.scenario.BranchDistributionSpec;
 import com.example.aotcache.client.scenario.template.BranchScenarioTemplate;
+import com.example.aotcache.contract.ApiErrorResponse;
 import com.example.aotcache.contract.ApiHeaders;
+import com.example.aotcache.contract.ApiPaths;
+import com.example.aotcache.contract.CatalogPageResponse;
 import com.example.aotcache.contract.ContractJson;
+import com.example.aotcache.contract.CreateOrderRequest;
+import com.example.aotcache.contract.CustomerTier;
 import com.example.aotcache.contract.ExecutionBranch;
 import com.example.aotcache.contract.HealthMetadataResponse;
 import com.example.aotcache.contract.InventoryReserveRequest;
+import com.example.aotcache.contract.InventoryReserveResponse;
+import com.example.aotcache.contract.InventoryStatusResponse;
+import com.example.aotcache.contract.OrderLineResponse;
+import com.example.aotcache.contract.OrderResponse;
+import com.example.aotcache.contract.OrderStatus;
 import com.example.aotcache.contract.PriceQuoteRequest;
-import com.example.aotcache.contract.CreateOrderRequest;
+import com.example.aotcache.contract.PriceQuoteResponse;
+import com.example.aotcache.contract.ProductDetailResponse;
+import com.example.aotcache.contract.ProductSort;
+import com.example.aotcache.contract.ProductStatus;
+import com.example.aotcache.contract.ProductSummaryResponse;
+import com.example.aotcache.contract.QuoteLineBreakdown;
+import com.example.aotcache.contract.ReservationStatus;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.Test;
@@ -18,14 +34,17 @@ import org.junit.jupiter.api.io.TempDir;
 
 import java.io.IOException;
 import java.io.OutputStream;
+import java.math.BigDecimal;
 import java.net.InetSocketAddress;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -35,6 +54,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class ColdStartBenchmarkRunnerTest {
+
+    private static final Instant FIXED_INSTANT = Instant.parse("2026-07-01T12:00:00Z");
 
     @Test
     void measuresColdStartTtfrAndIdenticalWeightedCallSequencesInCompareMode(@TempDir Path tempDir) throws Exception {
@@ -62,10 +83,8 @@ class ColdStartBenchmarkRunnerTest {
         assertThat(suite.runs()).hasSize(2);
         assertThat(suite.comparison()).isNotNull();
 
-        BenchmarkRunResult baseline = suite.baselineRun();
-        BenchmarkRunResult aotCache = suite.aotCacheRun();
-        assertThat(baseline).isNotNull();
-        assertThat(aotCache).isNotNull();
+        BenchmarkRunResult baseline = suite.baselineRun().orElseThrow();
+        BenchmarkRunResult aotCache = suite.aotCacheRun().orElseThrow();
 
         assertThat(baseline.aotCacheEnabled()).isFalse();
         assertThat(aotCache.aotCacheEnabled()).isTrue();
@@ -154,8 +173,8 @@ class ColdStartBenchmarkRunnerTest {
                 .readValue(artifacts.summaryJson().toFile(), BenchmarkSuiteResult.class);
         assertThat(parsed.mode()).isEqualTo(AotMode.COMPARE);
         assertThat(parsed.runs()).hasSize(2);
-        assertThat(parsed.baselineRun().samples()).hasSize(20);
-        assertThat(parsed.aotCacheRun().samples()).hasSize(20);
+        assertThat(parsed.baselineRun().orElseThrow().samples()).hasSize(20);
+        assertThat(parsed.aotCacheRun().orElseThrow().samples()).hasSize(20);
     }
 
     @Test
@@ -207,7 +226,7 @@ class ColdStartBenchmarkRunnerTest {
         AtomicBoolean handleClosed = new AtomicBoolean(false);
         TargetProcessLauncher neverReadyLauncher = (config, aotCacheEnabled) -> {
             HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
-            server.createContext(ApiHeaders.HEALTH_PATH, exchange -> {
+            server.createContext(ApiPaths.HEALTH, exchange -> {
                 exchange.sendResponseHeaders(503, -1);
                 exchange.close();
             });
@@ -272,7 +291,7 @@ class ColdStartBenchmarkRunnerTest {
     }
 
     @Test
-    void failsFastAndCleansUpChildProcessWhenStoreJarProcessExitsPrematurely(@TempDir Path tempDir) throws Exception {
+    void failsFastAndCleansUpChildProcessWhenStoreJarProcessExitsPrematurely(@TempDir Path tempDir) {
         Path nonExistentJar = tempDir.resolve("missing-app.jar");
         ColdStartBenchmarkRunner runner = new ColdStartBenchmarkRunner(new StoreJarProcessLauncher());
         BenchmarkConfig config = new BenchmarkConfig(
@@ -329,13 +348,13 @@ class ColdStartBenchmarkRunnerTest {
 
         private FakeServerInstance(boolean aotCacheEnabled, int initial503Polls) throws IOException {
             this.server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
-            this.server.setExecutor(Executors.newCachedThreadPool());
+            this.server.setExecutor(Executors.newVirtualThreadPerTaskExecutor());
             this.baseUri = URI.create("http://127.0.0.1:" + server.getAddress().getPort());
 
-            server.createContext(ApiHeaders.HEALTH_PATH, exchange -> {
+            server.createContext(ApiPaths.HEALTH, exchange -> {
                 int attempt = healthPolls.incrementAndGet();
                 if (attempt <= initial503Polls) {
-                    sendJson(exchange, 503, null, "{\"status\":\"STARTING\"}");
+                    respondRawJson(exchange, 503, null, "{\"status\":\"STARTING\"}");
                     return;
                 }
                 HealthMetadataResponse payload = new HealthMetadataResponse(
@@ -347,12 +366,12 @@ class ColdStartBenchmarkRunnerTest {
                         aotCacheEnabled,
                         aotCacheEnabled ? List.of("-XX:AOTCache=store-app.aot") : List.of()
                 );
-                sendJson(exchange, 200, null, ContractJson.mapper().writeValueAsString(payload));
+                respondJson(exchange, 200, null, payload);
             });
 
-            server.createContext(ColdStartBenchmarkRunner.ACTUATOR_SHUTDOWN_PATH, exchange -> {
+            server.createContext(ApiPaths.ACTUATOR_SHUTDOWN, exchange -> {
                 shutdownEndpointInvoked.set(true);
-                sendJson(exchange, 200, null, "{\"message\":\"Shutting down\"}");
+                respondJson(exchange, 200, null, Map.of("message", "Shutting down"));
             });
 
             server.createContext("/api/", this::handleDomainRequest);
@@ -364,7 +383,21 @@ class ColdStartBenchmarkRunnerTest {
             byte[] requestBytes = exchange.getRequestBody().readAllBytes();
 
             ExecutionBranch branch = resolveBranch(path, query, exchange, requestBytes);
-            sendJson(exchange, branch.expectedHttpStatus(), branch, "{\"ok\":true}");
+            int status = branch.expectedHttpStatus();
+            if (branch.isErrorBranch()) {
+                ApiErrorResponse error = new ApiErrorResponse(
+                        branch.name(),
+                        "Simulated error for " + branch.name(),
+                        status,
+                        path,
+                        branch,
+                        FIXED_INSTANT,
+                        Map.of()
+                );
+                respondJson(exchange, status, branch, error);
+            } else {
+                respondJson(exchange, status, branch, sampleSuccessPayload(branch));
+            }
         }
 
         private ExecutionBranch resolveBranch(
@@ -373,30 +406,30 @@ class ColdStartBenchmarkRunnerTest {
                 HttpExchange exchange,
                 byte[] requestBytes
         ) throws IOException {
-            if (ApiHeaders.PRODUCTS_PATH.equals(path)) {
+            if (ApiPaths.PRODUCTS.equals(path)) {
                 if (query != null && query.contains("category=")) {
                     return ExecutionBranch.CATALOG_FILTERED_SORTED;
                 }
                 return ExecutionBranch.CATALOG_FAST_HOT_LIST;
             }
-            if (path.startsWith(ApiHeaders.PRODUCTS_PATH + "/")) {
-                if (path.endsWith("SKU-DISC-001")) {
+            if (path.startsWith(ApiPaths.PRODUCTS + "/")) {
+                if (path.endsWith(BranchScenarioTemplate.SEED_DISCONTINUED_SKU)) {
                     return ExecutionBranch.PRODUCT_DETAIL_DISCONTINUED;
                 }
-                if (path.endsWith("SKU-MISSING-999")) {
+                if (path.endsWith(BranchScenarioTemplate.SEED_MISSING_SKU)) {
                     return ExecutionBranch.PRODUCT_NOT_FOUND;
                 }
                 return ExecutionBranch.PRODUCT_DETAIL_ACTIVE;
             }
-            if (ApiHeaders.PRICING_QUOTE_PATH.equals(path)) {
+            if (ApiPaths.PRICING_QUOTE.equals(path)) {
                 PriceQuoteRequest req = ContractJson.mapper().readValue(requestBytes, PriceQuoteRequest.class);
-                if ("EXPIRED99".equals(req.promoCode())) {
+                if (BranchScenarioTemplate.SEED_EXPIRED_PROMO_CODE.equals(req.promoCode())) {
                     return ExecutionBranch.QUOTE_PROMO_REJECTED;
                 }
                 if (req.promoCode() != null) {
                     return ExecutionBranch.QUOTE_PROMO_APPLIED;
                 }
-                if (req.customerTier().name().equals("VIP")) {
+                if (req.customerTier().isVipOrHigher()) {
                     return ExecutionBranch.QUOTE_VIP_TIER;
                 }
                 if (req.items().getFirst().quantity() >= 5) {
@@ -404,9 +437,9 @@ class ColdStartBenchmarkRunnerTest {
                 }
                 return ExecutionBranch.QUOTE_STANDARD;
             }
-            if (ApiHeaders.INVENTORY_RESERVE_PATH.equals(path)) {
+            if (ApiPaths.INVENTORY_RESERVE.equals(path)) {
                 InventoryReserveRequest req = ContractJson.mapper().readValue(requestBytes, InventoryReserveRequest.class);
-                if ("SKU-OOS-001".equals(req.sku())) {
+                if (BranchScenarioTemplate.SEED_OUT_OF_STOCK_SKU.equals(req.sku())) {
                     return ExecutionBranch.RESERVE_OUT_OF_STOCK;
                 }
                 if (req.allowPartial()) {
@@ -415,21 +448,21 @@ class ColdStartBenchmarkRunnerTest {
                 return ExecutionBranch.RESERVE_FULL;
             }
             if (path.startsWith("/api/inventory/")) {
-                if (path.endsWith("SKU-LOW-001")) {
+                if (path.endsWith(BranchScenarioTemplate.SEED_LOW_STOCK_SKU)) {
                     return ExecutionBranch.INVENTORY_LOW_STOCK_ALERT;
                 }
                 return ExecutionBranch.INVENTORY_IN_STOCK;
             }
-            if (ApiHeaders.ORDERS_PATH.equals(path)) {
+            if (ApiPaths.ORDERS.equals(path)) {
                 String idemKey = exchange.getRequestHeaders().getFirst(ApiHeaders.IDEMPOTENCY_KEY);
-                if ("idem-seed-replay-001".equals(idemKey)) {
+                if (BranchScenarioTemplate.SEED_REPLAY_IDEMPOTENCY_KEY.equals(idemKey)) {
                     return ExecutionBranch.ORDER_IDEMPOTENT_REPLAY;
                 }
                 CreateOrderRequest req = ContractJson.mapper().readValue(requestBytes, CreateOrderRequest.class);
                 if (req.paymentToken().isBlank() || req.items().getFirst().quantity() <= 0) {
                     return ExecutionBranch.ORDER_VALIDATION_ERROR;
                 }
-                if ("SKU-OOS-001".equals(req.items().getFirst().sku())) {
+                if (BranchScenarioTemplate.SEED_OUT_OF_STOCK_SKU.equals(req.items().getFirst().sku())) {
                     return ExecutionBranch.ORDER_REJECTED_INSUFFICIENT_STOCK;
                 }
                 if (req.expeditedShipping()) {
@@ -440,13 +473,134 @@ class ColdStartBenchmarkRunnerTest {
             throw new IllegalArgumentException("Unexpected path: " + path);
         }
 
-        private static void sendJson(
+        private static Object sampleSuccessPayload(ExecutionBranch branch) {
+            return switch (branch) {
+                case CATALOG_FAST_HOT_LIST, CATALOG_FILTERED_SORTED -> new CatalogPageResponse(
+                        List.of(new ProductSummaryResponse(
+                                BranchScenarioTemplate.SEED_ACTIVE_SKU,
+                                "Pro Wireless Mouse",
+                                "ELECTRONICS",
+                                new BigDecimal("79.99"),
+                                ProductStatus.ACTIVE,
+                                true,
+                                95,
+                                400
+                        )),
+                        1L,
+                        branch == ExecutionBranch.CATALOG_FILTERED_SORTED ? "ELECTRONICS" : null,
+                        null,
+                        null,
+                        ProductSort.POPULARITY,
+                        branch == ExecutionBranch.CATALOG_FAST_HOT_LIST
+                );
+                case PRODUCT_DETAIL_ACTIVE, PRODUCT_DETAIL_DISCONTINUED -> new ProductDetailResponse(
+                        branch == ExecutionBranch.PRODUCT_DETAIL_DISCONTINUED
+                                ? BranchScenarioTemplate.SEED_DISCONTINUED_SKU
+                                : BranchScenarioTemplate.SEED_ACTIVE_SKU,
+                        "Retail Item",
+                        "Benchmark product detail",
+                        "ELECTRONICS",
+                        new BigDecimal("99.99"),
+                        branch == ExecutionBranch.PRODUCT_DETAIL_DISCONTINUED
+                                ? ProductStatus.DISCONTINUED
+                                : ProductStatus.ACTIVE,
+                        true,
+                        90,
+                        branch == ExecutionBranch.PRODUCT_DETAIL_DISCONTINUED ? 0 : 250,
+                        false,
+                        branch == ExecutionBranch.PRODUCT_DETAIL_DISCONTINUED
+                                ? List.of(BranchScenarioTemplate.SEED_ACTIVE_SKU)
+                                : List.of()
+                );
+                case QUOTE_STANDARD, QUOTE_VIP_TIER, QUOTE_PROMO_APPLIED, QUOTE_BULK_DISCOUNT -> new PriceQuoteResponse(
+                        "cust-bench",
+                        CustomerTier.STANDARD,
+                        branch == ExecutionBranch.QUOTE_PROMO_APPLIED ? BranchScenarioTemplate.SEED_VALID_PROMO_CODE : null,
+                        branch,
+                        List.of(new QuoteLineBreakdown(
+                                BranchScenarioTemplate.SEED_ACTIVE_SKU,
+                                "Pro Wireless Mouse",
+                                1,
+                                new BigDecimal("79.99"),
+                                new BigDecimal("79.99"),
+                                BigDecimal.ZERO,
+                                new BigDecimal("79.99")
+                        )),
+                        new BigDecimal("79.99"),
+                        BigDecimal.ZERO,
+                        BigDecimal.ZERO,
+                        BigDecimal.ZERO,
+                        new BigDecimal("5.99"),
+                        new BigDecimal("6.40"),
+                        new BigDecimal("92.38"),
+                        "USD",
+                        FIXED_INSTANT
+                );
+                case INVENTORY_IN_STOCK, INVENTORY_LOW_STOCK_ALERT -> new InventoryStatusResponse(
+                        branch == ExecutionBranch.INVENTORY_LOW_STOCK_ALERT
+                                ? BranchScenarioTemplate.SEED_LOW_STOCK_SKU
+                                : BranchScenarioTemplate.SEED_ACTIVE_SKU,
+                        branch == ExecutionBranch.INVENTORY_LOW_STOCK_ALERT ? 2 : 500,
+                        0,
+                        10,
+                        branch == ExecutionBranch.INVENTORY_LOW_STOCK_ALERT,
+                        FIXED_INSTANT
+                );
+                case RESERVE_FULL, RESERVE_PARTIAL_ALLOWED -> new InventoryReserveResponse(
+                        "res-bench-1",
+                        BranchScenarioTemplate.SEED_ACTIVE_SKU,
+                        2,
+                        branch == ExecutionBranch.RESERVE_PARTIAL_ALLOWED ? 1 : 2,
+                        100,
+                        branch == ExecutionBranch.RESERVE_PARTIAL_ALLOWED
+                                ? ReservationStatus.RESERVED_PARTIAL
+                                : ReservationStatus.RESERVED_FULL,
+                        FIXED_INSTANT.plusSeconds(300)
+                );
+                case ORDER_CREATED_STANDARD, ORDER_CREATED_EXPEDITED_VIP, ORDER_IDEMPOTENT_REPLAY -> new OrderResponse(
+                        BranchScenarioTemplate.SEED_ORDER_ID,
+                        BranchScenarioTemplate.SEED_REPLAY_IDEMPOTENCY_KEY,
+                        branch == ExecutionBranch.ORDER_IDEMPOTENT_REPLAY,
+                        "cust-bench",
+                        CustomerTier.STANDARD,
+                        OrderStatus.CONFIRMED,
+                        branch == ExecutionBranch.ORDER_CREATED_EXPEDITED_VIP,
+                        10,
+                        List.of(new OrderLineResponse(
+                                BranchScenarioTemplate.SEED_ACTIVE_SKU,
+                                "Pro Wireless Mouse",
+                                1,
+                                new BigDecimal("79.99"),
+                                new BigDecimal("79.99")
+                        )),
+                        new BigDecimal("79.99"),
+                        BigDecimal.ZERO,
+                        BigDecimal.ZERO,
+                        new BigDecimal("6.40"),
+                        new BigDecimal("86.39"),
+                        FIXED_INSTANT
+                );
+                default -> throw new IllegalStateException("Unexpected success branch: " + branch);
+            };
+        }
+
+        private static void respondJson(
                 HttpExchange exchange,
                 int status,
                 ExecutionBranch branch,
-                String body
+                Object body
         ) throws IOException {
-            byte[] bytes = body.getBytes(StandardCharsets.UTF_8);
+            String rawJson = ContractJson.mapper().writeValueAsString(body);
+            respondRawJson(exchange, status, branch, rawJson);
+        }
+
+        private static void respondRawJson(
+                HttpExchange exchange,
+                int status,
+                ExecutionBranch branch,
+                String rawJson
+        ) throws IOException {
+            byte[] bytes = rawJson.getBytes(StandardCharsets.UTF_8);
             exchange.getResponseHeaders().set("Content-Type", "application/json");
             if (branch != null) {
                 exchange.getResponseHeaders().set(ApiHeaders.EXECUTION_BRANCH, branch.headerValue());

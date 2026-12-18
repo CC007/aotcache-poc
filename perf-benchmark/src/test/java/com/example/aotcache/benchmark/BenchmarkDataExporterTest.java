@@ -53,8 +53,10 @@ class BenchmarkDataExporterTest {
         assertThat(roundTripped.runs()).hasSize(2);
         assertThat(roundTripped.comparison()).isNotNull();
         assertThat(roundTripped.comparison().ttfrSpeedupFactor()).isCloseTo(850.0 / 250.0, within(1e-6));
-        assertThat(roundTripped.baselineRun().samples()).hasSize(2);
-        assertThat(roundTripped.aotCacheRun().samples()).hasSize(2);
+        assertThat(roundTripped.baselineRun()).isPresent();
+        assertThat(roundTripped.baselineRun().orElseThrow().samples()).hasSize(2);
+        assertThat(roundTripped.aotCacheRun()).isPresent();
+        assertThat(roundTripped.aotCacheRun().orElseThrow().samples()).hasSize(2);
 
         // Also verify console summary formatting in PerfBenchmarkMain
         ByteArrayOutputStream consoleBuffer = new ByteArrayOutputStream();
