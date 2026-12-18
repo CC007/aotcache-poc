@@ -1,6 +1,7 @@
 package com.example.aotcache.store.web;
 
 import com.example.aotcache.contract.ApiHeaders;
+import com.example.aotcache.contract.ApiPaths;
 import com.example.aotcache.contract.PriceQuoteRequest;
 import com.example.aotcache.contract.PriceQuoteResponse;
 import com.example.aotcache.store.service.PricingService;
@@ -22,7 +23,7 @@ public class PricingController {
         this.pricingService = pricingService;
     }
 
-    @PostMapping(ApiHeaders.PRICING_QUOTE_PATH)
+    @PostMapping(ApiPaths.PRICING_QUOTE)
     public ResponseEntity<PriceQuoteResponse> quote(@RequestBody PriceQuoteRequest request) {
         return BranchResponse.of(pricingService.calculateQuote(request));
     }
