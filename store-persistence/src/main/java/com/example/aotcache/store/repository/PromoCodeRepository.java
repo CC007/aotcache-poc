@@ -8,7 +8,5 @@ import org.springframework.stereotype.Repository;
 @Repository
 public interface PromoCodeRepository extends JpaRepository<PromoCodeEntity, String> {
 
-    Optional<PromoCodeEntity> findByCode(String code);
-
     Optional<PromoCodeEntity> findByCodeIgnoreCase(String code);
 }

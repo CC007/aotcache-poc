@@ -240,14 +240,14 @@ class H2StartupWipeAndSeedIntegrationTest {
         assertThat(flash10.isValidAt(evaluationTime, new BigDecimal("100.00"))).isTrue();
         assertThat(flash10.isValidAt(evaluationTime, new BigDecimal("10.00"))).isFalse();
 
-        var highRoller = promoCodeRepository.findByCode("HIGHROLLER100").orElseThrow();
+        var highRoller = promoCodeRepository.findByCodeIgnoreCase("HIGHROLLER100").orElseThrow();
         assertThat(highRoller.isValidAt(evaluationTime, new BigDecimal("499.99"))).isFalse();
         assertThat(highRoller.isValidAt(evaluationTime, new BigDecimal("500.00"))).isTrue();
 
-        var expired = promoCodeRepository.findByCode(SEED_EXPIRED_PROMO_CODE).orElseThrow();
+        var expired = promoCodeRepository.findByCodeIgnoreCase(SEED_EXPIRED_PROMO_CODE).orElseThrow();
         assertThat(expired.isValidAt(evaluationTime, new BigDecimal("200.00"))).isFalse();
 
-        var disabled = promoCodeRepository.findByCode("DISABLED30").orElseThrow();
+        var disabled = promoCodeRepository.findByCodeIgnoreCase("DISABLED30").orElseThrow();
         assertThat(disabled.isValidAt(evaluationTime, new BigDecimal("200.00"))).isFalse();
     }
 
