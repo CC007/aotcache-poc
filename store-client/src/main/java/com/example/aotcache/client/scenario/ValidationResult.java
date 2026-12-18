@@ -28,11 +28,16 @@ public record ValidationResult(
         violations = List.copyOf(violations);
     }
 
-    public boolean isValid() {
-        return passed;
-    }
-
-    public Map<BranchCategory, Double> observedDomainShares() {
-        return observedCategoryShares;
+    /**
+     * Throws an {@link AssertionError} with a detailed diagnostic summary when {@link #passed()} is {@code false}.
+     */
+    public void assertPassed() {
+        if (!passed) {
+            throw new AssertionError("Branch distribution validation failed (N=" + totalSamples
+                    + ", chi2=" + String.format(java.util.Locale.ROOT, "%.4f", chiSquareStatistic)
+                    + ", df=" + degreesOfFreedom
+                    + ", reducedChi2=" + String.format(java.util.Locale.ROOT, "%.4f", reducedChiSquare)
+                    + "): " + String.join("; ", violations));
+        }
     }
 }
