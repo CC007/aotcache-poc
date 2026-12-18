@@ -16,8 +16,7 @@ import com.example.aotcache.contract.ProductDetailResponse;
 import com.example.aotcache.contract.ProductSort;
 import com.example.aotcache.contract.ProductStatus;
 import com.example.aotcache.contract.ProductSummaryResponse;
-import com.example.aotcache.store.seed.StoreDataSeeder;
-import com.example.aotcache.store.seed.StoreDatabasePreparer;
+import com.example.aotcache.dbsetup.StoreDatabasePreparer;
 import com.example.aotcache.store.service.HealthService;
 import java.math.BigDecimal;
 import java.nio.file.Path;
@@ -44,7 +43,7 @@ class CatalogAndHealthControllerIntegrationTest {
 
     @DynamicPropertySource
     static void registerProperties(DynamicPropertyRegistry registry) {
-        StoreDatabasePreparer.prepareDatabase(tempDbDir);
+        StoreDatabasePreparer.prepare(tempDbDir);
         registry.add("store.db.dir", () -> tempDbDir.toAbsolutePath().toString());
     }
 
@@ -97,7 +96,7 @@ class CatalogAndHealthControllerIntegrationTest {
                         ApiHeaders.EXECUTION_BRANCH,
                         ExecutionBranch.CATALOG_FAST_HOT_LIST.headerValue()))
                 .andExpect(jsonPath("$.hotList").value(true))
-                .andExpect(jsonPath("$.totalElements").value(StoreDataSeeder.FEATURED_PRODUCT_COUNT))
+                .andExpect(jsonPath("$.totalElements").value(StoreDatabasePreparer.FEATURED_PRODUCT_COUNT))
                 .andExpect(jsonPath("$.items.length()").value(20));
 
         mockMvc.perform(get(ApiPaths.PRODUCTS)
@@ -114,14 +113,14 @@ class CatalogAndHealthControllerIntegrationTest {
                 .andExpect(jsonPath("$.hotList").value(false))
                 .andExpect(jsonPath("$.categoryFilter").value("ELECTRONICS"));
 
-        mockMvc.perform(get(ApiPaths.productBySku(StoreDataSeeder.SEED_ACTIVE_SKU)))
+        mockMvc.perform(get(ApiPaths.productBySku(StoreDatabasePreparer.SEED_ACTIVE_SKU)))
                 .andExpect(status().isOk())
                 .andExpect(header().string(
                         ApiHeaders.EXECUTION_BRANCH,
                         ExecutionBranch.PRODUCT_DETAIL_ACTIVE.headerValue()))
-                .andExpect(jsonPath("$.sku").value(StoreDataSeeder.SEED_ACTIVE_SKU));
+                .andExpect(jsonPath("$.sku").value(StoreDatabasePreparer.SEED_ACTIVE_SKU));
 
-        mockMvc.perform(get(ApiPaths.productBySku(StoreDataSeeder.SEED_DISCONTINUED_SKU)))
+        mockMvc.perform(get(ApiPaths.productBySku(StoreDatabasePreparer.SEED_DISCONTINUED_SKU)))
                 .andExpect(status().isOk())
                 .andExpect(header().string(
                         ApiHeaders.EXECUTION_BRANCH,
@@ -148,8 +147,8 @@ class CatalogAndHealthControllerIntegrationTest {
         CatalogPageResponse page = response.getBody();
         assertThat(page).isNotNull();
         assertThat(page.hotList()).isTrue();
-        assertThat(page.totalElements()).isEqualTo(StoreDataSeeder.FEATURED_PRODUCT_COUNT);
-        assertThat(page.items()).hasSize(StoreDataSeeder.FEATURED_PRODUCT_COUNT);
+        assertThat(page.totalElements()).isEqualTo(StoreDatabasePreparer.FEATURED_PRODUCT_COUNT);
+        assertThat(page.items()).hasSize(StoreDatabasePreparer.FEATURED_PRODUCT_COUNT);
         assertThat(page.categoryFilter()).isNull();
         assertThat(page.minPrice()).isNull();
         assertThat(page.maxPrice()).isNull();
@@ -220,7 +219,7 @@ class CatalogAndHealthControllerIntegrationTest {
     @Test
     void getProductDetailActiveEmitsProductDetailActiveBranch() {
         ResponseEntity<ProductDetailResponse> response = restTemplate.getForEntity(
-                ApiPaths.productBySku(StoreDataSeeder.SEED_ACTIVE_SKU),
+                ApiPaths.productBySku(StoreDatabasePreparer.SEED_ACTIVE_SKU),
                 ProductDetailResponse.class);
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
@@ -229,7 +228,7 @@ class CatalogAndHealthControllerIntegrationTest {
 
         ProductDetailResponse detail = response.getBody();
         assertThat(detail).isNotNull();
-        assertThat(detail.sku()).isEqualTo(StoreDataSeeder.SEED_ACTIVE_SKU);
+        assertThat(detail.sku()).isEqualTo(StoreDatabasePreparer.SEED_ACTIVE_SKU);
         assertThat(detail.status()).isEqualTo(ProductStatus.ACTIVE);
         assertThat(detail.featured()).isTrue();
         assertThat(detail.availableStock()).isPositive();
@@ -240,7 +239,7 @@ class CatalogAndHealthControllerIntegrationTest {
     @Test
     void getProductDetailDiscontinuedEmitsProductDetailDiscontinuedBranchWithActiveReplacements() {
         ResponseEntity<ProductDetailResponse> response = restTemplate.getForEntity(
-                ApiPaths.productBySku(StoreDataSeeder.SEED_DISCONTINUED_SKU),
+                ApiPaths.productBySku(StoreDatabasePreparer.SEED_DISCONTINUED_SKU),
                 ProductDetailResponse.class);
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
@@ -249,7 +248,7 @@ class CatalogAndHealthControllerIntegrationTest {
 
         ProductDetailResponse detail = response.getBody();
         assertThat(detail).isNotNull();
-        assertThat(detail.sku()).isEqualTo(StoreDataSeeder.SEED_DISCONTINUED_SKU);
+        assertThat(detail.sku()).isEqualTo(StoreDatabasePreparer.SEED_DISCONTINUED_SKU);
         assertThat(detail.status()).isEqualTo(ProductStatus.DISCONTINUED);
         assertThat(detail.availableStock()).isZero();
         List<String> replacementSkus = detail.replacementSkus();
