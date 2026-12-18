@@ -1,5 +1,7 @@
 package com.example.aotcache.store.service;
 
+import static java.util.Objects.requireNonNull;
+
 import com.example.aotcache.contract.ContractJson;
 import com.example.aotcache.contract.CreateOrderRequest;
 import com.example.aotcache.contract.CustomerTier;
@@ -31,7 +33,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Function;
@@ -91,12 +92,12 @@ public class OrderService {
             PromoCodeRepository promoCodeRepository,
             ObjectMapper objectMapper,
             Clock clock) {
-        this.orderRepository = Objects.requireNonNull(orderRepository, "orderRepository");
-        this.productRepository = Objects.requireNonNull(productRepository, "productRepository");
-        this.inventoryRepository = Objects.requireNonNull(inventoryRepository, "inventoryRepository");
-        this.promoCodeRepository = Objects.requireNonNull(promoCodeRepository, "promoCodeRepository");
-        this.objectMapper = Objects.requireNonNull(objectMapper, "objectMapper");
-        this.clock = Objects.requireNonNull(clock, "clock");
+        this.orderRepository = requireNonNull(orderRepository, "orderRepository");
+        this.productRepository = requireNonNull(productRepository, "productRepository");
+        this.inventoryRepository = requireNonNull(inventoryRepository, "inventoryRepository");
+        this.promoCodeRepository = requireNonNull(promoCodeRepository, "promoCodeRepository");
+        this.objectMapper = requireNonNull(objectMapper, "objectMapper");
+        this.clock = requireNonNull(clock, "clock");
     }
 
     @Transactional
