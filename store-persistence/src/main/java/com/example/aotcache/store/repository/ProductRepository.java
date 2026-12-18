@@ -25,6 +25,24 @@ public interface ProductRepository extends JpaRepository<ProductEntity, String> 
 
     Page<ProductEntity> findByFeaturedTrueAndStatus(ProductStatus status, Pageable pageable);
 
+    @Query("""
+            select new com.example.aotcache.store.repository.ProductCatalogProjection(
+                p.sku,
+                p.name,
+                p.category,
+                p.unitPrice,
+                p.status,
+                p.featured,
+                p.popularityScore,
+                coalesce(i.availableQuantity, 0)
+            )
+            from ProductEntity p
+            left join InventoryItemEntity i on i.sku = p.sku
+            where p.featured = true and p.status = :status
+            order by p.popularityScore desc, p.sku asc
+            """)
+    List<ProductCatalogProjection> findFeaturedCatalogProjections(@Param("status") ProductStatus status);
+
     long countByFeaturedTrueAndStatus(ProductStatus status);
 
     long countByStatus(ProductStatus status);

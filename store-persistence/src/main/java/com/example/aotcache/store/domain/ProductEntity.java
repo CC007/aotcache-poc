@@ -12,19 +12,19 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.Arrays;
 import java.util.List;
+import org.hibernate.annotations.Immutable;
 
 import static java.util.Objects.requireNonNull;
 import static java.util.function.Predicate.not;
 
 /**
- * Portable JPA entity representing a catalog product.
+ * Read-only portable JPA entity representing a catalog product.
  *
- * <p>Jakarta Persistence requires {@code @Entity} types to be non-final classes with a no-arg
- * constructor and non-final persistent fields (so {@code record} cannot be annotated with
- * {@code @Entity}), so all persistent state is initialized through the domain constructor and kept
- * effectively immutable with no public setter methods.
+ * <p>Annotated with Hibernate {@link Immutable} so persistence contexts skip dirty-checking snapshots,
+ * and exposes zero setter or mutator methods.
  */
 @Entity
+@Immutable
 @Table(
         name = "products",
         indexes = {
