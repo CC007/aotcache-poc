@@ -26,8 +26,6 @@ import org.springframework.stereotype.Service;
 public class HealthService {
 
     private static final Logger log = LoggerFactory.getLogger(HealthService.class);
-    private static final long STARTUP_NANO_SNAPSHOT = System.nanoTime();
-
     private final DataSource dataSource;
     private final String configuredJdbcUrl;
     private final String configuredDriverClassName;
@@ -44,19 +42,21 @@ public class HealthService {
                 dataSource,
                 environment.getProperty("spring.datasource.url", ""),
                 environment.getProperty("spring.datasource.driver-class-name", ""),
-                ManagementFactory.getRuntimeMXBean());
+                ManagementFactory.getRuntimeMXBean(),
+                System.nanoTime());
     }
 
     HealthService(
             DataSource dataSource,
             String configuredJdbcUrl,
             String configuredDriverClassName,
-            RuntimeMXBean runtimeMxBean) {
+            RuntimeMXBean runtimeMxBean,
+            long startupNanoTime) {
         this.dataSource = requireNonNull(dataSource, "dataSource");
         this.configuredJdbcUrl = configuredJdbcUrl != null ? configuredJdbcUrl : "";
         this.configuredDriverClassName = configuredDriverClassName != null ? configuredDriverClassName : "";
         this.startupEpochMillis = runtimeMxBean.getStartTime();
-        this.startupNanoTime = STARTUP_NANO_SNAPSHOT;
+        this.startupNanoTime = startupNanoTime;
         this.javaVersion = System.getProperty("java.version", Runtime.version().toString());
         this.jvmAotArguments = extractJvmAotArguments(runtimeMxBean.getInputArguments());
         this.aotCacheActive = determineAotCacheActive(this.jvmAotArguments);
