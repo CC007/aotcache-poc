@@ -8,6 +8,7 @@ import com.example.aotcache.contract.ProductStatus;
 import com.example.aotcache.store.domain.ProductEntity;
 import com.example.aotcache.store.repository.InventoryRepository;
 import com.example.aotcache.store.repository.OrderRepository;
+import com.example.aotcache.store.repository.ProductCatalogProjection;
 import com.example.aotcache.store.repository.ProductRepository;
 import com.example.aotcache.store.repository.PromoCodeRepository;
 import java.io.IOException;
