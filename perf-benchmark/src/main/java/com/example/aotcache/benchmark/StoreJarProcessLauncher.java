@@ -15,7 +15,8 @@ import java.util.stream.Stream;
 
 /**
  * Default {@link TargetProcessLauncher} spawning a cold standalone {@code store-app.jar} JVM via
- * {@link ProcessBuilder}, optionally passing {@code -XX:AOTCache=<file>}.
+ * {@link ProcessBuilder}, passing {@code -XX:AOTMode=required} and {@code -XX:AOTCache=<file>}
+ * when AOT cache mode is enabled.
  */
 public final class StoreJarProcessLauncher implements TargetProcessLauncher {
 
@@ -80,6 +81,7 @@ public final class StoreJarProcessLauncher implements TargetProcessLauncher {
             if (config.aotCacheFile() == null) {
                 throw new IllegalArgumentException("aotCacheFile is required when aotCacheEnabled=true");
             }
+            cmd.add("-XX:AOTMode=required");
             cmd.add("-XX:AOTCache=" + config.aotCacheFile().toAbsolutePath());
         }
         cmd.addAll(config.extraJvmArgs());
