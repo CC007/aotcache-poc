@@ -1,6 +1,7 @@
 package com.example.aotcache.store.repository;
 
 import com.example.aotcache.contract.ProductStatus;
+import com.example.aotcache.contract.ProductSummaryResponse;
 import java.math.BigDecimal;
 
 /**
@@ -16,4 +17,16 @@ public record ProductCatalogProjection(
         boolean featured,
         int popularityScore,
         int availableQuantity) {
+
+    public ProductSummaryResponse toSummaryResponse() {
+        return new ProductSummaryResponse(
+                sku,
+                name,
+                category,
+                unitPrice,
+                status,
+                featured,
+                popularityScore,
+                availableQuantity);
+    }
 }

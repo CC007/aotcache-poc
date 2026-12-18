@@ -9,6 +9,7 @@ import com.example.aotcache.contract.ProductSummaryResponse;
 import com.example.aotcache.store.domain.InventoryItemEntity;
 import com.example.aotcache.store.domain.ProductEntity;
 import com.example.aotcache.store.repository.InventoryRepository;
+import com.example.aotcache.store.repository.ProductCatalogProjection;
 import com.example.aotcache.store.repository.ProductRepository;
 import com.example.aotcache.store.web.BranchBusinessException;
 import com.example.aotcache.store.web.BranchResult;
@@ -132,25 +133,23 @@ public class CatalogService {
     }
 
     private BranchResult<CatalogPageResponse> browseFastHotList(Integer page, Integer size) {
-        List<ProductEntity> featuredProducts;
+        List<ProductCatalogProjection> featuredProjections;
         long totalElements;
         if (page != null || size != null) {
             int resolvedPage = page != null ? page : 0;
             int resolvedSize = size != null ? size : 20;
-            Page<ProductEntity> featuredPage = productRepository.findByFeaturedTrueAndStatus(
+            Page<ProductCatalogProjection> featuredPage = productRepository.findFeaturedCatalogProjectionsPage(
                     ProductStatus.ACTIVE,
-                    PageRequest.of(resolvedPage, resolvedSize, POPULARITY_JPA_SORT));
-            featuredProducts = featuredPage.getContent();
+                    PageRequest.of(resolvedPage, resolvedSize));
+            featuredProjections = featuredPage.getContent();
             totalElements = featuredPage.getTotalElements();
         } else {
-            featuredProducts = productRepository.findByFeaturedTrueAndStatusOrderBySkuAsc(ProductStatus.ACTIVE);
-            totalElements = featuredProducts.size();
+            featuredProjections = productRepository.findFeaturedCatalogProjections(ProductStatus.ACTIVE);
+            totalElements = featuredProjections.size();
         }
 
-        Map<String, InventoryItemEntity> inventoryBySku = loadInventoryMap(featuredProducts);
-        List<ProductSummaryResponse> summaries = featuredProducts.stream()
-                .map(product -> toSummaryResponse(product, inventoryBySku.get(product.getSku())))
-                .sorted(POPULARITY_DESC_COMPARATOR)
+        List<ProductSummaryResponse> summaries = featuredProjections.stream()
+                .map(ProductCatalogProjection::toSummaryResponse)
                 .toList();
 
         CatalogPageResponse response = new CatalogPageResponse(
