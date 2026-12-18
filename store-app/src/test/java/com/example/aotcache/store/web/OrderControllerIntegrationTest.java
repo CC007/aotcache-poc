@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.example.aotcache.contract.ApiErrorResponse;
 import com.example.aotcache.contract.ApiHeaders;
+import com.example.aotcache.contract.ApiPaths;
 import com.example.aotcache.contract.CatalogPageResponse;
 import com.example.aotcache.contract.CreateOrderRequest;
 import com.example.aotcache.contract.CustomerTier;
@@ -18,7 +19,6 @@ import com.example.aotcache.contract.PriceQuoteRequest;
 import com.example.aotcache.contract.PriceQuoteResponse;
 import com.example.aotcache.contract.ProductDetailResponse;
 import com.example.aotcache.contract.QuoteItemRequest;
-import com.example.aotcache.store.domain.CustomerOrderEntity;
 import com.example.aotcache.store.domain.InventoryItemEntity;
 import com.example.aotcache.store.domain.ProductEntity;
 import com.example.aotcache.store.repository.InventoryRepository;
@@ -101,7 +101,7 @@ class OrderControllerIntegrationTest {
         assertThat(stdBody.expedited()).isFalse();
         assertThat(stdBody.lines()).hasSize(1);
 
-        BigDecimal expectedStdSubtotal = stdProduct.getBasePrice()
+        BigDecimal expectedStdSubtotal = stdProduct.getUnitPrice()
                 .multiply(BigDecimal.valueOf(2))
                 .setScale(2, RoundingMode.HALF_UP);
         assertThat(stdBody.subtotal()).isEqualByComparingTo(expectedStdSubtotal);
@@ -111,7 +111,7 @@ class OrderControllerIntegrationTest {
 
         // GET /api/orders/{orderId} -> 200 OK found
         ResponseEntity<OrderResponse> fetchedStd =
-                restTemplate.getForEntity("/api/orders/" + stdBody.orderId(), OrderResponse.class);
+                restTemplate.getForEntity(ApiPaths.orderById(stdBody.orderId()), OrderResponse.class);
         assertThat(fetchedStd.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(fetchedStd.getHeaders().getFirst(ApiHeaders.EXECUTION_BRANCH))
                 .isEqualTo(ExecutionBranch.ORDER_CREATED_STANDARD.headerValue());
@@ -126,8 +126,8 @@ class OrderControllerIntegrationTest {
         CreateOrderRequest vipRequest = new CreateOrderRequest(
                 "cust-ord-vip-1",
                 CustomerTier.VIP,
-                null,
-                "tok_live_valid_vip_001",
+                StoreDataSeeder.SEED_VALID_PROMO_CODE,
+                "tok_valid_vip_0",
                 true,
                 List.of(new OrderItemRequest(vipSku, 3)));
 
@@ -150,15 +150,24 @@ class OrderControllerIntegrationTest {
 
         // GET /api/orders/{orderId} on expedited order and seeded orders
         ResponseEntity<OrderResponse> fetchedVip =
-                restTemplate.getForEntity("/api/orders/" + vipBody.orderId(), OrderResponse.class);
+                restTemplate.getForEntity(ApiPaths.orderById(vipBody.orderId()), OrderResponse.class);
         assertThat(fetchedVip.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(fetchedVip.getHeaders().getFirst(ApiHeaders.EXECUTION_BRANCH))
                 .isEqualTo(ExecutionBranch.ORDER_CREATED_EXPEDITED_VIP.headerValue());
 
-        for (int i = 1; i <= 5; i++) {
-            String seedOrderId = String.format("ORD-SEED-%04d", i);
+        ResponseEntity<OrderResponse> seedOrderOneResp =
+                restTemplate.getForEntity(ApiPaths.orderById(StoreDataSeeder.SEED_ORDER_ID), OrderResponse.class);
+        assertThat(seedOrderOneResp.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(seedOrderOneResp.getHeaders().getFirst(ApiHeaders.EXECUTION_BRANCH))
+                .isEqualTo(ExecutionBranch.ORDER_CREATED_STANDARD.headerValue());
+        assertThat(seedOrderOneResp.getBody()).isNotNull();
+        assertThat(seedOrderOneResp.getBody().orderId()).isEqualTo(StoreDataSeeder.SEED_ORDER_ID);
+        assertThat(seedOrderOneResp.getBody().lines()).hasSize(1);
+
+        for (int i = 2; i <= 5; i++) {
+            String seedOrderId = String.format("ord-seed-%03d", i);
             ResponseEntity<OrderResponse> seededResp =
-                    restTemplate.getForEntity("/api/orders/" + seedOrderId, OrderResponse.class);
+                    restTemplate.getForEntity(ApiPaths.orderById(seedOrderId), OrderResponse.class);
             assertThat(seededResp.getStatusCode()).isEqualTo(HttpStatus.OK);
             assertThat(seededResp.getHeaders().getFirst(ApiHeaders.EXECUTION_BRANCH)).isNotBlank();
             assertThat(seededResp.getBody()).isNotNull();
@@ -167,15 +176,16 @@ class OrderControllerIntegrationTest {
         }
 
         // GET /api/orders/{orderId} -> 404 Not Found
-        ResponseEntity<ApiErrorResponse> missingResp =
-                restTemplate.getForEntity("/api/orders/ORD-DOES-NOT-EXIST-9999", ApiErrorResponse.class);
+        ResponseEntity<ApiErrorResponse> missingResp = restTemplate.getForEntity(
+                ApiPaths.orderById(StoreDataSeeder.SEED_MISSING_ORDER_ID), ApiErrorResponse.class);
         assertThat(missingResp.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
         assertThat(missingResp.getHeaders().getFirst(ApiHeaders.EXECUTION_BRANCH))
                 .isEqualTo(ExecutionBranch.ORDER_VALIDATION_ERROR.headerValue());
         assertThat(missingResp.getBody()).isNotNull();
         assertThat(missingResp.getBody().status()).isEqualTo(404);
         assertThat(missingResp.getBody().errorCode()).isEqualTo("ORDER_NOT_FOUND");
-        assertThat(missingResp.getBody().details()).containsEntry("orderId", "ORD-DOES-NOT-EXIST-9999");
+        assertThat(missingResp.getBody().details())
+                .containsEntry("orderId", StoreDataSeeder.SEED_MISSING_ORDER_ID);
     }
 
     @Test
@@ -230,7 +240,7 @@ class OrderControllerIntegrationTest {
                         "cust-ord-replay",
                         CustomerTier.STANDARD,
                         null,
-                        "tok_live_seed_replay",
+                        "tok_valid_replay_001",
                         false,
                         List.of(new OrderItemRequest(StoreDataSeeder.SEED_ACTIVE_SKU, 1))),
                 StoreDataSeeder.SEED_REPLAY_IDEMPOTENCY_KEY,
@@ -239,7 +249,7 @@ class OrderControllerIntegrationTest {
         assertThat(seededReplayResp.getHeaders().getFirst(ApiHeaders.EXECUTION_BRANCH))
                 .isEqualTo(ExecutionBranch.ORDER_IDEMPOTENT_REPLAY.headerValue());
         assertThat(seededReplayResp.getBody()).isNotNull();
-        assertThat(seededReplayResp.getBody().orderId()).isEqualTo("ORD-SEED-REPLAY-0001");
+        assertThat(seededReplayResp.getBody().orderId()).isEqualTo(StoreDataSeeder.SEED_ORDER_ID);
         assertThat(seededReplayResp.getBody().idempotentReplay()).isTrue();
         assertThat(inventoryRepository.findBySku(StoreDataSeeder.SEED_ACTIVE_SKU).orElseThrow().getAvailableQuantity())
                 .isEqualTo(seedActiveStockBefore);
@@ -292,24 +302,25 @@ class OrderControllerIntegrationTest {
 
     @Test
     void postOrdersValidationErrorsViaBeanValidationMalformedJsonAndServiceInvariantsEmit400AndBranchHeader() {
-        // 1. Spring @Valid MethodArgumentNotValidException (blank customerId, empty items, non-positive quantity)
+        // 1. Spring @Valid MethodArgumentNotValidException (blank customerId, blank paymentToken, non-positive quantity)
         CreateOrderRequest invalidBeanValRequest = new CreateOrderRequest(
                 "   ",
                 CustomerTier.STANDARD,
                 null,
-                "tok_live_valid_1",
+                "",
                 false,
-                List.of(new OrderItemRequest("SKU-0001", 0)));
+                List.of(new OrderItemRequest(StoreDataSeeder.SEED_ACTIVE_SKU, 0)));
 
         ResponseEntity<ApiErrorResponse> beanValResp =
-                postOrder(invalidBeanValRequest, null, ApiErrorResponse.class);
+                postOrder(invalidBeanValRequest, "idem-invalid-0", ApiErrorResponse.class);
         assertThat(beanValResp.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
         assertThat(beanValResp.getHeaders().getFirst(ApiHeaders.EXECUTION_BRANCH))
                 .isEqualTo(ExecutionBranch.ORDER_VALIDATION_ERROR.headerValue());
         assertThat(beanValResp.getBody()).isNotNull();
         assertThat(beanValResp.getBody().errorCode()).isEqualTo("VALIDATION_ERROR");
         assertThat(beanValResp.getBody().branch()).isEqualTo(ExecutionBranch.ORDER_VALIDATION_ERROR);
-        assertThat(beanValResp.getBody().details()).containsKeys("customerId", "items[0].quantity");
+        assertThat(beanValResp.getBody().details())
+                .containsKeys("customerId", "paymentToken", "items[0].quantity");
 
         // 2. Service-level payment token invariant check -> 400 ORDER_VALIDATION_ERROR
         CreateOrderRequest badTokenRequest = new CreateOrderRequest(
@@ -318,7 +329,7 @@ class OrderControllerIntegrationTest {
                 null,
                 "tok_declined_card",
                 false,
-                List.of(new OrderItemRequest("SKU-0001", 1)));
+                List.of(new OrderItemRequest(StoreDataSeeder.SEED_ACTIVE_SKU, 1)));
 
         ResponseEntity<ApiErrorResponse> badTokenResp =
                 postOrder(badTokenRequest, null, ApiErrorResponse.class);
@@ -333,7 +344,7 @@ class OrderControllerIntegrationTest {
         HttpHeaders rawHeaders = new HttpHeaders();
         rawHeaders.setContentType(MediaType.APPLICATION_JSON);
         ResponseEntity<ApiErrorResponse> malformedJsonResp = restTemplate.exchange(
-                ApiHeaders.ORDERS_PATH,
+                ApiPaths.ORDERS,
                 HttpMethod.POST,
                 new HttpEntity<>("{\"customerId\": \"cust-1\", \"items\": [BROKEN_JSON", rawHeaders),
                 ApiErrorResponse.class);
@@ -349,19 +360,19 @@ class OrderControllerIntegrationTest {
         Set<ExecutionBranch> observedBranches = EnumSet.noneOf(ExecutionBranch.class);
 
         // --- Catalog (5) ---
-        recordBranch(observedBranches, restTemplate.getForEntity(ApiHeaders.PRODUCTS_PATH, CatalogPageResponse.class));
+        recordBranch(observedBranches, restTemplate.getForEntity(ApiPaths.PRODUCTS, CatalogPageResponse.class));
         recordBranch(observedBranches, restTemplate.getForEntity(
-                ApiHeaders.PRODUCTS_PATH + "?category=ELECTRONICS&sort=PRICE_ASC", CatalogPageResponse.class));
+                ApiPaths.PRODUCTS + "?category=ELECTRONICS&sort=PRICE_ASC", CatalogPageResponse.class));
         recordBranch(observedBranches, restTemplate.getForEntity(
-                "/api/products/" + StoreDataSeeder.SEED_ACTIVE_SKU, ProductDetailResponse.class));
+                ApiPaths.productBySku(StoreDataSeeder.SEED_ACTIVE_SKU), ProductDetailResponse.class));
         recordBranch(observedBranches, restTemplate.getForEntity(
-                "/api/products/" + StoreDataSeeder.SEED_DISCONTINUED_SKU, ProductDetailResponse.class));
+                ApiPaths.productBySku(StoreDataSeeder.SEED_DISCONTINUED_SKU), ProductDetailResponse.class));
         recordBranch(observedBranches, restTemplate.getForEntity(
-                "/api/products/SKU-NONEXISTENT-9999", ApiErrorResponse.class));
+                ApiPaths.productBySku("SKU-MISSING-999"), ApiErrorResponse.class));
 
         // --- Pricing (5) ---
         recordBranch(observedBranches, restTemplate.postForEntity(
-                ApiHeaders.PRICING_QUOTE_PATH,
+                ApiPaths.PRICING_QUOTE,
                 new PriceQuoteRequest(
                         "cust-all-1",
                         CustomerTier.STANDARD,
@@ -369,7 +380,7 @@ class OrderControllerIntegrationTest {
                         List.of(new QuoteItemRequest(StoreDataSeeder.SEED_ACTIVE_SKU, 1))),
                 PriceQuoteResponse.class));
         recordBranch(observedBranches, restTemplate.postForEntity(
-                ApiHeaders.PRICING_QUOTE_PATH,
+                ApiPaths.PRICING_QUOTE,
                 new PriceQuoteRequest(
                         "cust-all-2",
                         CustomerTier.VIP,
@@ -377,7 +388,7 @@ class OrderControllerIntegrationTest {
                         List.of(new QuoteItemRequest(StoreDataSeeder.SEED_ACTIVE_SKU, 1))),
                 PriceQuoteResponse.class));
         recordBranch(observedBranches, restTemplate.postForEntity(
-                ApiHeaders.PRICING_QUOTE_PATH,
+                ApiPaths.PRICING_QUOTE,
                 new PriceQuoteRequest(
                         "cust-all-3",
                         CustomerTier.STANDARD,
@@ -385,7 +396,7 @@ class OrderControllerIntegrationTest {
                         List.of(new QuoteItemRequest(StoreDataSeeder.SEED_ACTIVE_SKU, 2))),
                 PriceQuoteResponse.class));
         recordBranch(observedBranches, restTemplate.postForEntity(
-                ApiHeaders.PRICING_QUOTE_PATH,
+                ApiPaths.PRICING_QUOTE,
                 new PriceQuoteRequest(
                         "cust-all-4",
                         CustomerTier.STANDARD,
@@ -393,7 +404,7 @@ class OrderControllerIntegrationTest {
                         List.of(new QuoteItemRequest(StoreDataSeeder.SEED_SECONDARY_ACTIVE_SKU, 6))),
                 PriceQuoteResponse.class));
         recordBranch(observedBranches, restTemplate.postForEntity(
-                ApiHeaders.PRICING_QUOTE_PATH,
+                ApiPaths.PRICING_QUOTE,
                 new PriceQuoteRequest(
                         "cust-all-5",
                         CustomerTier.STANDARD,
@@ -403,19 +414,19 @@ class OrderControllerIntegrationTest {
 
         // --- Inventory (5) ---
         recordBranch(observedBranches, restTemplate.getForEntity(
-                "/api/inventory/" + StoreDataSeeder.SEED_ACTIVE_SKU, InventoryStatusResponse.class));
+                ApiPaths.inventoryBySku(StoreDataSeeder.SEED_ACTIVE_SKU), InventoryStatusResponse.class));
         recordBranch(observedBranches, restTemplate.getForEntity(
-                "/api/inventory/" + StoreDataSeeder.SEED_LOW_STOCK_SKU, InventoryStatusResponse.class));
+                ApiPaths.inventoryBySku(StoreDataSeeder.SEED_LOW_STOCK_SKU), InventoryStatusResponse.class));
         recordBranch(observedBranches, restTemplate.postForEntity(
-                ApiHeaders.INVENTORY_RESERVE_PATH,
+                ApiPaths.INVENTORY_RESERVE,
                 new InventoryReserveRequest(StoreDataSeeder.SEED_ACTIVE_SKU, 1, false, "cust-all-res-1"),
                 InventoryReserveResponse.class));
         recordBranch(observedBranches, restTemplate.postForEntity(
-                ApiHeaders.INVENTORY_RESERVE_PATH,
+                ApiPaths.INVENTORY_RESERVE,
                 new InventoryReserveRequest(StoreDataSeeder.SEED_SCARCE_RESERVE_SKU, 50, true, "cust-all-res-2"),
                 InventoryReserveResponse.class));
         recordBranch(observedBranches, restTemplate.postForEntity(
-                ApiHeaders.INVENTORY_RESERVE_PATH,
+                ApiPaths.INVENTORY_RESERVE,
                 new InventoryReserveRequest(StoreDataSeeder.SEED_OUT_OF_STOCK_SKU, 1, false, "cust-all-res-3"),
                 ApiErrorResponse.class));
 
@@ -425,7 +436,7 @@ class OrderControllerIntegrationTest {
                         "cust-all-ord-1",
                         CustomerTier.STANDARD,
                         null,
-                        "tok_live_all20_std",
+                        "tok_valid_std_0",
                         false,
                         List.of(new OrderItemRequest(StoreDataSeeder.SEED_ACTIVE_SKU, 1))),
                 "idem-all20-std",
@@ -433,9 +444,9 @@ class OrderControllerIntegrationTest {
         recordBranch(observedBranches, postOrder(
                 new CreateOrderRequest(
                         "cust-all-ord-2",
-                        CustomerTier.PLATINUM,
-                        null,
-                        "tok_live_all20_vip",
+                        CustomerTier.VIP,
+                        StoreDataSeeder.SEED_VALID_PROMO_CODE,
+                        "tok_valid_vip_0",
                         true,
                         List.of(new OrderItemRequest(StoreDataSeeder.SEED_SECONDARY_ACTIVE_SKU, 1))),
                 "idem-all20-vip",
@@ -445,7 +456,7 @@ class OrderControllerIntegrationTest {
                         "cust-all-ord-1",
                         CustomerTier.STANDARD,
                         null,
-                        "tok_live_all20_std",
+                        "tok_valid_std_0",
                         false,
                         List.of(new OrderItemRequest(StoreDataSeeder.SEED_ACTIVE_SKU, 1))),
                 "idem-all20-std",
@@ -455,9 +466,9 @@ class OrderControllerIntegrationTest {
                         "cust-all-ord-4",
                         CustomerTier.STANDARD,
                         null,
-                        "tok_live_all20_oos",
+                        "tok_valid_oos_0",
                         false,
-                        List.of(new OrderItemRequest(StoreDataSeeder.SEED_OUT_OF_STOCK_SKU, 1))),
+                        List.of(new OrderItemRequest(StoreDataSeeder.SEED_OUT_OF_STOCK_SKU, 5))),
                 "idem-all20-oos",
                 ApiErrorResponse.class));
         recordBranch(observedBranches, postOrder(
@@ -465,10 +476,10 @@ class OrderControllerIntegrationTest {
                         "cust-all-ord-5",
                         CustomerTier.STANDARD,
                         null,
-                        "invalid_token",
+                        "",
                         false,
                         List.of(new OrderItemRequest(StoreDataSeeder.SEED_ACTIVE_SKU, 0))),
-                null,
+                "idem-all20-invalid",
                 ApiErrorResponse.class));
 
         assertThat(observedBranches)
@@ -486,7 +497,7 @@ class OrderControllerIntegrationTest {
             headers.set(ApiHeaders.IDEMPOTENCY_KEY, idempotencyKey);
         }
         return restTemplate.exchange(
-                ApiHeaders.ORDERS_PATH,
+                ApiPaths.ORDERS,
                 HttpMethod.POST,
                 new HttpEntity<>(payload, headers),
                 responseType);
@@ -497,7 +508,7 @@ class OrderControllerIntegrationTest {
         assertThat(branchHeader)
                 .as("Response with status %s must emit X-Execution-Branch", response.getStatusCode())
                 .isNotBlank();
-        ExecutionBranch branch = ExecutionBranch.fromHeaderValue(branchHeader);
+        ExecutionBranch branch = ExecutionBranch.findByHeaderValue(branchHeader).orElseThrow();
         assertThat(response.getStatusCode().value()).isEqualTo(branch.expectedHttpStatus());
         observed.add(branch);
     }

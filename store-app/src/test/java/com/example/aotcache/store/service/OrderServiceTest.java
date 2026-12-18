@@ -8,18 +8,18 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import com.example.aotcache.contract.ContractJsonMapper;
+import com.example.aotcache.contract.ContractJson;
 import com.example.aotcache.contract.CreateOrderRequest;
 import com.example.aotcache.contract.CustomerTier;
 import com.example.aotcache.contract.ExecutionBranch;
 import com.example.aotcache.contract.OrderItemRequest;
 import com.example.aotcache.contract.OrderResponse;
 import com.example.aotcache.contract.OrderStatus;
-import com.example.aotcache.store.domain.CustomerOrderEntity;
+import com.example.aotcache.contract.ProductStatus;
 import com.example.aotcache.store.domain.InventoryItemEntity;
-import com.example.aotcache.store.domain.OrderLineEntity;
+import com.example.aotcache.store.domain.OrderEntity;
+import com.example.aotcache.store.domain.OrderItemEntity;
 import com.example.aotcache.store.domain.ProductEntity;
-import com.example.aotcache.store.domain.ProductStatus;
 import com.example.aotcache.store.domain.PromoCodeEntity;
 import com.example.aotcache.store.repository.InventoryRepository;
 import com.example.aotcache.store.repository.OrderRepository;
@@ -58,7 +58,7 @@ class OrderServiceTest {
 
         when(inventoryRepository.saveAndFlush(any(InventoryItemEntity.class)))
                 .thenAnswer(inv -> inv.getArgument(0));
-        when(orderRepository.saveAndFlush(any(CustomerOrderEntity.class)))
+        when(orderRepository.saveAndFlush(any(OrderEntity.class)))
                 .thenAnswer(inv -> inv.getArgument(0));
 
         orderService = new OrderService(
@@ -66,7 +66,7 @@ class OrderServiceTest {
                 productRepository,
                 inventoryRepository,
                 promoCodeRepository,
-                ContractJsonMapper.shared(),
+                ContractJson.mapper(),
                 Clock.fixed(FIXED_NOW, ZoneOffset.UTC));
 
         fiftyDollarProduct = new ProductEntity(
@@ -77,6 +77,7 @@ class OrderServiceTest {
                 "Gaming mouse",
                 new BigDecimal("50.00"),
                 new BigDecimal("0.200"),
+                900,
                 true,
                 ProductStatus.ACTIVE,
                 List.of(),
@@ -122,7 +123,7 @@ class OrderServiceTest {
         assertThat(body.loyaltyPointsEarned()).isEqualTo(50);
 
         assertThat(fiftyDollarInventory.getAvailableQuantity()).isEqualTo(24);
-        verify(orderRepository).saveAndFlush(any(CustomerOrderEntity.class));
+        verify(orderRepository).saveAndFlush(any(OrderEntity.class));
     }
 
     @Test
@@ -153,11 +154,11 @@ class OrderServiceTest {
 
     @Test
     void idempotentReplayReturnsCachedOrMappedOrderWithoutTouchingInventory() {
-        CustomerOrderEntity persisted = new CustomerOrderEntity(
+        OrderEntity persisted = new OrderEntity(
                 "ORD-EXISTING-1",
                 "cust-std-1",
-                com.example.aotcache.store.domain.CustomerTier.STANDARD,
-                com.example.aotcache.store.domain.OrderStatus.CREATED,
+                CustomerTier.STANDARD,
+                OrderStatus.CONFIRMED,
                 false,
                 "idem-existing-1",
                 null,
@@ -169,7 +170,7 @@ class OrderServiceTest {
                 50,
                 null,
                 FIXED_NOW.minusSeconds(120));
-        persisted.addLine(new OrderLineEntity(
+        persisted.addItem(new OrderItemEntity(
                 "line-1",
                 "SKU-FIFTY",
                 "Precision Mouse",
@@ -220,6 +221,7 @@ class OrderServiceTest {
                 "Discontinued",
                 new BigDecimal("40.00"),
                 new BigDecimal("0.300"),
+                150,
                 false,
                 ProductStatus.DISCONTINUED,
                 List.of("SKU-FIFTY"),
@@ -266,15 +268,15 @@ class OrderServiceTest {
                 .isInstanceOfSatisfying(BranchBusinessException.class, ex ->
                         assertThat(ex.getBranch()).isEqualTo(ExecutionBranch.ORDER_VALIDATION_ERROR));
 
-        when(orderRepository.findWithLinesById("ORD-MISSING")).thenReturn(Optional.empty());
+        when(orderRepository.findWithItemsById("ORD-MISSING")).thenReturn(Optional.empty());
         assertThat(orderService.findOrderById("ORD-MISSING")).isEmpty();
         assertThat(orderService.findOrderById("   ")).isEmpty();
 
-        CustomerOrderEntity foundEntity = new CustomerOrderEntity(
+        OrderEntity foundEntity = new OrderEntity(
                 "ORD-FOUND-1",
                 "cust-1",
-                com.example.aotcache.store.domain.CustomerTier.VIP,
-                com.example.aotcache.store.domain.OrderStatus.EXPEDITED,
+                CustomerTier.VIP,
+                OrderStatus.EXPEDITED_VIP,
                 true,
                 "idem-found-1",
                 null,
@@ -286,14 +288,14 @@ class OrderServiceTest {
                 90,
                 null,
                 FIXED_NOW);
-        foundEntity.addLine(new OrderLineEntity(
+        foundEntity.addItem(new OrderItemEntity(
                 "line-found-1",
                 "SKU-FIFTY",
                 "Precision Mouse",
                 1,
                 new BigDecimal("50.00"),
                 new BigDecimal("50.00")));
-        when(orderRepository.findWithLinesById("ORD-FOUND-1")).thenReturn(Optional.of(foundEntity));
+        when(orderRepository.findWithItemsById("ORD-FOUND-1")).thenReturn(Optional.of(foundEntity));
 
         Optional<BranchResult<OrderResponse>> foundResult = orderService.findOrderById("ORD-FOUND-1");
         assertThat(foundResult).isPresent();
