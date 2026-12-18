@@ -1,5 +1,7 @@
 package com.example.aotcache.store.service;
 
+import static java.util.Objects.requireNonNull;
+
 import com.example.aotcache.contract.ExecutionBranch;
 import com.example.aotcache.contract.InventoryReserveRequest;
 import com.example.aotcache.contract.InventoryReserveResponse;
@@ -14,7 +16,6 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.Map;
-import java.util.Objects;
 import java.util.UUID;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
@@ -40,8 +41,8 @@ public class InventoryService {
     }
 
     public InventoryService(InventoryRepository inventoryRepository, Clock clock) {
-        this.inventoryRepository = Objects.requireNonNull(inventoryRepository, "inventoryRepository");
-        this.clock = Objects.requireNonNull(clock, "clock");
+        this.inventoryRepository = requireNonNull(inventoryRepository, "inventoryRepository");
+        this.clock = requireNonNull(clock, "clock");
     }
 
     @Transactional(readOnly = true)
