@@ -3,7 +3,6 @@ package com.example.aotcache.store.seed;
 import com.example.aotcache.contract.CustomerTier;
 import com.example.aotcache.contract.OrderStatus;
 import com.example.aotcache.contract.ProductStatus;
-import com.example.aotcache.store.config.StoreDatabaseProperties;
 import com.example.aotcache.store.domain.InventoryItemEntity;
 import com.example.aotcache.store.domain.OrderEntity;
 import com.example.aotcache.store.domain.OrderItemEntity;
@@ -24,21 +23,23 @@ import java.util.Map;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.boot.ApplicationArguments;
-import org.springframework.boot.ApplicationRunner;
-import org.springframework.core.Ordered;
-import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import static java.util.Objects.requireNonNull;
+
 /**
  * Deterministically populates 250 retail products, 250 inventory items, promo codes, and seed
- * customer orders on application startup using database-portable JPA entities aligned with
- * {@code BranchScenarioTemplate} fixtures.
+ * customer orders using database-portable JPA entities aligned with {@code BranchScenarioTemplate}
+ * fixtures.
+ *
+ * <p>Does NOT implement {@code ApplicationRunner} or {@code CommandLineRunner}: normal {@code :store-app}
+ * server startup performs zero database wiping or seeding so cold-start TTFR and AOTCache profiles
+ * reflect pure production startup. Callers invoke {@link StoreDatabasePreparer} (or {@link #seedDatabase()})
+ * before launching {@code :store-app}.
  */
 @Component
-@Order(Ordered.HIGHEST_PRECEDENCE)
-public class StoreDataSeeder implements ApplicationRunner {
+public class StoreDataSeeder {
 
     private static final Logger log = LoggerFactory.getLogger(StoreDataSeeder.class);
 
@@ -91,7 +92,6 @@ public class StoreDataSeeder implements ApplicationRunner {
             "FITNESS", List.of("Adjustable Kettlebell", "Foam Roller", "Resistance Band Kit", "Rowing Grips", "Speed Rope"),
             "ACCESSORIES", List.of("Travel Organizer", "MagSafe Charger", "Laptop Sleeve", "Braided Cable", "Key Tracker"));
 
-    private final StoreDatabaseProperties properties;
     private final ProductRepository productRepository;
     private final InventoryRepository inventoryRepository;
     private final PromoCodeRepository promoCodeRepository;
@@ -99,27 +99,16 @@ public class StoreDataSeeder implements ApplicationRunner {
     private final TransactionTemplate transactionTemplate;
 
     public StoreDataSeeder(
-            StoreDatabaseProperties properties,
             ProductRepository productRepository,
             InventoryRepository inventoryRepository,
             PromoCodeRepository promoCodeRepository,
             OrderRepository orderRepository,
             TransactionTemplate transactionTemplate) {
-        this.properties = properties;
-        this.productRepository = productRepository;
-        this.inventoryRepository = inventoryRepository;
-        this.promoCodeRepository = promoCodeRepository;
-        this.orderRepository = orderRepository;
-        this.transactionTemplate = transactionTemplate;
-    }
-
-    @Override
-    public void run(ApplicationArguments args) {
-        if (!properties.isSeedOnStartup()) {
-            log.info("Skipping store data seeding (store.db.seed-on-startup=false)");
-            return;
-        }
-        seedIfEmpty();
+        this.productRepository = requireNonNull(productRepository, "productRepository");
+        this.inventoryRepository = requireNonNull(inventoryRepository, "inventoryRepository");
+        this.promoCodeRepository = requireNonNull(promoCodeRepository, "promoCodeRepository");
+        this.orderRepository = requireNonNull(orderRepository, "orderRepository");
+        this.transactionTemplate = requireNonNull(transactionTemplate, "transactionTemplate");
     }
 
     public void seedIfEmpty() {
@@ -129,26 +118,43 @@ public class StoreDataSeeder implements ApplicationRunner {
                 log.info("Store database already contains {} products; skipping deterministic seed", existingProducts);
                 return;
             }
-
-            Map<String, ProductEntity> productsBySku = buildDeterministicProducts();
-            productRepository.saveAll(productsBySku.values());
-
-            List<InventoryItemEntity> inventoryItems = buildDeterministicInventory(productsBySku);
-            inventoryRepository.saveAll(inventoryItems);
-
-            List<PromoCodeEntity> promoCodes = buildDeterministicPromoCodes();
-            promoCodeRepository.saveAll(promoCodes);
-
-            List<OrderEntity> seedOrders = buildDeterministicSeedOrders(productsBySku);
-            orderRepository.saveAll(seedOrders);
-
-            log.info(
-                    "Seeded store database with {} products, {} inventory items, {} promo codes, and {} orders",
-                    productsBySku.size(),
-                    inventoryItems.size(),
-                    promoCodes.size(),
-                    seedOrders.size());
+            seedAllEntitiesInCurrentTransaction();
         });
+    }
+
+    public void resetAndSeed() {
+        transactionTemplate.executeWithoutResult(status -> {
+            orderRepository.deleteAll();
+            promoCodeRepository.deleteAll();
+            inventoryRepository.deleteAll();
+            productRepository.deleteAll();
+            orderRepository.flush();
+            promoCodeRepository.flush();
+            inventoryRepository.flush();
+            productRepository.flush();
+            seedAllEntitiesInCurrentTransaction();
+        });
+    }
+
+    private void seedAllEntitiesInCurrentTransaction() {
+        Map<String, ProductEntity> productsBySku = buildDeterministicProducts();
+        productRepository.saveAll(productsBySku.values());
+
+        List<InventoryItemEntity> inventoryItems = buildDeterministicInventory(productsBySku);
+        inventoryRepository.saveAll(inventoryItems);
+
+        List<PromoCodeEntity> promoCodes = buildDeterministicPromoCodes();
+        promoCodeRepository.saveAll(promoCodes);
+
+        List<OrderEntity> seedOrders = buildDeterministicSeedOrders(productsBySku);
+        orderRepository.saveAll(seedOrders);
+
+        log.info(
+                "Seeded store database with {} products, {} inventory items, {} promo codes, and {} orders",
+                productsBySku.size(),
+                inventoryItems.size(),
+                promoCodes.size(),
+                seedOrders.size());
     }
 
     public static String skuForIndex(int index) {

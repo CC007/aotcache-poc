@@ -21,9 +21,7 @@ server:
 
 store:
   db:
-    dir: ./build/data/store-db
-    clean-on-startup: true
-    seed-on-startup: true
+    dir: ${store.data.dir:./build/data/store-db}
 
 management:
   endpoints:
