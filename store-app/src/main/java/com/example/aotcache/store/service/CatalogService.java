@@ -1,14 +1,18 @@
 package com.example.aotcache.store.service;
 
+import static com.example.aotcache.store.domain.ProductStatus.ACTIVE;
+import static com.example.aotcache.store.domain.ProductStatus.DISCONTINUED;
+
 import com.example.aotcache.contract.CatalogPageResponse;
 import com.example.aotcache.contract.ExecutionBranch;
 import com.example.aotcache.contract.ProductDetailResponse;
 import com.example.aotcache.contract.ProductSort;
-import com.example.aotcache.contract.ProductStatus;
 import com.example.aotcache.contract.ProductSummaryResponse;
 import com.example.aotcache.store.domain.InventoryItemEntity;
 import com.example.aotcache.store.domain.ProductEntity;
+import com.example.aotcache.store.domain.ProductStatus;
 import com.example.aotcache.store.repository.InventoryRepository;
+import com.example.aotcache.store.repository.ProductCatalogProjection;
 import com.example.aotcache.store.repository.ProductRepository;
 import com.example.aotcache.store.web.BranchBusinessException;
 import com.example.aotcache.store.web.BranchResult;
@@ -97,7 +101,7 @@ public class CatalogService {
             int resolvedPage = page != null ? page : 0;
             int resolvedSize = size != null ? size : 20;
             Page<ProductEntity> productPage = productRepository.findFilteredProductsPage(
-                    ProductStatus.ACTIVE,
+                    ACTIVE,
                     upperCategory,
                     minPrice,
                     maxPrice,
@@ -106,7 +110,7 @@ public class CatalogService {
             totalElements = productPage.getTotalElements();
         } else {
             matchedProducts = productRepository.findFilteredProducts(
-                    ProductStatus.ACTIVE,
+                    ACTIVE,
                     upperCategory,
                     minPrice,
                     maxPrice,
@@ -132,25 +136,23 @@ public class CatalogService {
     }
 
     private BranchResult<CatalogPageResponse> browseFastHotList(Integer page, Integer size) {
-        List<ProductEntity> featuredProducts;
+        List<ProductCatalogProjection> featuredProjections;
         long totalElements;
         if (page != null || size != null) {
             int resolvedPage = page != null ? page : 0;
             int resolvedSize = size != null ? size : 20;
-            Page<ProductEntity> featuredPage = productRepository.findByFeaturedTrueAndStatus(
-                    ProductStatus.ACTIVE,
-                    PageRequest.of(resolvedPage, resolvedSize, POPULARITY_JPA_SORT));
-            featuredProducts = featuredPage.getContent();
+            Page<ProductCatalogProjection> featuredPage = productRepository.findFeaturedCatalogProjectionsPage(
+                    ACTIVE,
+                    PageRequest.of(resolvedPage, resolvedSize));
+            featuredProjections = featuredPage.getContent();
             totalElements = featuredPage.getTotalElements();
         } else {
-            featuredProducts = productRepository.findByFeaturedTrueAndStatusOrderBySkuAsc(ProductStatus.ACTIVE);
-            totalElements = featuredProducts.size();
+            featuredProjections = productRepository.findFeaturedCatalogProjections(ACTIVE);
+            totalElements = featuredProjections.size();
         }
 
-        Map<String, InventoryItemEntity> inventoryBySku = loadInventoryMap(featuredProducts);
-        List<ProductSummaryResponse> summaries = featuredProducts.stream()
-                .map(product -> toSummaryResponse(product, inventoryBySku.get(product.getSku())))
-                .sorted(POPULARITY_DESC_COMPARATOR)
+        List<ProductSummaryResponse> summaries = featuredProjections.stream()
+                .map(CatalogService::toSummaryResponse)
                 .toList();
 
         CatalogPageResponse response = new CatalogPageResponse(
@@ -177,14 +179,14 @@ public class CatalogService {
         int availableStock = inventory != null ? inventory.getAvailableQuantity() : 0;
         boolean lowStock = inventory == null || inventory.isLowStock();
 
-        if (product.getStatus() == ProductStatus.DISCONTINUED) {
+        if (product.getStatus() == DISCONTINUED) {
             ProductDetailResponse detail = new ProductDetailResponse(
                     product.getSku(),
                     product.getName(),
                     product.getDescription(),
                     product.getCategory(),
                     product.getUnitPrice(),
-                    product.getStatus(),
+                    toWireProductStatus(product.getStatus()),
                     product.isFeatured(),
                     product.getPopularityScore(),
                     availableStock,
@@ -199,7 +201,7 @@ public class CatalogService {
                 product.getDescription(),
                 product.getCategory(),
                 product.getUnitPrice(),
-                product.getStatus(),
+                toWireProductStatus(product.getStatus()),
                 product.isFeatured(),
                 product.getPopularityScore(),
                 availableStock,
@@ -220,6 +222,18 @@ public class CatalogService {
                         (first, second) -> first));
     }
 
+    private static ProductSummaryResponse toSummaryResponse(ProductCatalogProjection projection) {
+        return new ProductSummaryResponse(
+                projection.sku(),
+                projection.name(),
+                projection.category(),
+                projection.unitPrice(),
+                toWireProductStatus(projection.status()),
+                projection.featured(),
+                projection.popularityScore(),
+                projection.availableQuantity());
+    }
+
     private static ProductSummaryResponse toSummaryResponse(
             ProductEntity product,
             InventoryItemEntity inventory) {
@@ -229,10 +243,17 @@ public class CatalogService {
                 product.getName(),
                 product.getCategory(),
                 product.getUnitPrice(),
-                product.getStatus(),
+                toWireProductStatus(product.getStatus()),
                 product.isFeatured(),
                 product.getPopularityScore(),
                 availableStock);
+    }
+
+    private static com.example.aotcache.contract.ProductStatus toWireProductStatus(ProductStatus status) {
+        return switch (status) {
+            case ACTIVE -> com.example.aotcache.contract.ProductStatus.ACTIVE;
+            case DISCONTINUED -> com.example.aotcache.contract.ProductStatus.DISCONTINUED;
+        };
     }
 
     private static Sort toJpaSort(ProductSort sort) {
