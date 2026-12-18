@@ -9,9 +9,9 @@ import com.example.aotcache.contract.CustomerTier;
 import com.example.aotcache.contract.ExecutionBranch;
 import com.example.aotcache.contract.PriceQuoteRequest;
 import com.example.aotcache.contract.PriceQuoteResponse;
+import com.example.aotcache.contract.ProductStatus;
 import com.example.aotcache.contract.QuoteItemRequest;
 import com.example.aotcache.store.domain.ProductEntity;
-import com.example.aotcache.store.domain.ProductStatus;
 import com.example.aotcache.store.domain.PromoCodeEntity;
 import com.example.aotcache.store.repository.ProductRepository;
 import com.example.aotcache.store.repository.PromoCodeRepository;
@@ -54,6 +54,7 @@ class PricingServiceTest {
                 "Gaming mouse",
                 new BigDecimal("50.00"),
                 new BigDecimal("0.200"),
+                900,
                 true,
                 ProductStatus.ACTIVE,
                 List.of(),
@@ -67,6 +68,7 @@ class PricingServiceTest {
                 "Braided cable",
                 new BigDecimal("20.00"),
                 new BigDecimal("0.080"),
+                600,
                 false,
                 ProductStatus.ACTIVE,
                 List.of(),
@@ -261,6 +263,7 @@ class PricingServiceTest {
                 "Discontinued",
                 new BigDecimal("30.00"),
                 new BigDecimal("0.100"),
+                150,
                 false,
                 ProductStatus.DISCONTINUED,
                 List.of("SKU-FIFTY"),
