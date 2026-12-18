@@ -210,6 +210,7 @@ class H2StartupWipeAndSeedIntegrationTest {
             assertThat(replacement.getStatus()).isEqualTo(ProductStatus.ACTIVE);
         }
 
+        // Inventory distribution check (ample, low-stock alert, scarce partial, zero-stock)
         assertThat(inventoryRepository.count()).isEqualTo(TOTAL_PRODUCT_COUNT);
         assertThat(inventoryRepository.countAmpleStockItems()).isEqualTo(189L);
         assertThat(inventoryRepository.countLowStockNonZeroItems()).isEqualTo(21L);

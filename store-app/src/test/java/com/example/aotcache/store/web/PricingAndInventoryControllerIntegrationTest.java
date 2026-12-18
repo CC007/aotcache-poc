@@ -59,9 +59,9 @@ class PricingAndInventoryControllerIntegrationTest {
 
     @Test
     void postPricingQuoteStandardBranchReturns200WithExactBigDecimalTotals() {
-        ProductEntity product = productRepository.findBySku("SKU-0001").orElseThrow();
+        ProductEntity product = productRepository.findBySku(StoreDataSeeder.SEED_ACTIVE_SKU).orElseThrow();
         int quantity = 2;
-        BigDecimal expectedSubtotal = product.getBasePrice()
+        BigDecimal expectedSubtotal = product.getUnitPrice()
                 .multiply(BigDecimal.valueOf(quantity))
                 .setScale(2, RoundingMode.HALF_UP);
         BigDecimal expectedShipping = expectedSubtotal.compareTo(new BigDecimal("100.00")) >= 0
@@ -75,7 +75,7 @@ class PricingAndInventoryControllerIntegrationTest {
                 "cust-std-101",
                 CustomerTier.STANDARD,
                 null,
-                List.of(new QuoteItemRequest("SKU-0001", quantity)));
+                List.of(new QuoteItemRequest(StoreDataSeeder.SEED_ACTIVE_SKU, quantity)));
 
         ResponseEntity<PriceQuoteResponse> response =
                 restTemplate.postForEntity(ApiHeaders.PRICING_QUOTE_PATH, request, PriceQuoteResponse.class);
@@ -103,8 +103,8 @@ class PricingAndInventoryControllerIntegrationTest {
 
     @Test
     void postPricingQuoteVipTierBranchAppliesLoyaltyDiscountAndFreeShipping() {
-        ProductEntity product = productRepository.findBySku("SKU-0002").orElseThrow();
-        BigDecimal expectedSubtotal = product.getBasePrice().setScale(2, RoundingMode.HALF_UP);
+        ProductEntity product = productRepository.findBySku(StoreDataSeeder.SEED_SECONDARY_ACTIVE_SKU).orElseThrow();
+        BigDecimal expectedSubtotal = product.getUnitPrice().setScale(2, RoundingMode.HALF_UP);
         BigDecimal expectedTierDiscount = expectedSubtotal.multiply(new BigDecimal("0.10"))
                 .setScale(2, RoundingMode.HALF_UP);
         BigDecimal discounted = expectedSubtotal.subtract(expectedTierDiscount);
@@ -116,7 +116,7 @@ class PricingAndInventoryControllerIntegrationTest {
                 "cust-vip-202",
                 CustomerTier.VIP,
                 null,
-                List.of(new QuoteItemRequest("SKU-0002", 1)));
+                List.of(new QuoteItemRequest(StoreDataSeeder.SEED_SECONDARY_ACTIVE_SKU, 1)));
 
         ResponseEntity<PriceQuoteResponse> vipResponse =
                 restTemplate.postForEntity(ApiHeaders.PRICING_QUOTE_PATH, vipRequest, PriceQuoteResponse.class);
@@ -139,7 +139,7 @@ class PricingAndInventoryControllerIntegrationTest {
     void postPricingQuoteBulkDiscountBranchAppliesQuantityBreak() {
         ProductEntity product = productRepository.findBySku("SKU-0003").orElseThrow();
         int quantity = 10;
-        BigDecimal expectedSubtotal = product.getBasePrice()
+        BigDecimal expectedSubtotal = product.getUnitPrice()
                 .multiply(BigDecimal.valueOf(quantity))
                 .setScale(2, RoundingMode.HALF_UP);
         BigDecimal expectedBulkDiscount = expectedSubtotal.multiply(new BigDecimal("0.12"))
@@ -178,7 +178,7 @@ class PricingAndInventoryControllerIntegrationTest {
     void postPricingQuotePromoAppliedAndPromoRejectedBranches() {
         ProductEntity product = productRepository.findBySku("SKU-0004").orElseThrow();
         int quantity = 4;
-        BigDecimal expectedSubtotal = product.getBasePrice()
+        BigDecimal expectedSubtotal = product.getUnitPrice()
                 .multiply(BigDecimal.valueOf(quantity))
                 .setScale(2, RoundingMode.HALF_UP);
         assertThat(expectedSubtotal).isGreaterThanOrEqualTo(new BigDecimal("100.00"));
@@ -231,7 +231,7 @@ class PricingAndInventoryControllerIntegrationTest {
                 "cust-promo-404",
                 CustomerTier.VIP,
                 "HIGHROLLER100",
-                List.of(new QuoteItemRequest("SKU-0001", 1)));
+                List.of(new QuoteItemRequest(StoreDataSeeder.SEED_ACTIVE_SKU, 1)));
 
         ResponseEntity<ApiErrorResponse> minSpendResp =
                 restTemplate.postForEntity(ApiHeaders.PRICING_QUOTE_PATH, underMinSpendReq, ApiErrorResponse.class);
@@ -262,12 +262,12 @@ class PricingAndInventoryControllerIntegrationTest {
     void getInventoryStatusExercisesInStockAndLowStockAlertBranches() {
         // Healthy stock SKU -> INVENTORY_IN_STOCK
         ResponseEntity<InventoryStatusResponse> inStockResp =
-                restTemplate.getForEntity("/api/inventory/SKU-0001", InventoryStatusResponse.class);
+                restTemplate.getForEntity("/api/inventory/SKU-0003", InventoryStatusResponse.class);
         assertThat(inStockResp.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(inStockResp.getHeaders().getFirst(ApiHeaders.EXECUTION_BRANCH))
                 .isEqualTo(ExecutionBranch.INVENTORY_IN_STOCK.headerValue());
         assertThat(inStockResp.getBody()).isNotNull();
-        assertThat(inStockResp.getBody().sku()).isEqualTo("SKU-0001");
+        assertThat(inStockResp.getBody().sku()).isEqualTo("SKU-0003");
         assertThat(inStockResp.getBody().lowStockAlert()).isFalse();
         assertThat(inStockResp.getBody().availableQuantity())
                 .isGreaterThan(inStockResp.getBody().scarcityThreshold());
