@@ -25,7 +25,8 @@ import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.stereotype.Repository;
 
 @DataJpaTest(properties = {
-        "spring.datasource.url=jdbc:h2:mem:datajpatest;DB_CLOSE_DELAY=-1"
+        "spring.datasource.url=jdbc:h2:mem:datajpatest;DB_CLOSE_DELAY=-1",
+        "spring.jpa.hibernate.ddl-auto=create-drop"
 })
 class StoreJpaRepositoriesSliceTest {
 

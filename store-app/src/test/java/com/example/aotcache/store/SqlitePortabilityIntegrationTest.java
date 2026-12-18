@@ -6,6 +6,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import com.example.aotcache.contract.CustomerTier;
 import com.example.aotcache.contract.OrderStatus;
 import com.example.aotcache.contract.ProductStatus;
+import com.example.aotcache.dbsetup.StoreDatabaseConfig;
+import com.example.aotcache.dbsetup.StoreDatabasePreparer;
 import com.example.aotcache.store.domain.InventoryItemEntity;
 import com.example.aotcache.store.domain.OrderEntity;
 import com.example.aotcache.store.domain.OrderItemEntity;
@@ -14,8 +16,6 @@ import com.example.aotcache.store.repository.InventoryRepository;
 import com.example.aotcache.store.repository.OrderRepository;
 import com.example.aotcache.store.repository.ProductRepository;
 import com.example.aotcache.store.repository.PromoCodeRepository;
-import com.example.aotcache.store.seed.StoreDataSeeder;
-import com.example.aotcache.store.seed.StoreDatabasePreparer;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.math.BigDecimal;
@@ -52,21 +52,14 @@ class SqlitePortabilityIntegrationTest {
             throw new UncheckedIOException(ex);
         }
 
-        String jdbcUrl = "jdbc:sqlite:" + sqliteFile.toAbsolutePath();
-        StoreDatabasePreparer.prepareDatabase(
-                sqliteDir,
-                "--spring.datasource.url=" + jdbcUrl,
-                "--spring.datasource.driver-class-name=org.sqlite.JDBC",
-                "--spring.datasource.username=",
-                "--spring.datasource.password=",
-                "--spring.datasource.hikari.maximum-pool-size=1",
-                "--spring.jpa.database-platform=org.hibernate.community.dialect.SQLiteDialect");
+        StoreDatabaseConfig sqliteConfig = StoreDatabaseConfig.forSqliteFile(sqliteDir, sqliteFile);
+        StoreDatabasePreparer.prepare(sqliteConfig);
 
         registry.add("store.db.dir", () -> sqliteDir.toAbsolutePath().toString());
-        registry.add("spring.datasource.url", () -> jdbcUrl);
-        registry.add("spring.datasource.driver-class-name", () -> "org.sqlite.JDBC");
-        registry.add("spring.datasource.username", () -> "");
-        registry.add("spring.datasource.password", () -> "");
+        registry.add("spring.datasource.url", sqliteConfig::jdbcUrl);
+        registry.add("spring.datasource.driver-class-name", sqliteConfig::driverClassName);
+        registry.add("spring.datasource.username", sqliteConfig::username);
+        registry.add("spring.datasource.password", sqliteConfig::password);
         registry.add("spring.datasource.hikari.maximum-pool-size", () -> "1");
         registry.add("spring.jpa.database-platform", () -> "org.hibernate.community.dialect.SQLiteDialect");
     }
@@ -88,10 +81,10 @@ class SqlitePortabilityIntegrationTest {
         assertThat(Files.exists(sqliteFile)).isTrue();
         assertThat(Files.size(sqliteFile)).isGreaterThan(4_096L);
 
-        assertThat(productRepository.count()).isEqualTo(StoreDataSeeder.TOTAL_PRODUCT_COUNT);
-        assertThat(inventoryRepository.count()).isEqualTo(StoreDataSeeder.TOTAL_PRODUCT_COUNT);
-        assertThat(promoCodeRepository.count()).isEqualTo(9L);
-        assertThat(orderRepository.count()).isGreaterThanOrEqualTo(10L);
+        assertThat(productRepository.count()).isEqualTo(StoreDatabasePreparer.TOTAL_PRODUCT_COUNT);
+        assertThat(inventoryRepository.count()).isEqualTo(StoreDatabasePreparer.TOTAL_PRODUCT_COUNT);
+        assertThat(promoCodeRepository.count()).isEqualTo(StoreDatabasePreparer.SEED_PROMO_CODE_COUNT);
+        assertThat(orderRepository.count()).isGreaterThanOrEqualTo(StoreDatabasePreparer.SEED_ORDER_COUNT);
 
         Page<ProductEntity> gamingProducts = productRepository.findFilteredProductsPage(
                 ProductStatus.ACTIVE,
@@ -136,7 +129,7 @@ class SqlitePortabilityIntegrationTest {
                 Instant.parse("2026-03-01T15:05:00Z"));
         order.addItem(new OrderItemEntity(
                 UUID.randomUUID().toString(),
-                StoreDataSeeder.SEED_ACTIVE_SKU,
+                StoreDatabasePreparer.SEED_ACTIVE_SKU,
                 "Apex Noise-Canceling Headphones #1",
                 2,
                 new BigDecimal("100.00"),
