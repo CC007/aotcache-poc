@@ -179,14 +179,8 @@ public class OrderService {
                 throw insufficientStockException(line.sku(), line.quantity(), availableBefore);
             }
 
-            inventoryItem.setAvailableQuantity(availableBefore - line.quantity());
-            inventoryItem.setUpdatedAt(now);
+            inventoryItem.deductAvailableStock(line.quantity(), now);
             inventoryRepository.saveAndFlush(inventoryItem);
-        }
-
-        if (appliedPromo != null) {
-            appliedPromo.setCurrentUses(appliedPromo.getCurrentUses() + 1);
-            promoCodeRepository.save(appliedPromo);
         }
 
         // 3. Calculate discounts, shipping, tax, grand total, and loyalty points
