@@ -58,7 +58,10 @@ public enum StoreDatabasePreparer {
         List<String> runArgs = new ArrayList<>();
         if (extraArgs != null) {
             for (String arg : extraArgs) {
-                if (arg != null && !PREPARE_DB_ARG.equals(arg)) {
+                if (arg != null
+                        && !PREPARE_DB_ARG.equals(arg)
+                        && !arg.startsWith(STORE_DB_DIR_PREFIX)
+                        && !arg.startsWith(STORE_DATA_DIR_PREFIX)) {
                     runArgs.add(arg);
                 }
             }

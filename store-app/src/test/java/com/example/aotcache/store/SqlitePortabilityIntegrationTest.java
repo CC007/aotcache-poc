@@ -15,6 +15,7 @@ import com.example.aotcache.store.repository.OrderRepository;
 import com.example.aotcache.store.repository.ProductRepository;
 import com.example.aotcache.store.repository.PromoCodeRepository;
 import com.example.aotcache.store.seed.StoreDataSeeder;
+import com.example.aotcache.store.seed.StoreDatabasePreparer;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.math.BigDecimal;
@@ -40,22 +41,29 @@ class SqlitePortabilityIntegrationTest {
     @TempDir
     static Path sqliteDir;
 
-    private static Path staleSqliteFile;
+    private static Path sqliteFile;
 
     @DynamicPropertySource
     static void registerSqliteProperties(DynamicPropertyRegistry registry) {
+        sqliteFile = sqliteDir.resolve("retail.sqlite");
         try {
-            staleSqliteFile = sqliteDir.resolve("retail.sqlite");
-            Files.writeString(staleSqliteFile, "NOT_A_VALID_SQLITE_HEADER", StandardCharsets.UTF_8);
+            Files.writeString(sqliteFile, "NOT_A_VALID_SQLITE_HEADER", StandardCharsets.UTF_8);
         } catch (IOException ex) {
             throw new UncheckedIOException(ex);
         }
 
+        String jdbcUrl = "jdbc:sqlite:" + sqliteFile.toAbsolutePath();
+        StoreDatabasePreparer.prepareDatabase(
+                sqliteDir,
+                "--spring.datasource.url=" + jdbcUrl,
+                "--spring.datasource.driver-class-name=org.sqlite.JDBC",
+                "--spring.datasource.username=",
+                "--spring.datasource.password=",
+                "--spring.datasource.hikari.maximum-pool-size=1",
+                "--spring.jpa.database-platform=org.hibernate.community.dialect.SQLiteDialect");
+
         registry.add("store.db.dir", () -> sqliteDir.toAbsolutePath().toString());
-        registry.add("store.db.clean-on-startup", () -> "true");
-        registry.add(
-                "spring.datasource.url",
-                () -> "jdbc:sqlite:" + sqliteDir.resolve("retail.sqlite").toAbsolutePath());
+        registry.add("spring.datasource.url", () -> jdbcUrl);
         registry.add("spring.datasource.driver-class-name", () -> "org.sqlite.JDBC");
         registry.add("spring.datasource.username", () -> "");
         registry.add("spring.datasource.password", () -> "");
@@ -76,9 +84,9 @@ class SqlitePortabilityIntegrationTest {
     private OrderRepository orderRepository;
 
     @Test
-    void bootsCleanlyAndSeedsIdenticalDatasetOnSqliteViaConfigurationAlone() throws IOException {
-        assertThat(Files.exists(staleSqliteFile)).isTrue();
-        assertThat(Files.size(staleSqliteFile)).isGreaterThan(4_096L);
+    void bootsCleanlyAgainstPreSeededSqliteDatabaseViaConfigurationAlone() throws IOException {
+        assertThat(Files.exists(sqliteFile)).isTrue();
+        assertThat(Files.size(sqliteFile)).isGreaterThan(4_096L);
 
         assertThat(productRepository.count()).isEqualTo(StoreDataSeeder.TOTAL_PRODUCT_COUNT);
         assertThat(inventoryRepository.count()).isEqualTo(StoreDataSeeder.TOTAL_PRODUCT_COUNT);

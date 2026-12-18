@@ -14,6 +14,7 @@ import com.example.aotcache.store.repository.OrderRepository;
 import com.example.aotcache.store.repository.ProductRepository;
 import com.example.aotcache.store.repository.PromoCodeRepository;
 import com.example.aotcache.store.seed.StoreDataSeeder;
+import com.example.aotcache.store.seed.StoreDatabasePreparer;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.math.BigDecimal;
@@ -45,14 +46,14 @@ class H2StartupWipeAndSeedIntegrationTest {
     @TempDir
     static Path tempDbDir;
 
-    private static Path staleH2File;
+    private static Path h2DbFile;
     private static Path staleNestedMarker;
 
     @DynamicPropertySource
     static void registerProperties(DynamicPropertyRegistry registry) {
         try {
-            staleH2File = tempDbDir.resolve("retail.mv.db");
-            Files.writeString(staleH2File, "CORRUPTED_PRE_EXISTING_H2_DATA", StandardCharsets.UTF_8);
+            h2DbFile = tempDbDir.resolve("retail.mv.db");
+            Files.writeString(h2DbFile, "CORRUPTED_PRE_EXISTING_H2_DATA", StandardCharsets.UTF_8);
 
             Path nested = Files.createDirectories(tempDbDir.resolve("stale-subdir"));
             staleNestedMarker = nested.resolve("leftover.trace.db");
@@ -61,8 +62,10 @@ class H2StartupWipeAndSeedIntegrationTest {
             throw new UncheckedIOException(ex);
         }
 
+        // Pre-run preparation step wipes stale files and seeds the DB BEFORE store-app boots.
+        StoreDatabasePreparer.prepareDatabase(tempDbDir);
+
         registry.add("store.db.dir", () -> tempDbDir.toAbsolutePath().toString());
-        registry.add("store.db.clean-on-startup", () -> "true");
     }
 
     @Autowired
@@ -84,15 +87,15 @@ class H2StartupWipeAndSeedIntegrationTest {
     private ApplicationContext applicationContext;
 
     @Test
-    void wipesStaleFilesBeforeDataSourceInitAndCreatesFreshFileBackedH2Db() throws IOException {
+    void preparerWipesStaleFilesAndCreatesFreshFileBackedH2DbBeforeAppBoot() throws IOException {
         assertThat(Files.exists(staleNestedMarker))
-                .as("Pre-existing stale marker file should have been wiped before DataSource startup")
+                .as("Pre-existing stale marker file should have been wiped by StoreDatabasePreparer before app boot")
                 .isFalse();
 
-        assertThat(Files.exists(staleH2File))
-                .as("Fresh file-backed H2 retail.mv.db should have been created by H2")
+        assertThat(Files.exists(h2DbFile))
+                .as("Fresh file-backed H2 retail.mv.db should have been created during pre-run preparation")
                 .isTrue();
-        assertThat(Files.size(staleH2File))
+        assertThat(Files.size(h2DbFile))
                 .as("Initialized H2 database file should be significantly larger than the corrupted 30-byte placeholder")
                 .isGreaterThan(4_096L);
 
@@ -196,42 +199,70 @@ class H2StartupWipeAndSeedIntegrationTest {
     }
 
     @Test
-    void contextRestartWipesMutatedDatabaseStateAndRestoresCleanDeterministicSeed(@TempDir Path restartDbDir)
+    void storeAppStartupDoesNotWipeOrSeedByItselfWhileStoreDatabasePreparerResetsCleanly(@TempDir Path lifecycleDbDir)
             throws IOException {
-        Path staleMarker = restartDbDir.resolve("stale-before-first-boot.tmp");
-        Files.writeString(staleMarker, "stale", StandardCharsets.UTF_8);
+        // 1. Starting store-app on an empty directory does NOT wipe markers or seed data on startup
+        Path untouchedMarker = lifecycleDbDir.resolve("untouched-on-normal-boot.txt");
+        Files.writeString(untouchedMarker, "keep", StandardCharsets.UTF_8);
 
+        try (ConfigurableApplicationContext emptyRun = new SpringApplicationBuilder(StoreApplication.class)
+                .web(WebApplicationType.NONE)
+                .run("--store.db.dir=" + lifecycleDbDir.toAbsolutePath())) {
+            assertThat(Files.exists(untouchedMarker))
+                    .as("Normal store-app boot must not waste startup time wiping directory files")
+                    .isTrue();
+            assertThat(emptyRun.getBean(ProductRepository.class).count())
+                    .as("Normal store-app boot must not run StoreDataSeeder during startup")
+                    .isZero();
+        }
+
+        // 2. Running StoreDatabasePreparer wipes stale files and populates the deterministic dataset
+        StoreApplication.main(new String[] {
+            StoreDatabasePreparer.PREPARE_DB_ARG,
+            "--store.db.dir=" + lifecycleDbDir.toAbsolutePath()
+        });
+        assertThat(Files.exists(untouchedMarker)).isFalse();
+
+        // 3. Starting store-app now reads the pre-populated dataset and preserves mutations across restarts
         try (ConfigurableApplicationContext firstRun = new SpringApplicationBuilder(StoreApplication.class)
                 .web(WebApplicationType.NONE)
-                .run(
-                        "--store.db.dir=" + restartDbDir.toAbsolutePath(),
-                        "--store.db.clean-on-startup=true",
-                        "--store.db.seed-on-startup=true")) {
-            assertThat(Files.exists(staleMarker)).isFalse();
+                .run("--store.db.dir=" + lifecycleDbDir.toAbsolutePath())) {
             InventoryRepository invRepo = firstRun.getBean(InventoryRepository.class);
             ProductRepository prodRepo = firstRun.getBean(ProductRepository.class);
 
+            assertThat(prodRepo.count()).isEqualTo(StoreDataSeeder.TOTAL_PRODUCT_COUNT);
+
             InventoryItemEntity item = invRepo.findBySku(StoreDataSeeder.SEED_ACTIVE_SKU).orElseThrow();
-            item.setAvailableQuantity(1);
+            int reserved = item.reserveUpTo(99_999, false, Instant.parse("2026-03-01T12:00:00Z"));
+            assertThat(reserved).isEqualTo(99_999);
             invRepo.saveAndFlush(item);
 
             prodRepo.deleteById(prodRepo.findBySku("SKU-0050").orElseThrow().getId());
             assertThat(prodRepo.count()).isEqualTo(StoreDataSeeder.TOTAL_PRODUCT_COUNT - 1);
         }
 
-        // Write an extra stale file between runs and restart against the same directory
-        Path betweenRunsMarker = restartDbDir.resolve("leftover.lock.db");
-        Files.writeString(betweenRunsMarker, "leftover", StandardCharsets.UTF_8);
-
-        try (ConfigurableApplicationContext secondRun = new SpringApplicationBuilder(StoreApplication.class)
+        try (ConfigurableApplicationContext restartWithoutPrep = new SpringApplicationBuilder(StoreApplication.class)
                 .web(WebApplicationType.NONE)
-                .run(
-                        "--store.db.dir=" + restartDbDir.toAbsolutePath(),
-                        "--store.db.clean-on-startup=true",
-                        "--store.db.seed-on-startup=true")) {
-            assertThat(Files.exists(betweenRunsMarker)).isFalse();
-            InventoryRepository invRepo = secondRun.getBean(InventoryRepository.class);
-            ProductRepository prodRepo = secondRun.getBean(ProductRepository.class);
+                .run("--store.db.dir=" + lifecycleDbDir.toAbsolutePath())) {
+            InventoryRepository invRepo = restartWithoutPrep.getBean(InventoryRepository.class);
+            ProductRepository prodRepo = restartWithoutPrep.getBean(ProductRepository.class);
+
+            assertThat(prodRepo.count()).isEqualTo(StoreDataSeeder.TOTAL_PRODUCT_COUNT - 1);
+            assertThat(invRepo.findBySku(StoreDataSeeder.SEED_ACTIVE_SKU).orElseThrow().getAvailableQuantity())
+                    .isEqualTo(1);
+        }
+
+        // 4. Re-running StoreDatabasePreparer before a new benchmark/test run wipes mutations and restores the seed
+        Path betweenRunsMarker = lifecycleDbDir.resolve("leftover.lock.db");
+        Files.writeString(betweenRunsMarker, "leftover", StandardCharsets.UTF_8);
+        StoreDatabasePreparer.prepareDatabase(lifecycleDbDir);
+        assertThat(Files.exists(betweenRunsMarker)).isFalse();
+
+        try (ConfigurableApplicationContext freshRun = new SpringApplicationBuilder(StoreApplication.class)
+                .web(WebApplicationType.NONE)
+                .run("--store.db.dir=" + lifecycleDbDir.toAbsolutePath())) {
+            InventoryRepository invRepo = freshRun.getBean(InventoryRepository.class);
+            ProductRepository prodRepo = freshRun.getBean(ProductRepository.class);
 
             assertThat(prodRepo.count()).isEqualTo(StoreDataSeeder.TOTAL_PRODUCT_COUNT);
             assertThat(invRepo.findBySku(StoreDataSeeder.SEED_ACTIVE_SKU).orElseThrow().getAvailableQuantity())

@@ -39,4 +39,14 @@ class LocalhostShutdownFilterConfigTest {
         filter.doFilter(remoteAttempt, remoteResponse, new MockFilterChain());
         assertThat(remoteResponse.getStatus()).isEqualTo(HttpStatus.FORBIDDEN.value());
     }
+
+    @Test
+    void isLoopbackRecognizesIpv4AndIpv6LoopbackAndRejectsRemoteOrBlank() {
+        assertThat(LocalhostShutdownFilterConfig.isLoopback("127.0.0.1")).isTrue();
+        assertThat(LocalhostShutdownFilterConfig.isLoopback("::1")).isTrue();
+        assertThat(LocalhostShutdownFilterConfig.isLoopback("0:0:0:0:0:0:0:1")).isTrue();
+        assertThat(LocalhostShutdownFilterConfig.isLoopback("203.0.113.42")).isFalse();
+        assertThat(LocalhostShutdownFilterConfig.isLoopback("")).isFalse();
+        assertThat(LocalhostShutdownFilterConfig.isLoopback(null)).isFalse();
+    }
 }

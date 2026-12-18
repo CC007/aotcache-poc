@@ -12,19 +12,20 @@ import com.example.aotcache.store.domain.OrderItemEntity;
 import com.example.aotcache.store.domain.ProductEntity;
 import com.example.aotcache.store.domain.PromoCodeEntity;
 import jakarta.persistence.EntityManager;
+import java.lang.reflect.Method;
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.util.Arrays;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
+import org.springframework.stereotype.Repository;
 
 @DataJpaTest(properties = {
-        "spring.datasource.url=jdbc:h2:mem:datajpatest;DB_CLOSE_DELAY=-1",
-        "store.db.clean-on-startup=false",
-        "store.db.seed-on-startup=false"
+        "spring.datasource.url=jdbc:h2:mem:datajpatest;DB_CLOSE_DELAY=-1"
 })
 class StoreJpaRepositoriesSliceTest {
 
@@ -42,6 +43,29 @@ class StoreJpaRepositoriesSliceTest {
 
     @Autowired
     private EntityManager entityManager;
+
+    @Test
+    void repositoriesAreExplicitlyAnnotatedWithRepositoryAndEntitiesExposeNoPublicSetters() {
+        assertThat(ProductRepository.class.isAnnotationPresent(Repository.class)).isTrue();
+        assertThat(InventoryRepository.class.isAnnotationPresent(Repository.class)).isTrue();
+        assertThat(PromoCodeRepository.class.isAnnotationPresent(Repository.class)).isTrue();
+        assertThat(OrderRepository.class.isAnnotationPresent(Repository.class)).isTrue();
+
+        for (Class<?> entityType : List.of(
+                ProductEntity.class,
+                InventoryItemEntity.class,
+                PromoCodeEntity.class,
+                OrderEntity.class,
+                OrderItemEntity.class)) {
+            List<String> publicSetters = Arrays.stream(entityType.getMethods())
+                    .map(Method::getName)
+                    .filter(name -> name.startsWith("set"))
+                    .toList();
+            assertThat(publicSetters)
+                    .as("%s should expose zero public setter methods", entityType.getSimpleName())
+                    .isEmpty();
+        }
+    }
 
     @Test
     void persistsAndQueriesProductInventoryPromoAndOrderEntities() {
