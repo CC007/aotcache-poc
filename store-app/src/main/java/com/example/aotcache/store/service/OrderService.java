@@ -1,18 +1,18 @@
 package com.example.aotcache.store.service;
 
-import com.example.aotcache.contract.ContractJsonMapper;
+import com.example.aotcache.contract.ContractJson;
 import com.example.aotcache.contract.CreateOrderRequest;
+import com.example.aotcache.contract.CustomerTier;
 import com.example.aotcache.contract.ExecutionBranch;
 import com.example.aotcache.contract.OrderItemRequest;
 import com.example.aotcache.contract.OrderLineResponse;
 import com.example.aotcache.contract.OrderResponse;
-import com.example.aotcache.store.domain.CustomerOrderEntity;
-import com.example.aotcache.store.domain.CustomerTier;
+import com.example.aotcache.contract.OrderStatus;
+import com.example.aotcache.contract.ProductStatus;
 import com.example.aotcache.store.domain.InventoryItemEntity;
-import com.example.aotcache.store.domain.OrderLineEntity;
-import com.example.aotcache.store.domain.OrderStatus;
+import com.example.aotcache.store.domain.OrderEntity;
+import com.example.aotcache.store.domain.OrderItemEntity;
 import com.example.aotcache.store.domain.ProductEntity;
-import com.example.aotcache.store.domain.ProductStatus;
 import com.example.aotcache.store.domain.PromoCodeEntity;
 import com.example.aotcache.store.repository.InventoryRepository;
 import com.example.aotcache.store.repository.OrderRepository;
@@ -80,7 +80,7 @@ public class OrderService {
                 productRepository,
                 inventoryRepository,
                 promoCodeRepository,
-                ContractJsonMapper.shared(),
+                ContractJson.mapper(),
                 Clock.systemUTC());
     }
 
@@ -111,7 +111,7 @@ public class OrderService {
 
         // 1. Idempotent replay check before payload validation or mutating inventory
         if (idempotencyKey != null) {
-            CustomerOrderEntity existing = orderRepository.findByIdempotencyKey(idempotencyKey).orElse(null);
+            OrderEntity existing = orderRepository.findByIdempotencyKey(idempotencyKey).orElse(null);
             if (existing != null) {
                 OrderResponse replayResponse = resolveReplayResponse(existing);
                 return BranchResult.of(ExecutionBranch.ORDER_IDEMPOTENT_REPLAY, replayResponse);
@@ -149,7 +149,7 @@ public class OrderService {
 
         for (NormalizedOrderLine line : validated.lines()) {
             ProductEntity product = productsBySku.get(line.sku());
-            BigDecimal unitPrice = scaleMoney(product.getBasePrice());
+            BigDecimal unitPrice = scaleMoney(product.getUnitPrice());
             BigDecimal lineTotal = scaleMoney(unitPrice.multiply(BigDecimal.valueOf(line.quantity())));
             subtotal = subtotal.add(lineTotal);
             totalQuantity = Math.addExact(totalQuantity, line.quantity());
@@ -189,29 +189,26 @@ public class OrderService {
         }
 
         // 3. Calculate discounts, shipping, tax, grand total, and loyalty points
-        com.example.aotcache.contract.CustomerTier contractTier = validated.customerTier();
-        boolean expedited = validated.expeditedShipping() || contractTier.isVipOrHigher();
+        CustomerTier customerTier = validated.customerTier();
+        boolean expedited = validated.expeditedShipping() || customerTier.isVipOrHigher();
 
-        BigDecimal discountTotal = computeOrderDiscount(appliedPromo, contractTier, subtotal, totalQuantity);
+        BigDecimal discountTotal = computeOrderDiscount(appliedPromo, customerTier, subtotal, totalQuantity);
         BigDecimal discountedSubtotal = scaleMoney(subtotal.subtract(discountTotal));
-        BigDecimal shippingFee = computeOrderShippingFee(contractTier, validated.expeditedShipping(), discountedSubtotal);
+        BigDecimal shippingFee = computeOrderShippingFee(customerTier, validated.expeditedShipping(), discountedSubtotal);
         BigDecimal taxAmount = scaleMoney(discountedSubtotal.multiply(PricingService.TAX_RATE));
         BigDecimal grandTotal = scaleMoney(discountedSubtotal.add(shippingFee).add(taxAmount));
-        int loyaltyPointsEarned = computeLoyaltyPoints(contractTier, expedited, discountedSubtotal);
+        int loyaltyPointsEarned = computeLoyaltyPoints(customerTier, expedited, discountedSubtotal);
 
         String orderId = "ORD-" + UUID.randomUUID();
-        com.example.aotcache.contract.OrderStatus contractStatus = expedited
-                ? com.example.aotcache.contract.OrderStatus.EXPEDITED_VIP
-                : com.example.aotcache.contract.OrderStatus.CONFIRMED;
-        OrderStatus domainStatus = expedited ? OrderStatus.EXPEDITED : OrderStatus.CREATED;
+        OrderStatus orderStatus = expedited ? OrderStatus.EXPEDITED_VIP : OrderStatus.CONFIRMED;
 
         OrderResponse createdResponse = new OrderResponse(
                 orderId,
                 idempotencyKey,
                 false,
                 validated.customerId(),
-                contractTier,
-                contractStatus,
+                customerTier,
+                orderStatus,
                 expedited,
                 loyaltyPointsEarned,
                 lineResponses,
@@ -224,11 +221,11 @@ public class OrderService {
 
         String cachedPayload = serializeCachedPayload(createdResponse);
 
-        CustomerOrderEntity orderEntity = new CustomerOrderEntity(
+        OrderEntity orderEntity = new OrderEntity(
                 orderId,
                 validated.customerId(),
-                toDomainTier(contractTier),
-                domainStatus,
+                customerTier,
+                orderStatus,
                 expedited,
                 idempotencyKey,
                 appliedPromo != null ? appliedPromo.getCode() : null,
@@ -242,7 +239,7 @@ public class OrderService {
                 now);
 
         for (OrderLineResponse line : lineResponses) {
-            orderEntity.addLine(new OrderLineEntity(
+            orderEntity.addItem(new OrderItemEntity(
                     UUID.randomUUID().toString(),
                     line.sku(),
                     line.productName(),
@@ -266,7 +263,7 @@ public class OrderService {
             return Optional.empty();
         }
 
-        return orderRepository.findWithLinesById(orderId)
+        return orderRepository.findWithItemsById(orderId)
                 .map(order -> {
                     OrderResponse response = toOrderResponse(order, false);
                     ExecutionBranch branch = order.isExpedited()
@@ -342,9 +339,9 @@ public class OrderService {
             }
         }
 
-        com.example.aotcache.contract.CustomerTier tier = request.customerTier() != null
+        CustomerTier tier = request.customerTier() != null
                 ? request.customerTier()
-                : com.example.aotcache.contract.CustomerTier.STANDARD;
+                : CustomerTier.STANDARD;
         String promoCode = normalizeOptional(request.promoCode());
 
         return new ValidatedOrderInput(
@@ -409,7 +406,7 @@ public class OrderService {
 
     private static BigDecimal computeOrderDiscount(
             PromoCodeEntity promo,
-            com.example.aotcache.contract.CustomerTier tier,
+            CustomerTier tier,
             BigDecimal subtotal,
             int totalQuantity) {
         if (promo != null) {
@@ -433,7 +430,7 @@ public class OrderService {
         }
 
         if (tier.isVipOrHigher()) {
-            BigDecimal tierRate = tier == com.example.aotcache.contract.CustomerTier.PLATINUM
+            BigDecimal tierRate = tier == CustomerTier.PLATINUM
                     ? PricingService.PLATINUM_DISCOUNT_RATE
                     : PricingService.VIP_DISCOUNT_RATE;
             return scaleMoney(subtotal.multiply(tierRate));
@@ -443,7 +440,7 @@ public class OrderService {
     }
 
     private static BigDecimal computeOrderShippingFee(
-            com.example.aotcache.contract.CustomerTier tier,
+            CustomerTier tier,
             boolean expeditedShipping,
             BigDecimal discountedSubtotal) {
         if (tier.isVipOrHigher()) {
@@ -459,18 +456,18 @@ public class OrderService {
     }
 
     private static int computeLoyaltyPoints(
-            com.example.aotcache.contract.CustomerTier tier,
+            CustomerTier tier,
             boolean expedited,
             BigDecimal discountedSubtotal) {
         int baseDollars = Math.max(0, discountedSubtotal.setScale(0, RoundingMode.DOWN).intValue());
         if (!expedited) {
             return baseDollars;
         }
-        int multiplier = tier == com.example.aotcache.contract.CustomerTier.PLATINUM ? 3 : 2;
+        int multiplier = tier == CustomerTier.PLATINUM ? 3 : 2;
         return Math.max(1, baseDollars) * multiplier;
     }
 
-    private OrderResponse resolveReplayResponse(CustomerOrderEntity entity) {
+    private OrderResponse resolveReplayResponse(OrderEntity entity) {
         String cachedPayload = entity.getCachedResponsePayload();
         if (cachedPayload != null && !cachedPayload.isBlank()) {
             try {
@@ -507,14 +504,14 @@ public class OrderService {
         }
     }
 
-    private static OrderResponse toOrderResponse(CustomerOrderEntity entity, boolean idempotentReplay) {
-        List<OrderLineResponse> lines = entity.getLines().stream()
-                .map(line -> new OrderLineResponse(
-                        line.getSku(),
-                        line.getProductName(),
-                        line.getQuantity(),
-                        line.getUnitPrice(),
-                        line.getLineTotal()))
+    private static OrderResponse toOrderResponse(OrderEntity entity, boolean idempotentReplay) {
+        List<OrderLineResponse> lines = entity.getItems().stream()
+                .map(item -> new OrderLineResponse(
+                        item.getSku(),
+                        item.getProductName(),
+                        item.getQuantity(),
+                        item.getUnitPrice(),
+                        item.getLineTotal()))
                 .toList();
 
         return new OrderResponse(
@@ -522,43 +519,17 @@ public class OrderService {
                 entity.getIdempotencyKey(),
                 idempotentReplay,
                 entity.getCustomerId(),
-                toContractTier(entity.getCustomerTier()),
-                toContractStatus(entity.getStatus(), entity.isExpedited()),
+                entity.getCustomerTier(),
+                entity.getStatus(),
                 entity.isExpedited(),
                 entity.getLoyaltyPointsEarned(),
                 lines,
                 entity.getSubtotal(),
                 entity.getDiscountTotal(),
-                entity.getShippingTotal(),
-                entity.getTaxTotal(),
+                entity.getShippingFee(),
+                entity.getTaxAmount(),
                 entity.getGrandTotal(),
                 entity.getCreatedAt());
-    }
-
-    private static CustomerTier toDomainTier(com.example.aotcache.contract.CustomerTier tier) {
-        return switch (tier) {
-            case STANDARD -> CustomerTier.STANDARD;
-            case VIP -> CustomerTier.VIP;
-            case PLATINUM -> CustomerTier.PLATINUM;
-        };
-    }
-
-    private static com.example.aotcache.contract.CustomerTier toContractTier(CustomerTier tier) {
-        return switch (tier) {
-            case VIP -> com.example.aotcache.contract.CustomerTier.VIP;
-            case PLATINUM -> com.example.aotcache.contract.CustomerTier.PLATINUM;
-            case STANDARD, SILVER, GOLD -> com.example.aotcache.contract.CustomerTier.STANDARD;
-        };
-    }
-
-    private static com.example.aotcache.contract.OrderStatus toContractStatus(OrderStatus status, boolean expedited) {
-        return switch (status) {
-            case EXPEDITED -> com.example.aotcache.contract.OrderStatus.EXPEDITED_VIP;
-            case CANCELLED -> com.example.aotcache.contract.OrderStatus.CANCELLED;
-            case CREATED -> expedited
-                    ? com.example.aotcache.contract.OrderStatus.EXPEDITED_VIP
-                    : com.example.aotcache.contract.OrderStatus.CONFIRMED;
-        };
     }
 
     private static BranchBusinessException validationError(
@@ -605,7 +576,7 @@ public class OrderService {
 
     private record ValidatedOrderInput(
             String customerId,
-            com.example.aotcache.contract.CustomerTier customerTier,
+            CustomerTier customerTier,
             String promoCode,
             String paymentToken,
             boolean expeditedShipping,

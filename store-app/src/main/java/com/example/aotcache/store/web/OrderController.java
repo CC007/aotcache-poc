@@ -1,6 +1,7 @@
 package com.example.aotcache.store.web;
 
 import com.example.aotcache.contract.ApiHeaders;
+import com.example.aotcache.contract.ApiPaths;
 import com.example.aotcache.contract.CreateOrderRequest;
 import com.example.aotcache.contract.CustomerTier;
 import com.example.aotcache.contract.ExecutionBranch;
@@ -38,14 +39,14 @@ public class OrderController {
         this.orderService = orderService;
     }
 
-    @PostMapping(ApiHeaders.ORDERS_PATH)
+    @PostMapping(ApiPaths.ORDERS)
     public ResponseEntity<OrderResponse> createOrder(
             @RequestHeader(name = ApiHeaders.IDEMPOTENCY_KEY, required = false) String idempotencyKey,
             @Valid @RequestBody ValidatedOrderPayload payload) {
         return BranchResponse.of(orderService.createOrder(payload.toContractRequest(), idempotencyKey));
     }
 
-    @GetMapping(ApiHeaders.ORDER_DETAIL_PATH_TEMPLATE)
+    @GetMapping(ApiPaths.ORDER_BY_ID_TEMPLATE)
     public ResponseEntity<OrderResponse> getOrder(@PathVariable("orderId") String orderId) {
         BranchResult<OrderResponse> result = orderService.findOrderById(orderId)
                 .orElseThrow(() -> orderNotFound(orderId));
