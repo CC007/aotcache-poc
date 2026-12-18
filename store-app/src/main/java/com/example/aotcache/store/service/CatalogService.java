@@ -4,10 +4,10 @@ import com.example.aotcache.contract.CatalogPageResponse;
 import com.example.aotcache.contract.ExecutionBranch;
 import com.example.aotcache.contract.ProductDetailResponse;
 import com.example.aotcache.contract.ProductSort;
+import com.example.aotcache.contract.ProductStatus;
 import com.example.aotcache.contract.ProductSummaryResponse;
 import com.example.aotcache.store.domain.InventoryItemEntity;
 import com.example.aotcache.store.domain.ProductEntity;
-import com.example.aotcache.store.domain.ProductStatus;
 import com.example.aotcache.store.repository.InventoryRepository;
 import com.example.aotcache.store.repository.ProductRepository;
 import com.example.aotcache.store.web.BranchBusinessException;
@@ -19,6 +19,8 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -31,6 +33,15 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @Transactional(readOnly = true)
 public class CatalogService {
+
+    private static final int MAX_PAGE_SIZE = 500;
+
+    private static final Sort POPULARITY_JPA_SORT =
+            Sort.by(Sort.Order.desc("popularityScore"), Sort.Order.asc("sku"));
+    private static final Sort PRICE_ASC_JPA_SORT =
+            Sort.by(Sort.Order.asc("unitPrice"), Sort.Order.asc("sku"));
+    private static final Sort PRICE_DESC_JPA_SORT =
+            Sort.by(Sort.Order.desc("unitPrice"), Sort.Order.asc("sku"));
 
     private static final Comparator<ProductSummaryResponse> POPULARITY_DESC_COMPARATOR =
             Comparator.comparingInt(ProductSummaryResponse::popularityScore).reversed()
@@ -53,62 +64,57 @@ public class CatalogService {
     }
 
     public BranchResult<CatalogPageResponse> browseProducts(
+            Boolean featuredOnly,
             String category,
             BigDecimal minPrice,
             BigDecimal maxPrice,
-            String sortParam) {
+            String sortParam,
+            Integer page,
+            Integer size) {
         String normalizedCategory = normalizeOptional(category);
         String normalizedSortParam = normalizeOptional(sortParam);
+        validatePagination(page, size);
 
-        boolean unfilteredHotList = normalizedCategory == null
+        boolean unfilteredHotList = (featuredOnly == null || featuredOnly)
+                && normalizedCategory == null
                 && minPrice == null
                 && maxPrice == null
                 && normalizedSortParam == null;
 
         if (unfilteredHotList) {
-            List<ProductEntity> featuredProducts =
-                    productRepository.findByFeaturedTrueAndStatusOrderBySkuAsc(ProductStatus.ACTIVE);
-            Map<String, InventoryItemEntity> inventoryBySku = loadInventoryMap(featuredProducts);
-            List<ProductSummaryResponse> summaries = featuredProducts.stream()
-                    .map(product -> toSummaryResponse(product, inventoryBySku.get(product.getSku())))
-                    .sorted(POPULARITY_DESC_COMPARATOR)
-                    .toList();
-
-            CatalogPageResponse response = new CatalogPageResponse(
-                    summaries,
-                    summaries.size(),
-                    null,
-                    null,
-                    null,
-                    ProductSort.POPULARITY,
-                    true);
-            return BranchResult.of(ExecutionBranch.CATALOG_FAST_HOT_LIST, response);
+            return browseFastHotList(page, size);
         }
 
         validatePriceRange(minPrice, maxPrice);
         ProductSort resolvedSort = ProductSort.fromString(normalizedSortParam);
         String upperCategory = normalizedCategory != null ? normalizedCategory.toUpperCase(Locale.ROOT) : null;
+        Sort jpaSort = toJpaSort(resolvedSort);
+        Comparator<ProductSummaryResponse> summaryComparator = toSummaryComparator(resolvedSort);
 
-        Sort jpaSort = switch (resolvedSort) {
-            case PRICE_ASC -> Sort.by(Sort.Order.asc("basePrice"), Sort.Order.asc("sku"));
-            case PRICE_DESC -> Sort.by(Sort.Order.desc("basePrice"), Sort.Order.asc("sku"));
-            case POPULARITY -> Sort.by(Sort.Order.desc("featured"), Sort.Order.asc("sku"));
-        };
-
-        List<ProductEntity> matchedProducts = productRepository.findFilteredProducts(
-                ProductStatus.ACTIVE,
-                upperCategory,
-                minPrice,
-                maxPrice,
-                jpaSort);
+        List<ProductEntity> matchedProducts;
+        long totalElements;
+        if (page != null || size != null) {
+            int resolvedPage = page != null ? page : 0;
+            int resolvedSize = size != null ? size : 20;
+            Page<ProductEntity> productPage = productRepository.findFilteredProductsPage(
+                    ProductStatus.ACTIVE,
+                    upperCategory,
+                    minPrice,
+                    maxPrice,
+                    PageRequest.of(resolvedPage, resolvedSize, jpaSort));
+            matchedProducts = productPage.getContent();
+            totalElements = productPage.getTotalElements();
+        } else {
+            matchedProducts = productRepository.findFilteredProducts(
+                    ProductStatus.ACTIVE,
+                    upperCategory,
+                    minPrice,
+                    maxPrice,
+                    jpaSort);
+            totalElements = matchedProducts.size();
+        }
 
         Map<String, InventoryItemEntity> inventoryBySku = loadInventoryMap(matchedProducts);
-        Comparator<ProductSummaryResponse> summaryComparator = switch (resolvedSort) {
-            case PRICE_ASC -> PRICE_ASC_COMPARATOR;
-            case PRICE_DESC -> PRICE_DESC_COMPARATOR;
-            case POPULARITY -> POPULARITY_DESC_COMPARATOR;
-        };
-
         List<ProductSummaryResponse> items = matchedProducts.stream()
                 .map(product -> toSummaryResponse(product, inventoryBySku.get(product.getSku())))
                 .sorted(summaryComparator)
@@ -116,13 +122,46 @@ public class CatalogService {
 
         CatalogPageResponse response = new CatalogPageResponse(
                 items,
-                items.size(),
+                totalElements,
                 upperCategory,
                 minPrice,
                 maxPrice,
                 resolvedSort,
                 false);
         return BranchResult.of(ExecutionBranch.CATALOG_FILTERED_SORTED, response);
+    }
+
+    private BranchResult<CatalogPageResponse> browseFastHotList(Integer page, Integer size) {
+        List<ProductEntity> featuredProducts;
+        long totalElements;
+        if (page != null || size != null) {
+            int resolvedPage = page != null ? page : 0;
+            int resolvedSize = size != null ? size : 20;
+            Page<ProductEntity> featuredPage = productRepository.findByFeaturedTrueAndStatus(
+                    ProductStatus.ACTIVE,
+                    PageRequest.of(resolvedPage, resolvedSize, POPULARITY_JPA_SORT));
+            featuredProducts = featuredPage.getContent();
+            totalElements = featuredPage.getTotalElements();
+        } else {
+            featuredProducts = productRepository.findByFeaturedTrueAndStatusOrderBySkuAsc(ProductStatus.ACTIVE);
+            totalElements = featuredProducts.size();
+        }
+
+        Map<String, InventoryItemEntity> inventoryBySku = loadInventoryMap(featuredProducts);
+        List<ProductSummaryResponse> summaries = featuredProducts.stream()
+                .map(product -> toSummaryResponse(product, inventoryBySku.get(product.getSku())))
+                .sorted(POPULARITY_DESC_COMPARATOR)
+                .toList();
+
+        CatalogPageResponse response = new CatalogPageResponse(
+                summaries,
+                totalElements,
+                null,
+                null,
+                null,
+                ProductSort.POPULARITY,
+                true);
+        return BranchResult.of(ExecutionBranch.CATALOG_FAST_HOT_LIST, response);
     }
 
     public BranchResult<ProductDetailResponse> getProductBySku(String rawSku) {
@@ -137,8 +176,6 @@ public class CatalogService {
         InventoryItemEntity inventory = inventoryRepository.findBySku(product.getSku()).orElse(null);
         int availableStock = inventory != null ? inventory.getAvailableQuantity() : 0;
         boolean lowStock = inventory == null || inventory.isLowStock();
-        int popularityScore = computePopularityScore(product, inventory);
-        com.example.aotcache.contract.ProductStatus contractStatus = toContractStatus(product.getStatus());
 
         if (product.getStatus() == ProductStatus.DISCONTINUED) {
             ProductDetailResponse detail = new ProductDetailResponse(
@@ -146,10 +183,10 @@ public class CatalogService {
                     product.getName(),
                     product.getDescription(),
                     product.getCategory(),
-                    product.getBasePrice(),
-                    contractStatus,
+                    product.getUnitPrice(),
+                    product.getStatus(),
                     product.isFeatured(),
-                    popularityScore,
+                    product.getPopularityScore(),
                     availableStock,
                     lowStock,
                     product.getReplacementSkus());
@@ -161,10 +198,10 @@ public class CatalogService {
                 product.getName(),
                 product.getDescription(),
                 product.getCategory(),
-                product.getBasePrice(),
-                contractStatus,
+                product.getUnitPrice(),
+                product.getStatus(),
                 product.isFeatured(),
-                popularityScore,
+                product.getPopularityScore(),
                 availableStock,
                 lowStock,
                 List.of());
@@ -187,33 +224,40 @@ public class CatalogService {
             ProductEntity product,
             InventoryItemEntity inventory) {
         int availableStock = inventory != null ? inventory.getAvailableQuantity() : 0;
-        int popularityScore = computePopularityScore(product, inventory);
         return new ProductSummaryResponse(
                 product.getSku(),
                 product.getName(),
                 product.getCategory(),
-                product.getBasePrice(),
-                toContractStatus(product.getStatus()),
+                product.getUnitPrice(),
+                product.getStatus(),
                 product.isFeatured(),
-                popularityScore,
+                product.getPopularityScore(),
                 availableStock);
     }
 
-    static int computePopularityScore(ProductEntity product, InventoryItemEntity inventory) {
-        if (product.getStatus() == ProductStatus.DISCONTINUED) {
-            return 10 + Math.floorMod(product.getSku().hashCode(), 15);
-        }
-        int base = product.isFeatured() ? 75 : 35;
-        int reservedSignal = inventory != null ? Math.min(15, inventory.getReservedQuantity() * 2) : 0;
-        int skuSpread = Math.floorMod(product.getSku().hashCode(), 11);
-        return Math.min(100, base + reservedSignal + skuSpread);
+    private static Sort toJpaSort(ProductSort sort) {
+        return switch (sort) {
+            case PRICE_ASC -> PRICE_ASC_JPA_SORT;
+            case PRICE_DESC -> PRICE_DESC_JPA_SORT;
+            case POPULARITY -> POPULARITY_JPA_SORT;
+        };
     }
 
-    private static com.example.aotcache.contract.ProductStatus toContractStatus(ProductStatus domainStatus) {
-        return switch (domainStatus) {
-            case ACTIVE -> com.example.aotcache.contract.ProductStatus.ACTIVE;
-            case DISCONTINUED -> com.example.aotcache.contract.ProductStatus.DISCONTINUED;
+    private static Comparator<ProductSummaryResponse> toSummaryComparator(ProductSort sort) {
+        return switch (sort) {
+            case PRICE_ASC -> PRICE_ASC_COMPARATOR;
+            case PRICE_DESC -> PRICE_DESC_COMPARATOR;
+            case POPULARITY -> POPULARITY_DESC_COMPARATOR;
         };
+    }
+
+    private static void validatePagination(Integer page, Integer size) {
+        if (page != null && page < 0) {
+            throw new IllegalArgumentException("page must not be negative");
+        }
+        if (size != null && (size <= 0 || size > MAX_PAGE_SIZE)) {
+            throw new IllegalArgumentException("size must be between 1 and " + MAX_PAGE_SIZE);
+        }
     }
 
     private static void validatePriceRange(BigDecimal minPrice, BigDecimal maxPrice) {

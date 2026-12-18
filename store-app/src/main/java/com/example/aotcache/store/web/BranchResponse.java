@@ -9,10 +9,8 @@ import org.springframework.http.ResponseEntity;
 /**
  * Standardized factory for {@link ResponseEntity} instances carrying {@link ApiHeaders#EXECUTION_BRANCH}.
  */
-public final class BranchResponse {
-
-    private BranchResponse() {
-    }
+public enum BranchResponse {
+    ; // no instance
 
     public static <T> ResponseEntity<T> of(BranchResult<T> result) {
         Objects.requireNonNull(result, "result");
