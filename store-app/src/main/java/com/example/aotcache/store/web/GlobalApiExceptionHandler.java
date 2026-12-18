@@ -2,6 +2,7 @@ package com.example.aotcache.store.web;
 
 import com.example.aotcache.contract.ApiErrorResponse;
 import com.example.aotcache.contract.ApiHeaders;
+import com.example.aotcache.contract.ApiPaths;
 import com.example.aotcache.contract.ExecutionBranch;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.ConstraintViolation;
@@ -96,7 +97,7 @@ public class GlobalApiExceptionHandler {
             NoResourceFoundException ex,
             HttpServletRequest request) {
         String path = resolvePath(request);
-        if ("GET".equalsIgnoreCase(request.getMethod()) && path.startsWith(ApiHeaders.PRODUCTS_PATH + "/")) {
+        if ("GET".equalsIgnoreCase(request.getMethod()) && path.startsWith(ApiPaths.PRODUCTS + "/")) {
             ExecutionBranch branch = ExecutionBranch.PRODUCT_NOT_FOUND;
             ApiErrorResponse body = new ApiErrorResponse(
                     "PRODUCT_NOT_FOUND",
@@ -125,7 +126,7 @@ public class GlobalApiExceptionHandler {
             String message,
             Map<String, String> details) {
         String path = resolvePath(request);
-        if ("POST".equalsIgnoreCase(request.getMethod()) && ApiHeaders.ORDERS_PATH.equals(path)) {
+        if ("POST".equalsIgnoreCase(request.getMethod()) && ApiPaths.ORDERS.equals(path)) {
             ExecutionBranch branch = ExecutionBranch.ORDER_VALIDATION_ERROR;
             ApiErrorResponse body = new ApiErrorResponse(
                     errorCode,
