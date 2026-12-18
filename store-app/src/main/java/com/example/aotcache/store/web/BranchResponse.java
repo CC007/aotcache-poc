@@ -1,8 +1,9 @@
 package com.example.aotcache.store.web;
 
+import static java.util.Objects.requireNonNull;
+
 import com.example.aotcache.contract.ApiHeaders;
 import com.example.aotcache.contract.ExecutionBranch;
-import java.util.Objects;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 
@@ -13,22 +14,18 @@ public enum BranchResponse {
     ; // no instance
 
     public static <T> ResponseEntity<T> of(BranchResult<T> result) {
-        Objects.requireNonNull(result, "result");
+        requireNonNull(result, "result");
         return of(result.branch(), result.body());
     }
 
     public static <T> ResponseEntity<T> of(ExecutionBranch branch, T body) {
-        Objects.requireNonNull(branch, "branch");
+        requireNonNull(branch, "branch");
         return status(HttpStatus.valueOf(branch.expectedHttpStatus()), branch, body);
     }
 
-    public static <T> ResponseEntity<T> ok(ExecutionBranch branch, T body) {
-        return status(HttpStatus.OK, branch, body);
-    }
-
     public static <T> ResponseEntity<T> status(HttpStatus status, ExecutionBranch branch, T body) {
-        Objects.requireNonNull(status, "status");
-        Objects.requireNonNull(branch, "branch");
+        requireNonNull(status, "status");
+        requireNonNull(branch, "branch");
         return ResponseEntity.status(status)
                 .header(ApiHeaders.EXECUTION_BRANCH, branch.headerValue())
                 .body(body);
