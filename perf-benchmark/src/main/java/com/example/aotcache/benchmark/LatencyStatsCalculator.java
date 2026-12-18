@@ -121,22 +121,6 @@ public enum LatencyStatsCalculator {
      * Computes the trailing rolling moving-average curve (in milliseconds) with window size {@code windowSize}.
      * Early points ({@code i < windowSize - 1}) average over the prefix {@code [0..i]}.
      */
-    public static List<Double> computeMovingAverageMillis(List<Long> latenciesNanos, int windowSize) {
-        Objects.requireNonNull(latenciesNanos, "latenciesNanos");
-        if (windowSize <= 0) {
-            throw new IllegalArgumentException("windowSize must be > 0, got: " + windowSize);
-        }
-        if (latenciesNanos.isEmpty()) {
-            return List.of();
-        }
-        long[] primitive = new long[latenciesNanos.size()];
-        for (int i = 0; i < latenciesNanos.size(); i++) {
-            Long value = Objects.requireNonNull(latenciesNanos.get(i), "latenciesNanos must not contain null");
-            primitive[i] = value;
-        }
-        return computeMovingAverageMillis(primitive, windowSize);
-    }
-
     public static List<Double> computeMovingAverageMillis(long[] latenciesNanos, int windowSize) {
         Objects.requireNonNull(latenciesNanos, "latenciesNanos");
         if (windowSize <= 0) {

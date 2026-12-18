@@ -57,13 +57,13 @@ class LatencyStatsCalculatorTest {
 
     @Test
     void computesTrailingRollingMovingAverageCurve() {
-        List<Long> seriesNanos = List.of(
+        long[] seriesNanos = {
                 10_000_000L, // 10 ms -> window [10] => 10.0
                 20_000_000L, // 20 ms -> window [10, 20] => 15.0
                 30_000_000L, // 30 ms -> window [10, 20, 30] => 20.0
                 40_000_000L, // 40 ms -> window [20, 30, 40] => 30.0
                 10_000_000L  // 10 ms -> window [30, 40, 10] => 26.666667
-        );
+        };
 
         List<Double> movingAvg = LatencyStatsCalculator.computeMovingAverageMillis(seriesNanos, 3);
         assertThat(movingAvg).hasSize(5);
@@ -78,7 +78,7 @@ class LatencyStatsCalculatorTest {
     void rejectsNegativeLatencyOrInvalidWindow() {
         assertThatThrownBy(() -> LatencyStatsCalculator.calculateFromNanos(new long[]{100L, -1L}))
                 .isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> LatencyStatsCalculator.computeMovingAverageMillis(List.of(100L), 0))
+        assertThatThrownBy(() -> LatencyStatsCalculator.computeMovingAverageMillis(new long[]{100L}, 0))
                 .isInstanceOf(IllegalArgumentException.class);
     }
 }
