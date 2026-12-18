@@ -23,24 +23,4 @@ public record HealthMetadataResponse(
     public HealthMetadataResponse {
         jvmAotArguments = jvmAotArguments == null ? List.of() : List.copyOf(jvmAotArguments);
     }
-
-    public HealthMetadataResponse(
-            String status,
-            long startupEpochMillis,
-            long startupNanoTime,
-            long readyEpochMillis,
-            String javaVersion,
-            boolean aotCacheActive,
-            List<String> jvmAotArguments) {
-        this(
-                status,
-                startupEpochMillis,
-                startupNanoTime,
-                readyEpochMillis,
-                javaVersion,
-                null,
-                null,
-                aotCacheActive,
-                jvmAotArguments);
-    }
 }
