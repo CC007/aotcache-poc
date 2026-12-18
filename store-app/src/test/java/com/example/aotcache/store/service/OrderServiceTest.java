@@ -19,6 +19,7 @@ import com.example.aotcache.contract.ProductStatus;
 import com.example.aotcache.store.domain.InventoryItemEntity;
 import com.example.aotcache.store.domain.OrderEntity;
 import com.example.aotcache.store.domain.OrderItemEntity;
+import com.example.aotcache.store.domain.OrderTotals;
 import com.example.aotcache.store.domain.ProductEntity;
 import com.example.aotcache.store.domain.PromoCodeEntity;
 import com.example.aotcache.store.repository.InventoryRepository;
@@ -162,11 +163,12 @@ class OrderServiceTest {
                 false,
                 "idem-existing-1",
                 null,
-                new BigDecimal("50.00"),
-                new BigDecimal("0.00"),
-                new BigDecimal("4.00"),
-                new BigDecimal("7.99"),
-                new BigDecimal("61.99"),
+                new OrderTotals(
+                        new BigDecimal("50.00"),
+                        new BigDecimal("0.00"),
+                        new BigDecimal("4.00"),
+                        new BigDecimal("7.99"),
+                        new BigDecimal("61.99")),
                 50,
                 null,
                 FIXED_NOW.minusSeconds(120));
@@ -280,11 +282,12 @@ class OrderServiceTest {
                 true,
                 "idem-found-1",
                 null,
-                new BigDecimal("50.00"),
-                new BigDecimal("5.00"),
-                new BigDecimal("3.60"),
-                new BigDecimal("0.00"),
-                new BigDecimal("48.60"),
+                new OrderTotals(
+                        new BigDecimal("50.00"),
+                        new BigDecimal("5.00"),
+                        new BigDecimal("3.60"),
+                        new BigDecimal("0.00"),
+                        new BigDecimal("48.60")),
                 90,
                 null,
                 FIXED_NOW);

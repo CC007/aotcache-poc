@@ -14,6 +14,7 @@ import com.example.aotcache.contract.ProductStatus;
 import com.example.aotcache.store.domain.InventoryItemEntity;
 import com.example.aotcache.store.domain.OrderEntity;
 import com.example.aotcache.store.domain.OrderItemEntity;
+import com.example.aotcache.store.domain.OrderTotals;
 import com.example.aotcache.store.domain.ProductEntity;
 import com.example.aotcache.store.domain.PromoCodeEntity;
 import com.example.aotcache.store.repository.InventoryRepository;
@@ -216,6 +217,13 @@ public class OrderService {
 
         String cachedPayload = serializeCachedPayload(createdResponse);
 
+        OrderTotals totals = new OrderTotals(
+                subtotal,
+                discountTotal,
+                taxAmount,
+                shippingFee,
+                grandTotal);
+
         OrderEntity orderEntity = new OrderEntity(
                 orderId,
                 validated.customerId(),
@@ -224,11 +232,7 @@ public class OrderService {
                 expedited,
                 idempotencyKey,
                 appliedPromo != null ? appliedPromo.getCode() : null,
-                subtotal,
-                discountTotal,
-                taxAmount,
-                shippingFee,
-                grandTotal,
+                totals,
                 loyaltyPointsEarned,
                 cachedPayload,
                 now);
