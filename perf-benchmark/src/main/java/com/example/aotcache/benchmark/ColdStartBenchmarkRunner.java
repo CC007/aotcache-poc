@@ -362,7 +362,16 @@ public final class ColdStartBenchmarkRunner {
             }
         }
         byte[] warmupHealthBytes = objectMapper.writeValueAsBytes(
-                new HealthMetadataResponse("UP", 1L, 1L, 1L, "27", false, List.of())
+                new HealthMetadataResponse(
+                        "UP",
+                        1L,
+                        1L,
+                        1L,
+                        "27",
+                        "jdbc:h2:file:./build/data/store-db/retail",
+                        "org.h2.Driver",
+                        false,
+                        List.of())
         );
         objectMapper.readValue(warmupHealthBytes, HealthMetadataResponse.class);
 
