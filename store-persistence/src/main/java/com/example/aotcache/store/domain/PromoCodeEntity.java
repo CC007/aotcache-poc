@@ -1,5 +1,7 @@
 package com.example.aotcache.store.domain;
 
+import static java.util.Objects.requireNonNull;
+
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
@@ -8,8 +10,6 @@ import jakarta.persistence.Table;
 import java.math.BigDecimal;
 import java.time.Instant;
 import org.hibernate.annotations.Immutable;
-
-import static java.util.Objects.requireNonNull;
 
 /**
  * Read-only portable JPA entity representing a promotional discount code.
