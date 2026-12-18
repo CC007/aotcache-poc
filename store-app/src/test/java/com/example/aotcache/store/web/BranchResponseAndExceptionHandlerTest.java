@@ -18,7 +18,9 @@ class BranchResponseAndExceptionHandlerTest {
     private final GlobalApiExceptionHandler handler = new GlobalApiExceptionHandler();
 
     @Test
-    void branchResponsePopulatesExpectedHttpStatusAndExecutionBranchHeader() {
+    void branchResponseUtilityEnumPopulatesExpectedHttpStatusAndExecutionBranchHeader() {
+        assertThat(BranchResponse.values()).isEmpty();
+
         ResponseEntity<Map<String, String>> okResponse = BranchResponse.of(
                 BranchResult.of(ExecutionBranch.CATALOG_FAST_HOT_LIST, Map.of("mode", "hot")));
         assertThat(okResponse.getStatusCode()).isEqualTo(HttpStatus.OK);
@@ -47,18 +49,18 @@ class BranchResponseAndExceptionHandlerTest {
         assertBranchExceptionResponse(
                 ExecutionBranch.QUOTE_PROMO_REJECTED,
                 "PROMO_EXPIRED",
-                "Promo code EXPIRED20 is expired",
+                "Promo code EXPIRED99 is expired",
                 ApiHeaders.PRICING_QUOTE_PATH,
                 HttpStatus.UNPROCESSABLE_ENTITY,
-                Map.of("promoCode", "EXPIRED20"));
+                Map.of("promoCode", "EXPIRED99"));
 
         assertBranchExceptionResponse(
                 ExecutionBranch.RESERVE_OUT_OF_STOCK,
                 "OUT_OF_STOCK",
-                "Insufficient stock to reserve SKU-0195",
+                "Insufficient stock to reserve SKU-OOS-001",
                 ApiHeaders.INVENTORY_RESERVE_PATH,
                 HttpStatus.CONFLICT,
-                Map.of("sku", "SKU-0195"));
+                Map.of("sku", "SKU-OOS-001"));
 
         assertBranchExceptionResponse(
                 ExecutionBranch.ORDER_REJECTED_INSUFFICIENT_STOCK,
@@ -66,7 +68,7 @@ class BranchResponseAndExceptionHandlerTest {
                 "Order rejected due to stock exhaustion",
                 ApiHeaders.ORDERS_PATH,
                 HttpStatus.CONFLICT,
-                Map.of("sku", "SKU-0195"));
+                Map.of("sku", "SKU-OOS-001"));
 
         assertBranchExceptionResponse(
                 ExecutionBranch.ORDER_VALIDATION_ERROR,
