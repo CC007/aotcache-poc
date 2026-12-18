@@ -18,10 +18,12 @@ import com.example.aotcache.contract.OrderLineResponse;
 import com.example.aotcache.contract.OrderResponse;
 import com.example.aotcache.contract.OrderStatus;
 import com.example.aotcache.contract.PriceQuoteRequest;
+import com.example.aotcache.contract.PriceQuoteResponse;
 import com.example.aotcache.contract.ProductSort;
 import com.example.aotcache.contract.ProductStatus;
 import com.example.aotcache.contract.ProductSummaryResponse;
 import com.example.aotcache.contract.QuoteItemRequest;
+import com.example.aotcache.contract.QuoteLineBreakdown;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
@@ -109,7 +111,31 @@ class StoreApiClientTest {
                 );
                 respondJson(exchange, 422, ExecutionBranch.QUOTE_PROMO_REJECTED, error);
             } else {
-                respondJson(exchange, 200, ExecutionBranch.QUOTE_STANDARD, Map.of("status", "OK"));
+                PriceQuoteResponse quote = new PriceQuoteResponse(
+                        req.customerId(),
+                        req.customerTier(),
+                        req.promoCode(),
+                        ExecutionBranch.QUOTE_STANDARD,
+                        List.of(new QuoteLineBreakdown(
+                                "SKU-HOT-001",
+                                "Mechanical Keyboard",
+                                1,
+                                new BigDecimal("129.99"),
+                                new BigDecimal("129.99"),
+                                BigDecimal.ZERO,
+                                new BigDecimal("129.99")
+                        )),
+                        new BigDecimal("129.99"),
+                        BigDecimal.ZERO,
+                        BigDecimal.ZERO,
+                        BigDecimal.ZERO,
+                        new BigDecimal("6.99"),
+                        new BigDecimal("10.40"),
+                        new BigDecimal("147.38"),
+                        "USD",
+                        Instant.parse("2026-06-12T10:15:30Z")
+                );
+                respondJson(exchange, 200, ExecutionBranch.QUOTE_STANDARD, quote);
             }
         });
 
@@ -149,6 +175,9 @@ class StoreApiClientTest {
 
     @AfterEach
     void tearDown() {
+        if (client != null) {
+            client.close();
+        }
         if (server != null) {
             server.stop(0);
         }
@@ -156,15 +185,16 @@ class StoreApiClientTest {
 
     @Test
     void probesHealthAndParsesTypedCatalogAndOrderResponses() {
-        ApiCallResponse<HealthMetadataResponse> health = client.getHealth();
+        ApiCallResult<HealthMetadataResponse> health = client.checkHealth();
         assertThat(health.statusCode()).isEqualTo(200);
         assertThat(health.is2xxSuccessful()).isTrue();
         assertThat(health.executionBranch()).isEmpty();
-        assertThat(health.body().status()).isEqualTo("UP");
-        assertThat(health.body().aotCacheActive()).isTrue();
+        assertThat(health.body()).isPresent();
+        assertThat(health.body().orElseThrow().status()).isEqualTo("UP");
+        assertThat(health.body().orElseThrow().aotCacheActive()).isTrue();
         assertThat(health.durationNanos()).isPositive();
 
-        ApiCallResponse<CatalogPageResponse> catalog = client.listProducts(
+        ApiCallResult<CatalogPageResponse> catalog = client.getProducts(
                 false,
                 "ELECTRONICS",
                 new BigDecimal("25.00"),
@@ -175,7 +205,8 @@ class StoreApiClientTest {
         );
         assertThat(catalog.statusCode()).isEqualTo(200);
         assertThat(catalog.executionBranch()).contains(ExecutionBranch.CATALOG_FILTERED_SORTED);
-        assertThat(catalog.body().items()).hasSize(1);
+        assertThat(catalog.body()).isPresent();
+        assertThat(catalog.body().orElseThrow().items()).hasSize(1);
 
         CreateOrderRequest orderRequest = new CreateOrderRequest(
                 "cust-55",
@@ -185,34 +216,36 @@ class StoreApiClientTest {
                 false,
                 List.of(new OrderItemRequest("SKU-HOT-001", 1))
         );
-        ApiCallResponse<OrderResponse> order = client.createOrder(orderRequest, "idem-key-55");
+        ApiCallResult<OrderResponse> order = client.submitOrder(orderRequest, "idem-key-55");
         assertThat(order.statusCode()).isEqualTo(201);
         assertThat(order.executionBranch()).contains(ExecutionBranch.ORDER_CREATED_STANDARD);
-        assertThat(order.body().idempotencyKey()).isEqualTo("idem-key-55");
+        assertThat(order.body()).isPresent();
+        assertThat(order.body().orElseThrow().idempotencyKey()).isEqualTo("idem-key-55");
     }
 
     @Test
     void executesScenarioTemplatesAndDeserializesStructuredErrorsOnNon2xx() {
         BranchScenarioTemplate rejectedQuoteScenario =
                 BranchDistributionSpec.templateFor(ExecutionBranch.QUOTE_PROMO_REJECTED, 0);
-        ApiCallResponse<String> scenarioResponse = client.executeScenario(rejectedQuoteScenario);
+        ApiCallResult<?> scenarioResponse = client.executeScenario(rejectedQuoteScenario);
 
         assertThat(scenarioResponse.statusCode()).isEqualTo(422);
         assertThat(scenarioResponse.is2xxSuccessful()).isFalse();
         assertThat(scenarioResponse.executionBranch()).contains(ExecutionBranch.QUOTE_PROMO_REJECTED);
-        assertThat(scenarioResponse.errorBody()).isNotNull();
-        assertThat(scenarioResponse.errorBody().errorCode()).isEqualTo("PROMO_EXPIRED");
+        assertThat(scenarioResponse.body()).isEmpty();
+        assertThat(scenarioResponse.errorBody()).isPresent();
+        assertThat(scenarioResponse.errorBody().orElseThrow().errorCode()).isEqualTo("PROMO_EXPIRED");
 
-        var typedErrorCall = client.priceQuote(new PriceQuoteRequest(
+        ApiCallResult<PriceQuoteResponse> typedErrorCall = client.quotePricing(new PriceQuoteRequest(
                 "cust-99",
                 CustomerTier.STANDARD,
                 "EXPIRED99",
                 List.of(new QuoteItemRequest("SKU-HOT-001", 1))
         ));
         assertThat(typedErrorCall.statusCode()).isEqualTo(422);
-        assertThat(typedErrorCall.body()).isNull();
-        assertThat(typedErrorCall.errorBody()).isNotNull();
-        assertThat(typedErrorCall.errorBody().branch()).isEqualTo(ExecutionBranch.QUOTE_PROMO_REJECTED);
+        assertThat(typedErrorCall.body()).isEmpty();
+        assertThat(typedErrorCall.errorBody()).isPresent();
+        assertThat(typedErrorCall.errorBody().orElseThrow().branch()).isEqualTo(ExecutionBranch.QUOTE_PROMO_REJECTED);
     }
 
     @Test
@@ -225,11 +258,12 @@ class StoreApiClientTest {
         assertThatThrownBy(() -> new StoreApiClient(URI.create("/relative/only")))
                 .isInstanceOf(IllegalArgumentException.class);
 
-        StoreApiClient trailingSlashClient = new StoreApiClient(
+        try (StoreApiClient trailingSlashClient = new StoreApiClient(
                 URI.create("http://127.0.0.1:" + server.getAddress().getPort() + "///")
-        );
-        assertThat(trailingSlashClient.baseUri().toString())
-                .isEqualTo("http://127.0.0.1:" + server.getAddress().getPort());
+        )) {
+            assertThat(trailingSlashClient.baseUri().toString())
+                    .isEqualTo("http://127.0.0.1:" + server.getAddress().getPort());
+        }
 
         assertThat(ClientUris.encodePathSegment("SKU HOT/01"))
                 .isEqualTo("SKU%20HOT%2F01");
