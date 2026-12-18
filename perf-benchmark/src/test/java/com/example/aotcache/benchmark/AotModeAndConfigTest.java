@@ -72,11 +72,13 @@ class AotModeAndConfigTest {
 
         List<String> baselineCmd = StoreJarProcessLauncher.buildCommand(config, false, 18080, dataDir);
         assertThat(baselineCmd)
+                .doesNotContain("-XX:AOTMode=required")
                 .doesNotContain("-XX:AOTCache=" + aotFile.toAbsolutePath())
                 .contains("-jar", jarFile.toAbsolutePath().toString(), "--server.port=18080");
 
         List<String> aotCmd = StoreJarProcessLauncher.buildCommand(config, true, 18081, dataDir);
         assertThat(aotCmd)
+                .contains("-XX:AOTMode=required")
                 .contains("-XX:AOTCache=" + aotFile.toAbsolutePath())
                 .contains("-jar", jarFile.toAbsolutePath().toString(), "--server.port=18081");
     }

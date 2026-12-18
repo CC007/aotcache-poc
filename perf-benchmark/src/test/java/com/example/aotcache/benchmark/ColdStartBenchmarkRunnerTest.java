@@ -314,6 +314,192 @@ class ColdStartBenchmarkRunnerTest {
                 .hasMessageContaining("exited prematurely");
     }
 
+    @Test
+    void rejectsHealthReadinessResponseCompletedAfterStartupTimeout(@TempDir Path tempDir) {
+        AtomicBoolean handleClosed = new AtomicBoolean(false);
+        TargetProcessLauncher slowHealthLauncher = (config, aotCacheEnabled) -> {
+            HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+            server.createContext(ApiPaths.HEALTH, exchange -> {
+                try {
+                    Thread.sleep(70L);
+                } catch (InterruptedException ie) {
+                    Thread.currentThread().interrupt();
+                }
+                HealthMetadataResponse payload = new HealthMetadataResponse(
+                        "UP", 10L, 20L, 15L, "27", false, List.of()
+                );
+                FakeServerInstance.respondJson(exchange, 200, null, payload);
+            });
+            URI baseUri = URI.create("http://127.0.0.1:" + server.getAddress().getPort());
+            return new PreparedTarget() {
+                @Override
+                public URI baseUri() {
+                    return baseUri;
+                }
+
+                @Override
+                public TargetProcessHandle start() {
+                    server.start();
+                    return new TargetProcessHandle() {
+                        @Override
+                        public URI baseUri() {
+                            return baseUri;
+                        }
+
+                        @Override
+                        public boolean isAlive() {
+                            return !handleClosed.get();
+                        }
+
+                        @Override
+                        public String diagnostics() {
+                            return "late 200 health response";
+                        }
+
+                        @Override
+                        public void close() {
+                            handleClosed.set(true);
+                            server.stop(0);
+                        }
+                    };
+                }
+            };
+        };
+
+        ColdStartBenchmarkRunner runner = new ColdStartBenchmarkRunner(slowHealthLauncher);
+        BenchmarkConfig config = new BenchmarkConfig(
+                tempDir.resolve("store-app.jar"),
+                AotMode.FALSE,
+                null,
+                tempDir.resolve("reports"),
+                2,
+                1L,
+                2,
+                Duration.ofMillis(2),
+                Duration.ofMillis(25),
+                Duration.ofSeconds(1),
+                BenchmarkConfig.currentJavaExecutable(),
+                List.of()
+        );
+
+        assertThatThrownBy(() -> runner.runSuite(config))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("Timed out")
+                .hasMessageContaining("late 200 health response");
+        assertThat(handleClosed.get()).isTrue();
+    }
+
+    @Test
+    void rejectsScenarioResponsesWithUnexpectedStatusOrMissingOrMismatchedBranch(@TempDir Path tempDir) {
+        BenchmarkConfig config = new BenchmarkConfig(
+                tempDir.resolve("store-app.jar"),
+                AotMode.FALSE,
+                null,
+                tempDir.resolve("reports"),
+                3,
+                42L,
+                2,
+                Duration.ofMillis(2),
+                Duration.ofSeconds(5),
+                Duration.ofSeconds(5),
+                BenchmarkConfig.currentJavaExecutable(),
+                List.of()
+        );
+
+        // 1) Unexpected 500 status
+        ColdStartBenchmarkRunner statusMismatchRunner = new ColdStartBenchmarkRunner(
+                faultyScenarioLauncher(500, ExecutionBranch.CATALOG_FAST_HOT_LIST)
+        );
+        assertThatThrownBy(() -> statusMismatchRunner.runSuite(config))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("Unexpected HTTP status for scenario #0")
+                .hasMessageContaining("500");
+
+        // 2) Missing X-Execution-Branch header on expected status
+        ExecutionBranch firstExpectedBranch = BranchDistributionSpec.sampleScenarioSequence(3, 42L)
+                .getFirst()
+                .branch();
+        ColdStartBenchmarkRunner missingBranchRunner = new ColdStartBenchmarkRunner(
+                faultyScenarioLauncher(firstExpectedBranch.expectedHttpStatus(), null)
+        );
+        assertThatThrownBy(() -> missingBranchRunner.runSuite(config))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("Missing X-Execution-Branch header for scenario #0");
+
+        // 3) Mismatched X-Execution-Branch header on expected status
+        ExecutionBranch wrongBranch = firstExpectedBranch == ExecutionBranch.CATALOG_FAST_HOT_LIST
+                ? ExecutionBranch.CATALOG_FILTERED_SORTED
+                : ExecutionBranch.CATALOG_FAST_HOT_LIST;
+        ColdStartBenchmarkRunner wrongBranchRunner = new ColdStartBenchmarkRunner(
+                faultyScenarioLauncher(firstExpectedBranch.expectedHttpStatus(), wrongBranch)
+        );
+        assertThatThrownBy(() -> wrongBranchRunner.runSuite(config))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("Mismatched X-Execution-Branch for scenario #0")
+                .hasMessageContaining(wrongBranch.name());
+    }
+
+    private static TargetProcessLauncher faultyScenarioLauncher(int scenarioStatus, ExecutionBranch headerBranch) {
+        return (config, aotCacheEnabled) -> {
+            HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+            server.createContext(ApiPaths.HEALTH, exchange -> {
+                HealthMetadataResponse payload = new HealthMetadataResponse(
+                        "UP", 10L, 20L, 15L, "27", false, List.of()
+                );
+                FakeServerInstance.respondJson(exchange, 200, null, payload);
+            });
+            server.createContext(ApiPaths.ACTUATOR_SHUTDOWN, exchange ->
+                    FakeServerInstance.respondJson(exchange, 200, null, Map.of("message", "Shutting down")));
+            server.createContext("/api/", exchange -> {
+                if (scenarioStatus >= 400) {
+                    ApiErrorResponse err = new ApiErrorResponse(
+                            "FAULT",
+                            "Simulated failure",
+                            scenarioStatus,
+                            exchange.getRequestURI().getPath(),
+                            headerBranch,
+                            FIXED_INSTANT,
+                            Map.of()
+                    );
+                    FakeServerInstance.respondJson(exchange, scenarioStatus, headerBranch, err);
+                } else {
+                    FakeServerInstance.respondRawJson(exchange, scenarioStatus, headerBranch, "");
+                }
+            });
+            URI baseUri = URI.create("http://127.0.0.1:" + server.getAddress().getPort());
+            AtomicBoolean closed = new AtomicBoolean(false);
+            return new PreparedTarget() {
+                @Override
+                public URI baseUri() {
+                    return baseUri;
+                }
+
+                @Override
+                public TargetProcessHandle start() {
+                    server.start();
+                    return new TargetProcessHandle() {
+                        @Override
+                        public URI baseUri() {
+                            return baseUri;
+                        }
+
+                        @Override
+                        public boolean isAlive() {
+                            return !closed.get();
+                        }
+
+                        @Override
+                        public void close() {
+                            if (closed.compareAndSet(false, true)) {
+                                server.stop(0);
+                            }
+                        }
+                    };
+                }
+            };
+        };
+    }
+
     private static final class FakeServerLauncher implements TargetProcessLauncher {
 
         private final int baselineInitial503Count;
