@@ -32,6 +32,8 @@ public sealed interface BranchScenarioTemplate
     String SEED_VALID_PROMO_CODE = "FLASH10";
     String SEED_EXPIRED_PROMO_CODE = "EXPIRED99";
     String SEED_REPLAY_IDEMPOTENCY_KEY = "idem-seed-replay-001";
+    String SEED_ORDER_ID = "ord-seed-001";
+    String SEED_MISSING_ORDER_ID = "ord-missing-999";
 
     ExecutionBranch branch();
 

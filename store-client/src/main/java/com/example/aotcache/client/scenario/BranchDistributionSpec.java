@@ -12,6 +12,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.SplittableRandom;
+import java.util.random.RandomGenerator;
 
 /**
  * Single source of truth for expected workload distribution across all 20 {@link ExecutionBranch}
@@ -30,7 +31,8 @@ import java.util.SplittableRandom;
  * {@link ValidationResult}) live in this {@code scenario} sub-package, while pure statistical
  * evaluation logic ({@link BranchDistributionValidator}) lives in {@code com.example.aotcache.client.utils}.
  */
-public final class BranchDistributionSpec {
+public enum BranchDistributionSpec {
+    ; // no instance
 
     public static final double CATALOG_WEIGHT = 0.70;
     public static final double PRICING_WEIGHT = 0.15;
@@ -42,15 +44,6 @@ public final class BranchDistributionSpec {
      * {@code Arbitraries.frequencyOf(...)}.
      */
     public static final int BASIS_POINTS_SCALE = 10_000;
-
-    /**
-     * Alias for {@link #BASIS_POINTS_SCALE} providing exact integer frequency weights.
-     */
-    public static final int FREQUENCY_SCALE = BASIS_POINTS_SCALE;
-
-    public static final double DEFAULT_Z_SCORE = BranchDistributionValidator.DEFAULT_Z_SCORE;
-    public static final double DEFAULT_SLACK_RATIO = BranchDistributionValidator.DEFAULT_SLACK_RATIO;
-    public static final double DEFAULT_MAX_REDUCED_CHI_SQUARE = BranchDistributionValidator.DEFAULT_MAX_REDUCED_CHI_SQUARE;
 
     private static final List<ScenarioSpec> ORDERED_SCENARIOS;
     private static final List<BranchWeight> BRANCH_WEIGHTS;
@@ -167,9 +160,6 @@ public final class BranchDistributionSpec {
         CUMULATIVE_BASIS_POINTS = cumulativeBp;
     }
 
-    private BranchDistributionSpec() {
-    }
-
     private static ScenarioSpec createSpec(ExecutionBranch branch, int basisPoints, String summary) {
         double targetProbability = (double) basisPoints / BASIS_POINTS_SCALE;
         double categoryWeight = CATEGORY_WEIGHTS.get(branch.category());
@@ -177,7 +167,6 @@ public final class BranchDistributionSpec {
         return new ScenarioSpec(
                 branch,
                 branch.category(),
-                basisPoints,
                 basisPoints,
                 targetProbability,
                 withinCategoryShare,
@@ -209,25 +198,8 @@ public final class BranchDistributionSpec {
         return BranchScenarioTemplate.forBranch(branch, sequenceIndex);
     }
 
-    public static List<BranchScenarioTemplate> sampleScenarioSequence(int count, long seed) {
-        List<ExecutionBranch> branches = sampleSequence(count, seed);
-        List<BranchScenarioTemplate> templates = new ArrayList<>(branches.size());
-        for (int i = 0; i < branches.size(); i++) {
-            templates.add(BranchScenarioTemplate.forBranch(branches.get(i), i));
-        }
-        return Collections.unmodifiableList(templates);
-    }
-
     public static double targetProbability(ExecutionBranch branch) {
         return scenarioFor(branch).targetProbability();
-    }
-
-    public static double weightFor(ExecutionBranch branch) {
-        return targetProbability(branch);
-    }
-
-    public static int frequencyWeight(ExecutionBranch branch) {
-        return scenarioFor(branch).frequencyWeight();
     }
 
     public static int basisPoints(ExecutionBranch branch) {
@@ -243,20 +215,39 @@ public final class BranchDistributionSpec {
         return CATEGORY_WEIGHTS;
     }
 
-    public static Map<BranchCategory, Double> targetDomainWeights() {
-        return CATEGORY_WEIGHTS;
-    }
-
     public static Map<ExecutionBranch, Double> targetBranchProbabilities() {
         return TARGET_BRANCH_PROBABILITIES;
     }
 
-    public static Map<ExecutionBranch, Integer> frequencyWeights() {
+    public static Map<ExecutionBranch, Integer> basisPointWeights() {
         return BASIS_POINT_WEIGHTS;
     }
 
-    public static Map<ExecutionBranch, Integer> basisPointWeights() {
-        return BASIS_POINT_WEIGHTS;
+    /**
+     * Samples a single {@link ExecutionBranch} from {@code random} according to basis-point weights.
+     */
+    public static ExecutionBranch sampleBranch(RandomGenerator random) {
+        Objects.requireNonNull(random, "random");
+        return selectByBasisPointRoll(random.nextInt(BASIS_POINTS_SCALE));
+    }
+
+    /**
+     * Deterministically samples an ordered sequence of {@code count} {@link ExecutionBranch} values
+     * weighted by {@link BranchDistributionSpec} using {@code random}.
+     */
+    public static List<ExecutionBranch> sampleSequence(int count, RandomGenerator random) {
+        Objects.requireNonNull(random, "random");
+        if (count < 0) {
+            throw new IllegalArgumentException("count must be >= 0, got: " + count);
+        }
+        if (count == 0) {
+            return List.of();
+        }
+        List<ExecutionBranch> sequence = new ArrayList<>(count);
+        for (int i = 0; i < count; i++) {
+            sequence.add(sampleBranch(random));
+        }
+        return Collections.unmodifiableList(sequence);
     }
 
     /**
@@ -270,37 +261,45 @@ public final class BranchDistributionSpec {
         if (count == 0) {
             return List.of();
         }
-        SplittableRandom random = new SplittableRandom(seed);
-        List<ExecutionBranch> sequence = new ArrayList<>(count);
-        for (int i = 0; i < count; i++) {
-            int roll = random.nextInt(BASIS_POINTS_SCALE);
-            sequence.add(selectByBasisPointRoll(roll));
+        return sampleSequence(count, new SplittableRandom(seed));
+    }
+
+    /**
+     * Deterministically samples an ordered sequence of {@code count} {@link BranchScenarioTemplate}
+     * requests using {@code random}.
+     */
+    public static List<BranchScenarioTemplate> sampleScenarioSequence(int count, RandomGenerator random) {
+        List<ExecutionBranch> branches = sampleSequence(count, random);
+        List<BranchScenarioTemplate> templates = new ArrayList<>(branches.size());
+        for (int i = 0; i < branches.size(); i++) {
+            templates.add(BranchScenarioTemplate.forBranch(branches.get(i), i));
         }
-        return Collections.unmodifiableList(sequence);
+        return Collections.unmodifiableList(templates);
+    }
+
+    /**
+     * Deterministically samples an ordered sequence of {@code count} {@link BranchScenarioTemplate}
+     * requests using the supplied {@code seed}.
+     */
+    public static List<BranchScenarioTemplate> sampleScenarioSequence(int count, long seed) {
+        if (count < 0) {
+            throw new IllegalArgumentException("count must be >= 0, got: " + count);
+        }
+        if (count == 0) {
+            return List.of();
+        }
+        return sampleScenarioSequence(count, new SplittableRandom(seed));
     }
 
     public static Map<ExecutionBranch, Long> countBranches(Iterable<ExecutionBranch> sequence) {
         return BranchDistributionValidator.countBranches(sequence);
     }
 
-    private static ExecutionBranch selectByBasisPointRoll(int roll) {
-        for (int i = 0; i < CUMULATIVE_BASIS_POINTS.length; i++) {
-            if (roll < CUMULATIVE_BASIS_POINTS[i]) {
-                return CUMULATIVE_BRANCHES[i];
-            }
-        }
-        return CUMULATIVE_BRANCHES[CUMULATIVE_BRANCHES.length - 1];
-    }
-
-    public static ValidationResult validateDistribution(Map<ExecutionBranch, ? extends Number> counts) {
-        return BranchDistributionValidator.validate(counts);
-    }
-
-    public static ValidationResult validateObservedCounts(Map<ExecutionBranch, ? extends Number> observedCounts) {
+    public static ValidationResult validateDistribution(Map<ExecutionBranch, ? extends Number> observedCounts) {
         return BranchDistributionValidator.validate(observedCounts);
     }
 
-    public static ValidationResult validateObservedCounts(
+    public static ValidationResult validateDistribution(
             Map<ExecutionBranch, ? extends Number> observedCounts,
             double zScore,
             double absoluteRatioSlack,
@@ -314,5 +313,14 @@ public final class BranchDistributionSpec {
                 maxReducedChiSquare,
                 requireEveryBranchHit
         );
+    }
+
+    private static ExecutionBranch selectByBasisPointRoll(int roll) {
+        for (int i = 0; i < CUMULATIVE_BASIS_POINTS.length; i++) {
+            if (roll < CUMULATIVE_BASIS_POINTS[i]) {
+                return CUMULATIVE_BRANCHES[i];
+            }
+        }
+        return CUMULATIVE_BRANCHES[CUMULATIVE_BRANCHES.length - 1];
     }
 }
