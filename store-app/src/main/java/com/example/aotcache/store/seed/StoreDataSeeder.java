@@ -57,6 +57,8 @@ public class StoreDataSeeder implements ApplicationRunner {
     public static final String SEED_VALID_PROMO_CODE = "FLASH10";
     public static final String SEED_EXPIRED_PROMO_CODE = "EXPIRED99";
     public static final String SEED_REPLAY_IDEMPOTENCY_KEY = "idem-seed-replay-001";
+    public static final String SEED_ORDER_ID = "ord-seed-001";
+    public static final String SEED_MISSING_ORDER_ID = "ord-missing-999";
 
     public static final Instant SEED_BASE_TIMESTAMP = Instant.parse("2025-01-15T12:00:00Z");
     public static final Instant ACTIVE_PROMO_START = Instant.parse("2024-01-01T00:00:00Z");
@@ -431,7 +433,7 @@ public class StoreDataSeeder implements ApplicationRunner {
         };
 
         for (int i = 1; i <= 10; i++) {
-            String orderId = String.format("ORD-SEED-%04d", i);
+            String orderId = String.format("ord-seed-%03d", i);
             String customerId = (i == 1) ? "cust-ord-replay" : String.format("CUST-%04d", i);
             CustomerTier tier = (i == 1) ? CustomerTier.STANDARD : tiers[(i - 1) % tiers.length];
             boolean expedited = tier.isVipOrHigher();

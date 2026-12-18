@@ -181,18 +181,18 @@ class H2StartupWipeAndSeedIntegrationTest {
         assertThat(disabled.isValidAt(evaluationTime, new BigDecimal("200.00"))).isFalse();
 
         // Seed orders check (FOUND vs NOT_FOUND and idempotency key lookup)
-        OrderEntity foundOrder = orderRepository.findWithItemsById("ORD-SEED-0001").orElseThrow();
+        OrderEntity foundOrder = orderRepository.findWithItemsById(StoreDataSeeder.SEED_ORDER_ID).orElseThrow();
         assertThat(foundOrder.getCustomerTier()).isEqualTo(CustomerTier.STANDARD);
         assertThat(foundOrder.getStatus()).isEqualTo(OrderStatus.CONFIRMED);
         assertThat(foundOrder.getItems()).hasSize(1);
 
-        OrderEntity vipOrder = orderRepository.findWithItemsById("ORD-SEED-0002").orElseThrow();
+        OrderEntity vipOrder = orderRepository.findWithItemsById("ord-seed-002").orElseThrow();
         assertThat(vipOrder.isExpedited()).isTrue();
         assertThat(vipOrder.getStatus()).isEqualTo(OrderStatus.EXPEDITED_VIP);
         assertThat(vipOrder.getItems()).hasSize(2);
 
         assertThat(orderRepository.findByIdempotencyKey(StoreDataSeeder.SEED_REPLAY_IDEMPOTENCY_KEY)).isPresent();
-        assertThat(orderRepository.findWithItemsById("ORD-MISSING-9999")).isEmpty();
+        assertThat(orderRepository.findWithItemsById(StoreDataSeeder.SEED_MISSING_ORDER_ID)).isEmpty();
     }
 
     @Test
