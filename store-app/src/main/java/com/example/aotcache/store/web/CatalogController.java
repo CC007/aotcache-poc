@@ -26,11 +26,15 @@ public class CatalogController {
 
     @GetMapping(ApiHeaders.PRODUCTS_PATH)
     public ResponseEntity<CatalogPageResponse> listProducts(
+            @RequestParam(name = "featuredOnly", required = false) Boolean featuredOnly,
             @RequestParam(name = "category", required = false) String category,
             @RequestParam(name = "minPrice", required = false) BigDecimal minPrice,
             @RequestParam(name = "maxPrice", required = false) BigDecimal maxPrice,
-            @RequestParam(name = "sort", required = false) String sort) {
-        return BranchResponse.of(catalogService.browseProducts(category, minPrice, maxPrice, sort));
+            @RequestParam(name = "sort", required = false) String sort,
+            @RequestParam(name = "page", required = false) Integer page,
+            @RequestParam(name = "size", required = false) Integer size) {
+        return BranchResponse.of(
+                catalogService.browseProducts(featuredOnly, category, minPrice, maxPrice, sort, page, size));
     }
 
     @GetMapping(ApiHeaders.PRODUCT_DETAIL_PATH_TEMPLATE)
