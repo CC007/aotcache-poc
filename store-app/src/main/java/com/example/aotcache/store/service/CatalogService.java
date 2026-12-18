@@ -8,6 +8,7 @@ import static com.example.aotcache.contract.ExecutionBranch.PRODUCT_NOT_FOUND;
 import static com.example.aotcache.contract.ProductSort.POPULARITY;
 import static com.example.aotcache.store.domain.ProductStatus.ACTIVE;
 import static com.example.aotcache.store.domain.ProductStatus.DISCONTINUED;
+import static java.util.Objects.requireNonNull;
 
 import com.example.aotcache.contract.CatalogPageResponse;
 import com.example.aotcache.contract.ProductDetailResponse;
@@ -71,9 +72,9 @@ public class CatalogService {
             ProductRepository productRepository,
             FeaturedCatalogRepository featuredCatalogRepository,
             InventoryRepository inventoryRepository) {
-        this.productRepository = productRepository;
-        this.featuredCatalogRepository = featuredCatalogRepository;
-        this.inventoryRepository = inventoryRepository;
+        this.productRepository = requireNonNull(productRepository, "productRepository");
+        this.featuredCatalogRepository = requireNonNull(featuredCatalogRepository, "featuredCatalogRepository");
+        this.inventoryRepository = requireNonNull(inventoryRepository, "inventoryRepository");
     }
 
     public BranchResult<CatalogPageResponse> browseProducts(
