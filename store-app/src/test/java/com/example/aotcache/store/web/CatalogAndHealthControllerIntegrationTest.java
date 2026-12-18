@@ -1,6 +1,10 @@
 package com.example.aotcache.store.web;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.example.aotcache.contract.ApiErrorResponse;
 import com.example.aotcache.contract.ApiHeaders;
@@ -28,11 +32,6 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
-
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @AutoConfigureMockMvc
@@ -79,7 +78,7 @@ class CatalogAndHealthControllerIntegrationTest {
     }
 
     @Test
-    void mockMvcVerifiesHealthAndAllFiveCatalogExecutionBranches() throws Exception {
+    void mockMvcVerifiesHealthAndAllFiveCatalogExecutionBranchesIncludingScenarioQueryParams() throws Exception {
         mockMvc.perform(get(ApiHeaders.HEALTH_PATH))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("UP"))
@@ -88,32 +87,51 @@ class CatalogAndHealthControllerIntegrationTest {
                 .andExpect(jsonPath("$.readyEpochMillis").isNumber())
                 .andExpect(jsonPath("$.jvmAotArguments").isArray());
 
-        mockMvc.perform(get(ApiHeaders.PRODUCTS_PATH))
+        mockMvc.perform(get(ApiHeaders.PRODUCTS_PATH)
+                        .param("featuredOnly", "true")
+                        .param("page", "0")
+                        .param("size", "20"))
                 .andExpect(status().isOk())
-                .andExpect(header().string(ApiHeaders.EXECUTION_BRANCH, ExecutionBranch.CATALOG_FAST_HOT_LIST.headerValue()))
-                .andExpect(jsonPath("$.hotList").value(true));
+                .andExpect(header().string(
+                        ApiHeaders.EXECUTION_BRANCH,
+                        ExecutionBranch.CATALOG_FAST_HOT_LIST.headerValue()))
+                .andExpect(jsonPath("$.hotList").value(true))
+                .andExpect(jsonPath("$.totalElements").value(StoreDataSeeder.FEATURED_PRODUCT_COUNT))
+                .andExpect(jsonPath("$.items.length()").value(20));
 
         mockMvc.perform(get(ApiHeaders.PRODUCTS_PATH)
-                        .param("category", "GAMING")
-                        .param("sort", "POPULARITY"))
+                        .param("category", "ELECTRONICS")
+                        .param("minPrice", "25.00")
+                        .param("maxPrice", "500.00")
+                        .param("sort", "PRICE_ASC")
+                        .param("page", "0")
+                        .param("size", "20"))
                 .andExpect(status().isOk())
-                .andExpect(header().string(ApiHeaders.EXECUTION_BRANCH, ExecutionBranch.CATALOG_FILTERED_SORTED.headerValue()))
+                .andExpect(header().string(
+                        ApiHeaders.EXECUTION_BRANCH,
+                        ExecutionBranch.CATALOG_FILTERED_SORTED.headerValue()))
                 .andExpect(jsonPath("$.hotList").value(false))
-                .andExpect(jsonPath("$.categoryFilter").value("GAMING"));
+                .andExpect(jsonPath("$.categoryFilter").value("ELECTRONICS"));
 
-        mockMvc.perform(get("/api/products/SKU-0001"))
+        mockMvc.perform(get(ApiHeaders.PRODUCTS_PATH + "/" + StoreDataSeeder.SEED_ACTIVE_SKU))
                 .andExpect(status().isOk())
-                .andExpect(header().string(ApiHeaders.EXECUTION_BRANCH, ExecutionBranch.PRODUCT_DETAIL_ACTIVE.headerValue()))
-                .andExpect(jsonPath("$.sku").value("SKU-0001"));
+                .andExpect(header().string(
+                        ApiHeaders.EXECUTION_BRANCH,
+                        ExecutionBranch.PRODUCT_DETAIL_ACTIVE.headerValue()))
+                .andExpect(jsonPath("$.sku").value(StoreDataSeeder.SEED_ACTIVE_SKU));
 
-        mockMvc.perform(get("/api/products/SKU-0205"))
+        mockMvc.perform(get(ApiHeaders.PRODUCTS_PATH + "/" + StoreDataSeeder.SEED_DISCONTINUED_SKU))
                 .andExpect(status().isOk())
-                .andExpect(header().string(ApiHeaders.EXECUTION_BRANCH, ExecutionBranch.PRODUCT_DETAIL_DISCONTINUED.headerValue()))
+                .andExpect(header().string(
+                        ApiHeaders.EXECUTION_BRANCH,
+                        ExecutionBranch.PRODUCT_DETAIL_DISCONTINUED.headerValue()))
                 .andExpect(jsonPath("$.replacementSkus").isNotEmpty());
 
-        mockMvc.perform(get("/api/products/SKU-DOES-NOT-EXIST"))
+        mockMvc.perform(get(ApiHeaders.PRODUCTS_PATH + "/SKU-MISSING-999"))
                 .andExpect(status().isNotFound())
-                .andExpect(header().string(ApiHeaders.EXECUTION_BRANCH, ExecutionBranch.PRODUCT_NOT_FOUND.headerValue()))
+                .andExpect(header().string(
+                        ApiHeaders.EXECUTION_BRANCH,
+                        ExecutionBranch.PRODUCT_NOT_FOUND.headerValue()))
                 .andExpect(jsonPath("$.branch").value(ExecutionBranch.PRODUCT_NOT_FOUND.name()));
     }
 
@@ -139,7 +157,7 @@ class CatalogAndHealthControllerIntegrationTest {
             assertThat(item.featured()).isTrue();
             assertThat(item.status()).isEqualTo(ProductStatus.ACTIVE);
             assertThat(item.availableStock()).isPositive();
-            assertThat(item.popularityScore()).isGreaterThanOrEqualTo(75);
+            assertThat(item.popularityScore()).isGreaterThanOrEqualTo(700);
         });
         assertThat(page.items())
                 .isSortedAccordingTo(Comparator.comparingInt(ProductSummaryResponse::popularityScore).reversed()
@@ -174,7 +192,7 @@ class CatalogAndHealthControllerIntegrationTest {
                 .isSortedAccordingTo(Comparator.comparing(ProductSummaryResponse::unitPrice)
                         .thenComparing(ProductSummaryResponse::sku));
 
-        // Sort-only query parameter also routes to CATALOG_FILTERED_SORTED
+        // Sort-only query parameter and featuredOnly=false also route to CATALOG_FILTERED_SORTED
         ResponseEntity<CatalogPageResponse> descResponse =
                 restTemplate.getForEntity(ApiHeaders.PRODUCTS_PATH + "?sort=PRICE_DESC", CatalogPageResponse.class);
         assertThat(descResponse.getStatusCode()).isEqualTo(HttpStatus.OK);
@@ -186,12 +204,23 @@ class CatalogAndHealthControllerIntegrationTest {
         assertThat(descResponse.getBody().items())
                 .isSortedAccordingTo(Comparator.comparing(ProductSummaryResponse::unitPrice).reversed()
                         .thenComparing(ProductSummaryResponse::sku));
+
+        ResponseEntity<CatalogPageResponse> featuredFalseResponse = restTemplate.getForEntity(
+                ApiHeaders.PRODUCTS_PATH + "?featuredOnly=false&page=0&size=15",
+                CatalogPageResponse.class);
+        assertThat(featuredFalseResponse.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(featuredFalseResponse.getHeaders().getFirst(ApiHeaders.EXECUTION_BRANCH))
+                .isEqualTo(ExecutionBranch.CATALOG_FILTERED_SORTED.headerValue());
+        assertThat(featuredFalseResponse.getBody()).isNotNull();
+        assertThat(featuredFalseResponse.getBody().items()).hasSize(15);
+        assertThat(featuredFalseResponse.getBody().totalElements()).isEqualTo(225L);
     }
 
     @Test
     void getProductDetailActiveEmitsProductDetailActiveBranch() {
-        ResponseEntity<ProductDetailResponse> response =
-                restTemplate.getForEntity("/api/products/SKU-0001", ProductDetailResponse.class);
+        ResponseEntity<ProductDetailResponse> response = restTemplate.getForEntity(
+                ApiHeaders.PRODUCTS_PATH + "/" + StoreDataSeeder.SEED_ACTIVE_SKU,
+                ProductDetailResponse.class);
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(response.getHeaders().getFirst(ApiHeaders.EXECUTION_BRANCH))
@@ -199,7 +228,7 @@ class CatalogAndHealthControllerIntegrationTest {
 
         ProductDetailResponse detail = response.getBody();
         assertThat(detail).isNotNull();
-        assertThat(detail.sku()).isEqualTo("SKU-0001");
+        assertThat(detail.sku()).isEqualTo(StoreDataSeeder.SEED_ACTIVE_SKU);
         assertThat(detail.status()).isEqualTo(ProductStatus.ACTIVE);
         assertThat(detail.featured()).isTrue();
         assertThat(detail.availableStock()).isPositive();
@@ -209,8 +238,9 @@ class CatalogAndHealthControllerIntegrationTest {
 
     @Test
     void getProductDetailDiscontinuedEmitsProductDetailDiscontinuedBranchWithActiveReplacements() {
-        ResponseEntity<ProductDetailResponse> response =
-                restTemplate.getForEntity("/api/products/SKU-0205", ProductDetailResponse.class);
+        ResponseEntity<ProductDetailResponse> response = restTemplate.getForEntity(
+                ApiHeaders.PRODUCTS_PATH + "/" + StoreDataSeeder.SEED_DISCONTINUED_SKU,
+                ProductDetailResponse.class);
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(response.getHeaders().getFirst(ApiHeaders.EXECUTION_BRANCH))
@@ -218,7 +248,7 @@ class CatalogAndHealthControllerIntegrationTest {
 
         ProductDetailResponse detail = response.getBody();
         assertThat(detail).isNotNull();
-        assertThat(detail.sku()).isEqualTo("SKU-0205");
+        assertThat(detail.sku()).isEqualTo(StoreDataSeeder.SEED_DISCONTINUED_SKU);
         assertThat(detail.status()).isEqualTo(ProductStatus.DISCONTINUED);
         assertThat(detail.availableStock()).isZero();
         List<String> replacementSkus = detail.replacementSkus();
@@ -238,7 +268,7 @@ class CatalogAndHealthControllerIntegrationTest {
     @Test
     void getProductDetailUnknownSkuEmits404ProductNotFoundBranchAndApiErrorResponse() {
         ResponseEntity<ApiErrorResponse> response =
-                restTemplate.getForEntity("/api/products/SKU-UNKNOWN-9999", ApiErrorResponse.class);
+                restTemplate.getForEntity("/api/products/SKU-MISSING-999", ApiErrorResponse.class);
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
         assertThat(response.getHeaders().getFirst(ApiHeaders.EXECUTION_BRANCH))
@@ -249,20 +279,27 @@ class CatalogAndHealthControllerIntegrationTest {
         assertThat(error.status()).isEqualTo(404);
         assertThat(error.errorCode()).isEqualTo("PRODUCT_NOT_FOUND");
         assertThat(error.branch()).isEqualTo(ExecutionBranch.PRODUCT_NOT_FOUND);
-        assertThat(error.path()).isEqualTo("/api/products/SKU-UNKNOWN-9999");
-        assertThat(error.details()).containsEntry("sku", "SKU-UNKNOWN-9999");
+        assertThat(error.path()).isEqualTo("/api/products/SKU-MISSING-999");
+        assertThat(error.details()).containsEntry("sku", "SKU-MISSING-999");
         assertThat(error.timestamp()).isNotNull();
     }
 
     @Test
-    void invalidPriceRangeReturns400BadRequest() {
-        ResponseEntity<ApiErrorResponse> response = restTemplate.getForEntity(
+    void invalidPriceRangeAndPaginationReturn400BadRequest() {
+        ResponseEntity<ApiErrorResponse> priceError = restTemplate.getForEntity(
                 ApiHeaders.PRODUCTS_PATH + "?minPrice=200.00&maxPrice=50.00",
                 ApiErrorResponse.class);
 
-        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
-        assertThat(response.getBody()).isNotNull();
-        assertThat(response.getBody().status()).isEqualTo(400);
-        assertThat(response.getBody().errorCode()).isEqualTo("BAD_REQUEST");
+        assertThat(priceError.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(priceError.getBody()).isNotNull();
+        assertThat(priceError.getBody().status()).isEqualTo(400);
+        assertThat(priceError.getBody().errorCode()).isEqualTo("BAD_REQUEST");
+
+        ResponseEntity<ApiErrorResponse> pageError = restTemplate.getForEntity(
+                ApiHeaders.PRODUCTS_PATH + "?page=-1&size=20",
+                ApiErrorResponse.class);
+        assertThat(pageError.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(pageError.getBody()).isNotNull();
+        assertThat(pageError.getBody().status()).isEqualTo(400);
     }
 }
