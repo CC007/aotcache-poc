@@ -25,6 +25,7 @@ import com.example.aotcache.store.repository.InventoryRepository;
 import com.example.aotcache.store.repository.OrderRepository;
 import com.example.aotcache.store.repository.ProductRepository;
 import com.example.aotcache.store.seed.StoreDataSeeder;
+import com.example.aotcache.store.seed.StoreDatabasePreparer;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.nio.file.Path;
@@ -53,9 +54,8 @@ class OrderControllerIntegrationTest {
 
     @DynamicPropertySource
     static void registerProperties(DynamicPropertyRegistry registry) {
+        StoreDatabasePreparer.prepareDatabase(tempDbDir);
         registry.add("store.db.dir", () -> tempDbDir.toAbsolutePath().toString());
-        registry.add("store.db.clean-on-startup", () -> "true");
-        registry.add("store.db.seed-on-startup", () -> "true");
     }
 
     @Autowired
