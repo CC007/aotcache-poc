@@ -1,5 +1,7 @@
 package com.example.aotcache.store.web;
 
+import static java.util.Objects.requireNonNull;
+
 import com.example.aotcache.contract.ApiHeaders;
 import com.example.aotcache.contract.ApiPaths;
 import com.example.aotcache.contract.CreateOrderRequest;
@@ -36,7 +38,7 @@ public class OrderController {
     private final OrderService orderService;
 
     public OrderController(OrderService orderService) {
-        this.orderService = orderService;
+        this.orderService = requireNonNull(orderService, "orderService");
     }
 
     @PostMapping(ApiPaths.ORDERS)
