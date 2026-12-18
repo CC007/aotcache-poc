@@ -15,12 +15,11 @@ import com.example.aotcache.contract.PriceQuoteRequest;
 import com.example.aotcache.contract.PriceQuoteResponse;
 import com.example.aotcache.contract.QuoteItemRequest;
 import com.example.aotcache.contract.ReservationStatus;
+import com.example.aotcache.dbsetup.StoreDatabasePreparer;
 import com.example.aotcache.store.domain.InventoryItemEntity;
 import com.example.aotcache.store.domain.ProductEntity;
 import com.example.aotcache.store.repository.InventoryRepository;
 import com.example.aotcache.store.repository.ProductRepository;
-import com.example.aotcache.store.seed.StoreDataSeeder;
-import com.example.aotcache.store.seed.StoreDatabasePreparer;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.nio.file.Path;
@@ -45,7 +44,7 @@ class PricingAndInventoryControllerIntegrationTest {
 
     @DynamicPropertySource
     static void registerProperties(DynamicPropertyRegistry registry) {
-        StoreDatabasePreparer.prepareDatabase(tempDbDir);
+        StoreDatabasePreparer.prepare(tempDbDir);
         registry.add("store.db.dir", () -> tempDbDir.toAbsolutePath().toString());
     }
 
@@ -60,7 +59,7 @@ class PricingAndInventoryControllerIntegrationTest {
 
     @Test
     void postPricingQuoteStandardBranchReturns200WithExactBigDecimalTotals() {
-        ProductEntity product = productRepository.findBySku(StoreDataSeeder.SEED_ACTIVE_SKU).orElseThrow();
+        ProductEntity product = productRepository.findBySku(StoreDatabasePreparer.SEED_ACTIVE_SKU).orElseThrow();
         int quantity = 2;
         BigDecimal expectedSubtotal = product.getUnitPrice()
                 .multiply(BigDecimal.valueOf(quantity))
@@ -76,7 +75,7 @@ class PricingAndInventoryControllerIntegrationTest {
                 "cust-std-101",
                 CustomerTier.STANDARD,
                 null,
-                List.of(new QuoteItemRequest(StoreDataSeeder.SEED_ACTIVE_SKU, quantity)));
+                List.of(new QuoteItemRequest(StoreDatabasePreparer.SEED_ACTIVE_SKU, quantity)));
 
         ResponseEntity<PriceQuoteResponse> response =
                 restTemplate.postForEntity(ApiPaths.PRICING_QUOTE, request, PriceQuoteResponse.class);
@@ -104,7 +103,7 @@ class PricingAndInventoryControllerIntegrationTest {
 
     @Test
     void postPricingQuoteVipTierBranchAppliesLoyaltyDiscountAndFreeShipping() {
-        ProductEntity product = productRepository.findBySku(StoreDataSeeder.SEED_SECONDARY_ACTIVE_SKU).orElseThrow();
+        ProductEntity product = productRepository.findBySku(StoreDatabasePreparer.SEED_SECONDARY_ACTIVE_SKU).orElseThrow();
         BigDecimal expectedSubtotal = product.getUnitPrice().setScale(2, RoundingMode.HALF_UP);
         BigDecimal expectedTierDiscount = expectedSubtotal.multiply(new BigDecimal("0.10"))
                 .setScale(2, RoundingMode.HALF_UP);
@@ -117,7 +116,7 @@ class PricingAndInventoryControllerIntegrationTest {
                 "cust-vip-202",
                 CustomerTier.VIP,
                 null,
-                List.of(new QuoteItemRequest(StoreDataSeeder.SEED_SECONDARY_ACTIVE_SKU, 1)));
+                List.of(new QuoteItemRequest(StoreDatabasePreparer.SEED_SECONDARY_ACTIVE_SKU, 1)));
 
         ResponseEntity<PriceQuoteResponse> vipResponse =
                 restTemplate.postForEntity(ApiPaths.PRICING_QUOTE, vipRequest, PriceQuoteResponse.class);
@@ -232,7 +231,7 @@ class PricingAndInventoryControllerIntegrationTest {
                 "cust-promo-404",
                 CustomerTier.VIP,
                 "HIGHROLLER100",
-                List.of(new QuoteItemRequest(StoreDataSeeder.SEED_ACTIVE_SKU, 1)));
+                List.of(new QuoteItemRequest(StoreDatabasePreparer.SEED_ACTIVE_SKU, 1)));
 
         ResponseEntity<ApiErrorResponse> minSpendResp =
                 restTemplate.postForEntity(ApiPaths.PRICING_QUOTE, underMinSpendReq, ApiErrorResponse.class);
@@ -364,7 +363,7 @@ class PricingAndInventoryControllerIntegrationTest {
                         "cust-std-101",
                         CustomerTier.STANDARD,
                         null,
-                        List.of(new QuoteItemRequest(StoreDataSeeder.SEED_ACTIVE_SKU, 1))),
+                        List.of(new QuoteItemRequest(StoreDatabasePreparer.SEED_ACTIVE_SKU, 1))),
                 PriceQuoteResponse.class);
         assertThat(stdQuote.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(stdQuote.getHeaders().getFirst(ApiHeaders.EXECUTION_BRANCH))
@@ -377,7 +376,7 @@ class PricingAndInventoryControllerIntegrationTest {
                         "cust-vip-202",
                         CustomerTier.VIP,
                         null,
-                        List.of(new QuoteItemRequest(StoreDataSeeder.SEED_ACTIVE_SKU, 2))),
+                        List.of(new QuoteItemRequest(StoreDatabasePreparer.SEED_ACTIVE_SKU, 2))),
                 PriceQuoteResponse.class);
         assertThat(vipQuote.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(vipQuote.getHeaders().getFirst(ApiHeaders.EXECUTION_BRANCH))
@@ -389,8 +388,8 @@ class PricingAndInventoryControllerIntegrationTest {
                 new PriceQuoteRequest(
                         "cust-std-103",
                         CustomerTier.STANDARD,
-                        StoreDataSeeder.SEED_VALID_PROMO_CODE,
-                        List.of(new QuoteItemRequest(StoreDataSeeder.SEED_ACTIVE_SKU, 2))),
+                        StoreDatabasePreparer.SEED_VALID_PROMO_CODE,
+                        List.of(new QuoteItemRequest(StoreDatabasePreparer.SEED_ACTIVE_SKU, 2))),
                 PriceQuoteResponse.class);
         assertThat(promoQuote.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(promoQuote.getHeaders().getFirst(ApiHeaders.EXECUTION_BRANCH))
@@ -403,7 +402,7 @@ class PricingAndInventoryControllerIntegrationTest {
                         "cust-std-104",
                         CustomerTier.STANDARD,
                         null,
-                        List.of(new QuoteItemRequest(StoreDataSeeder.SEED_SECONDARY_ACTIVE_SKU, 6))),
+                        List.of(new QuoteItemRequest(StoreDatabasePreparer.SEED_SECONDARY_ACTIVE_SKU, 6))),
                 PriceQuoteResponse.class);
         assertThat(bulkQuote.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(bulkQuote.getHeaders().getFirst(ApiHeaders.EXECUTION_BRANCH))
@@ -415,8 +414,8 @@ class PricingAndInventoryControllerIntegrationTest {
                 new PriceQuoteRequest(
                         "cust-std-105",
                         CustomerTier.STANDARD,
-                        StoreDataSeeder.SEED_EXPIRED_PROMO_CODE,
-                        List.of(new QuoteItemRequest(StoreDataSeeder.SEED_ACTIVE_SKU, 1))),
+                        StoreDatabasePreparer.SEED_EXPIRED_PROMO_CODE,
+                        List.of(new QuoteItemRequest(StoreDatabasePreparer.SEED_ACTIVE_SKU, 1))),
                 ApiErrorResponse.class);
         assertThat(rejectedQuote.getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_ENTITY);
         assertThat(rejectedQuote.getHeaders().getFirst(ApiHeaders.EXECUTION_BRANCH))
@@ -424,7 +423,7 @@ class PricingAndInventoryControllerIntegrationTest {
 
         // Inventory 1: INVENTORY_IN_STOCK (GET /api/inventory/SKU-HOT-001)
         ResponseEntity<InventoryStatusResponse> inStock = restTemplate.getForEntity(
-                ApiPaths.inventoryBySku(StoreDataSeeder.SEED_ACTIVE_SKU),
+                ApiPaths.inventoryBySku(StoreDatabasePreparer.SEED_ACTIVE_SKU),
                 InventoryStatusResponse.class);
         assertThat(inStock.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(inStock.getHeaders().getFirst(ApiHeaders.EXECUTION_BRANCH))
@@ -432,7 +431,7 @@ class PricingAndInventoryControllerIntegrationTest {
 
         // Inventory 2: INVENTORY_LOW_STOCK_ALERT (GET /api/inventory/SKU-LOW-001)
         ResponseEntity<InventoryStatusResponse> lowStock = restTemplate.getForEntity(
-                ApiPaths.inventoryBySku(StoreDataSeeder.SEED_LOW_STOCK_SKU),
+                ApiPaths.inventoryBySku(StoreDatabasePreparer.SEED_LOW_STOCK_SKU),
                 InventoryStatusResponse.class);
         assertThat(lowStock.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(lowStock.getHeaders().getFirst(ApiHeaders.EXECUTION_BRANCH))
@@ -441,7 +440,7 @@ class PricingAndInventoryControllerIntegrationTest {
         // Inventory 3: RESERVE_FULL (SKU-HOT-001, qty 1, allowPartial=false)
         ResponseEntity<InventoryReserveResponse> reserveFull = restTemplate.postForEntity(
                 ApiPaths.INVENTORY_RESERVE,
-                new InventoryReserveRequest(StoreDataSeeder.SEED_ACTIVE_SKU, 1, false, "cust-res-0"),
+                new InventoryReserveRequest(StoreDatabasePreparer.SEED_ACTIVE_SKU, 1, false, "cust-res-0"),
                 InventoryReserveResponse.class);
         assertThat(reserveFull.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(reserveFull.getHeaders().getFirst(ApiHeaders.EXECUTION_BRANCH))
@@ -451,7 +450,7 @@ class PricingAndInventoryControllerIntegrationTest {
         for (int i = 0; i < 25; i++) {
             ResponseEntity<InventoryReserveResponse> reservePartial = restTemplate.postForEntity(
                     ApiPaths.INVENTORY_RESERVE,
-                    new InventoryReserveRequest(StoreDataSeeder.SEED_SCARCE_RESERVE_SKU, 50, true, "cust-part-" + i),
+                    new InventoryReserveRequest(StoreDatabasePreparer.SEED_SCARCE_RESERVE_SKU, 50, true, "cust-part-" + i),
                     InventoryReserveResponse.class);
             assertThat(reservePartial.getStatusCode()).isEqualTo(HttpStatus.OK);
             assertThat(reservePartial.getHeaders().getFirst(ApiHeaders.EXECUTION_BRANCH))
@@ -461,7 +460,7 @@ class PricingAndInventoryControllerIntegrationTest {
         // Inventory 5: RESERVE_OUT_OF_STOCK (SKU-OOS-001, qty 2, allowPartial=false)
         ResponseEntity<ApiErrorResponse> reserveOos = restTemplate.postForEntity(
                 ApiPaths.INVENTORY_RESERVE,
-                new InventoryReserveRequest(StoreDataSeeder.SEED_OUT_OF_STOCK_SKU, 2, false, "cust-oos-0"),
+                new InventoryReserveRequest(StoreDatabasePreparer.SEED_OUT_OF_STOCK_SKU, 2, false, "cust-oos-0"),
                 ApiErrorResponse.class);
         assertThat(reserveOos.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
         assertThat(reserveOos.getHeaders().getFirst(ApiHeaders.EXECUTION_BRANCH))
