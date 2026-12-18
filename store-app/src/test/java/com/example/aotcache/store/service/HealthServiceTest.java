@@ -7,6 +7,7 @@ import static org.mockito.Mockito.when;
 import com.example.aotcache.contract.HealthMetadataResponse;
 import java.lang.management.RuntimeMXBean;
 import java.sql.Connection;
+import java.sql.SQLException;
 import java.util.List;
 import javax.sql.DataSource;
 import org.junit.jupiter.api.Test;
@@ -78,7 +79,7 @@ class HealthServiceTest {
         assertThat(service.getConfiguredDriverClassName()).isEqualTo("org.h2.Driver");
 
         DataSource failingDataSource = mock(DataSource.class);
-        when(failingDataSource.getConnection()).thenThrow(new java.sql.SQLException("Connection refused"));
+        when(failingDataSource.getConnection()).thenThrow(new SQLException("Connection refused"));
         HealthService failingService = new HealthService(
                 failingDataSource,
                 "jdbc:h2:file:/tmp/db/retail",
