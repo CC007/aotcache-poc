@@ -34,6 +34,15 @@ class HealthServiceTest {
                 "-XX:AOTMode=on");
         assertThat(HealthService.determineAotCacheActive(extractedActive)).isTrue();
 
+        List<String> requiredFlags = List.of(
+                "-XX:AOTMode=required",
+                "-XX:AOTCache=/workspace/build/aot/store-app.aot");
+        List<String> extractedRequired = HealthService.extractJvmAotArguments(requiredFlags);
+        assertThat(extractedRequired).containsExactly(
+                "-XX:AOTMode=required",
+                "-XX:AOTCache=/workspace/build/aot/store-app.aot");
+        assertThat(HealthService.determineAotCacheActive(extractedRequired)).isTrue();
+
         List<String> disabledFlags = List.of(
                 "-XX:AOTCache=/workspace/build/aot/store-app.aot",
                 "-XX:AOTMode=off");
