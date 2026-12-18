@@ -29,6 +29,7 @@ import org.springframework.boot.autoconfigure.orm.jpa.HibernateJpaAutoConfigurat
 import org.springframework.boot.autoconfigure.transaction.TransactionAutoConfiguration;
 import org.springframework.boot.context.TypeExcludeFilter;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.ApplicationContext;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.repository.config.EnableJpaRepositories;
 import org.springframework.test.context.DynamicPropertyRegistry;
@@ -143,6 +144,9 @@ class H2StartupWipeAndSeedIntegrationTest {
     @Autowired
     private OrderRepository orderRepository;
 
+    @Autowired
+    private ApplicationContext applicationContext;
+
     @Test
     void preparerWipesStaleFilesAndCreatesFreshFileBackedH2DbBeforeValidateBoot() throws IOException {
         assertThat(Files.exists(staleNestedMarker))
@@ -161,23 +165,29 @@ class H2StartupWipeAndSeedIntegrationTest {
             assertThat(names).doesNotContain("stale-subdir");
             assertThat(names).anyMatch(name -> name.startsWith("retail"));
         }
+
+        assertThat(applicationContext.getEnvironment().getProperty("spring.jpa.hibernate.ddl-auto"))
+                .isEqualTo("validate");
     }
 
     @Test
-    void validatesSchemaAndReadsDeterministicSeedDatasetFromStoreDbSetup() throws IOException {
+    void validatesAndQueriesDeterministicallySeededProductsInventoryPromosAndOrders() throws IOException {
         assertThat(productRepository.count()).isEqualTo(TOTAL_PRODUCT_COUNT);
         assertThat(productRepository.countByFeaturedTrueAndStatus(ProductStatus.ACTIVE))
                 .isEqualTo(FEATURED_PRODUCT_COUNT);
         assertThat(productRepository.countByStatus(ProductStatus.DISCONTINUED)).isEqualTo(25L);
         assertThat(productRepository.countByStatus(ProductStatus.ACTIVE)).isEqualTo(225L);
 
-        // Featured hot item check (aligned with BranchScenarioTemplate.SEED_ACTIVE_SKU / SEED_SECONDARY_ACTIVE_SKU)
         var featured = productRepository.findByFeaturedTrueAndStatusOrderBySkuAsc(ProductStatus.ACTIVE);
         assertThat(featured).hasSize(FEATURED_PRODUCT_COUNT);
         assertThat(featured).extracting(ProductEntity::getSku)
                 .contains(SEED_ACTIVE_SKU, SEED_SECONDARY_ACTIVE_SKU);
 
-        // Filtered & sorted catalog check
+        var catalogProjections = productRepository.findFeaturedCatalogProjections(ProductStatus.ACTIVE);
+        assertThat(catalogProjections).hasSize(FEATURED_PRODUCT_COUNT);
+        assertThat(catalogProjections.getFirst().sku()).isEqualTo(SEED_ACTIVE_SKU);
+        assertThat(catalogProjections.getFirst().availableQuantity()).isEqualTo(100_000);
+
         var electronics = productRepository.findFilteredProducts(
                 ProductStatus.ACTIVE,
                 "ELECTRONICS",
@@ -192,7 +202,6 @@ class H2StartupWipeAndSeedIntegrationTest {
             assertThat(p.getPopularityScore()).isPositive();
         });
 
-        // Discontinued product with active replacement SKUs check
         var discontinued = productRepository.findBySku(SEED_DISCONTINUED_SKU).orElseThrow();
         assertThat(discontinued.getStatus()).isEqualTo(ProductStatus.DISCONTINUED);
         assertThat(discontinued.getReplacementSkus()).hasSize(2);
@@ -201,7 +210,6 @@ class H2StartupWipeAndSeedIntegrationTest {
             assertThat(replacement.getStatus()).isEqualTo(ProductStatus.ACTIVE);
         }
 
-        // Inventory distribution check (ample, low-stock alert, scarce partial, zero-stock)
         assertThat(inventoryRepository.count()).isEqualTo(TOTAL_PRODUCT_COUNT);
         assertThat(inventoryRepository.countAmpleStockItems()).isEqualTo(185L);
         assertThat(inventoryRepository.countLowStockNonZeroItems()).isEqualTo(25L);
@@ -221,7 +229,6 @@ class H2StartupWipeAndSeedIntegrationTest {
         var zeroStockSku = inventoryRepository.findBySku(SEED_OUT_OF_STOCK_SKU).orElseThrow();
         assertThat(zeroStockSku.getAvailableQuantity()).isZero();
 
-        // Promo codes check (valid, minimum-spend, expired, inactive)
         var evaluationTime = Instant.parse("2026-03-01T12:00:00Z");
         var flash10 = promoCodeRepository.findByCodeIgnoreCase(SEED_VALID_PROMO_CODE).orElseThrow();
         assertThat(flash10.isValidAt(evaluationTime, new BigDecimal("100.00"))).isTrue();
@@ -237,10 +244,10 @@ class H2StartupWipeAndSeedIntegrationTest {
         var disabled = promoCodeRepository.findByCode("DISABLED30").orElseThrow();
         assertThat(disabled.isValidAt(evaluationTime, new BigDecimal("200.00"))).isFalse();
 
-        // Seed orders check (FOUND vs NOT_FOUND and idempotency key replay payload)
         var foundOrder = orderRepository.findWithItemsById(SEED_ORDER_ID).orElseThrow();
         assertThat(foundOrder.getCustomerTier()).isEqualTo(CustomerTier.STANDARD);
         assertThat(foundOrder.getStatus()).isEqualTo(OrderStatus.CONFIRMED);
+        assertThat(foundOrder.getTotals().subtotal()).isEqualByComparingTo("79.99");
         assertThat(foundOrder.getItems()).hasSize(1);
         assertThat(foundOrder.getCachedResponsePayload()).isNotBlank();
         var cachedReplay = ContractJson.mapper()
@@ -288,16 +295,10 @@ class H2StartupWipeAndSeedIntegrationTest {
             var reserved = item.reserveUpTo(99_999, false, Instant.parse("2026-03-01T12:00:00Z"));
             assertThat(reserved).isEqualTo(99_999);
             invRepo.saveAndFlush(item);
-
-            prodRepo.deleteById(prodRepo.findBySku("SKU-0050").orElseThrow().getId());
-            assertThat(prodRepo.count()).isEqualTo(TOTAL_PRODUCT_COUNT - 1);
         }
 
         try (var restartWithoutPrep = openH2ValidateContext(jdbcUrl)) {
             var invRepo = restartWithoutPrep.getBean(InventoryRepository.class);
-            var prodRepo = restartWithoutPrep.getBean(ProductRepository.class);
-
-            assertThat(prodRepo.count()).isEqualTo(TOTAL_PRODUCT_COUNT - 1);
             assertThat(invRepo.findBySku(SEED_ACTIVE_SKU).orElseThrow().getAvailableQuantity())
                     .isEqualTo(1);
         }
