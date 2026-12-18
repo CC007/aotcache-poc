@@ -15,12 +15,21 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 class ExecutionBranchAndHeadersTest {
 
     @Test
-    void apiHeaderAndPathConstantsMatchSpecification() {
+    void apiHeaderPathAndJsonHoldersAreZeroInstanceEnumsMatchingSpecification() {
+        assertThat(ApiHeaders.class.isEnum()).isTrue();
+        assertThat(ApiHeaders.values()).isEmpty();
+        assertThat(ApiPaths.class.isEnum()).isTrue();
+        assertThat(ApiPaths.values()).isEmpty();
+        assertThat(ContractJson.class.isEnum()).isTrue();
+        assertThat(ContractJson.values()).isEmpty();
+
         assertThat(ApiHeaders.EXECUTION_BRANCH).isEqualTo("X-Execution-Branch");
         assertThat(ApiHeaders.IDEMPOTENCY_KEY).isEqualTo("Idempotency-Key");
 
         List<String> headerConstantNames = Arrays.stream(ApiHeaders.class.getDeclaredFields())
-                .filter(field -> Modifier.isPublic(field.getModifiers()) && Modifier.isStatic(field.getModifiers()))
+                .filter(field -> !field.isSynthetic()
+                        && Modifier.isPublic(field.getModifiers())
+                        && Modifier.isStatic(field.getModifiers()))
                 .map(Field::getName)
                 .toList();
         assertThat(headerConstantNames).containsExactlyInAnyOrder("EXECUTION_BRANCH", "IDEMPOTENCY_KEY");
