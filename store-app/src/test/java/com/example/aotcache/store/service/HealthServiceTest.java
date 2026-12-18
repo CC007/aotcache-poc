@@ -71,13 +71,14 @@ class HealthServiceTest {
                 healthyDataSource,
                 "jdbc:h2:file:/tmp/db/retail",
                 "org.h2.Driver",
-                runtimeMxBean);
+                runtimeMxBean,
+                123_456_789L);
         service.onApplicationReady();
 
         HealthMetadataResponse up = service.checkHealth();
         assertThat(up.status()).isEqualTo("UP");
         assertThat(up.startupEpochMillis()).isEqualTo(1_740_000_000_000L);
-        assertThat(up.startupNanoTime()).isPositive();
+        assertThat(up.startupNanoTime()).isEqualTo(123_456_789L);
         assertThat(up.readyEpochMillis()).isGreaterThanOrEqualTo(up.startupEpochMillis());
         assertThat(up.javaVersion()).isNotBlank();
         assertThat(up.databaseUrl()).isEqualTo("jdbc:h2:file:/tmp/db/retail");
@@ -93,7 +94,8 @@ class HealthServiceTest {
                 failingDataSource,
                 "jdbc:h2:file:/tmp/db/retail",
                 "org.h2.Driver",
-                runtimeMxBean);
+                runtimeMxBean,
+                123_456_789L);
         assertThat(failingService.checkHealth().status()).isEqualTo("DOWN");
     }
 }
