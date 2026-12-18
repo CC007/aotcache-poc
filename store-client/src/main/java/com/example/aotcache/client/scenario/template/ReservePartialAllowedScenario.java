@@ -1,6 +1,6 @@
 package com.example.aotcache.client.scenario.template;
 
-import com.example.aotcache.contract.ApiHeaders;
+import com.example.aotcache.contract.ApiPaths;
 import com.example.aotcache.contract.ExecutionBranch;
 import com.example.aotcache.contract.InventoryReserveRequest;
 
@@ -20,7 +20,7 @@ public record ReservePartialAllowedScenario(int sequenceIndex) implements Invent
 
     @Override
     public String requestPath() {
-        return ApiHeaders.INVENTORY_RESERVE_PATH;
+        return ApiPaths.INVENTORY_RESERVE;
     }
 
     @Override

@@ -1,6 +1,6 @@
 package com.example.aotcache.client.utils;
 
-import com.example.aotcache.contract.ApiHeaders;
+import com.example.aotcache.contract.ApiPaths;
 import com.example.aotcache.contract.ProductSort;
 
 import java.math.BigDecimal;
@@ -104,31 +104,28 @@ public enum ClientUris {
             queryParams.add("size=" + size);
         }
         return queryParams.isEmpty()
-                ? ApiHeaders.PRODUCTS_PATH
-                : ApiHeaders.PRODUCTS_PATH + "?" + String.join("&", queryParams);
+                ? ApiPaths.PRODUCTS
+                : ApiPaths.PRODUCTS + "?" + String.join("&", queryParams);
     }
 
     /**
      * Builds {@code /api/products/{sku}} with encoded SKU segment.
      */
     public static String productDetailPath(String sku) {
-        Objects.requireNonNull(sku, "sku");
-        return ApiHeaders.PRODUCTS_PATH + "/" + encodePathSegment(sku);
+        return ApiPaths.productBySku(sku);
     }
 
     /**
      * Builds {@code /api/inventory/{sku}} with encoded SKU segment.
      */
     public static String inventoryStatusPath(String sku) {
-        Objects.requireNonNull(sku, "sku");
-        return "/api/inventory/" + encodePathSegment(sku);
+        return ApiPaths.inventoryBySku(sku);
     }
 
     /**
      * Builds {@code /api/orders/{orderId}} with encoded order ID segment.
      */
     public static String orderDetailPath(String orderId) {
-        Objects.requireNonNull(orderId, "orderId");
-        return ApiHeaders.ORDERS_PATH + "/" + encodePathSegment(orderId);
+        return ApiPaths.orderById(orderId);
     }
 }

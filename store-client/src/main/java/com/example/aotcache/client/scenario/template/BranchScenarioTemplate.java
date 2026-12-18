@@ -1,6 +1,5 @@
 package com.example.aotcache.client.scenario.template;
 
-import com.example.aotcache.contract.ApiHeaders;
 import com.example.aotcache.contract.BranchCategory;
 import com.example.aotcache.contract.ExecutionBranch;
 
@@ -104,7 +103,7 @@ public sealed interface BranchScenarioTemplate
     }
 
     /**
-     * Convenience overload equivalent to {@code forBranch(branch, 0)} using {@link ApiHeaders} defaults.
+     * Convenience overload equivalent to {@code forBranch(branch, 0)}.
      */
     static BranchScenarioTemplate forBranch(ExecutionBranch branch) {
         return forBranch(branch, 0);

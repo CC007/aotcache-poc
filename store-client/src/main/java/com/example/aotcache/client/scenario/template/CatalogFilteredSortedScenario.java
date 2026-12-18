@@ -1,6 +1,6 @@
 package com.example.aotcache.client.scenario.template;
 
-import com.example.aotcache.contract.ApiHeaders;
+import com.example.aotcache.contract.ApiPaths;
 import com.example.aotcache.contract.ExecutionBranch;
 import com.example.aotcache.contract.ProductSort;
 
@@ -16,7 +16,7 @@ public record CatalogFilteredSortedScenario() implements CatalogScenarioTemplate
 
     @Override
     public String requestPath() {
-        return ApiHeaders.PRODUCTS_PATH
+        return ApiPaths.PRODUCTS
                 + "?category=ELECTRONICS&minPrice=25.00&maxPrice=500.00&sort="
                 + ProductSort.PRICE_ASC.name()
                 + "&page=0&size=20";
