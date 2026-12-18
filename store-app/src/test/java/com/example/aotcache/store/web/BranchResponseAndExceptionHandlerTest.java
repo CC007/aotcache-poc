@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.example.aotcache.contract.ApiErrorResponse;
 import com.example.aotcache.contract.ApiHeaders;
+import com.example.aotcache.contract.ApiPaths;
 import com.example.aotcache.contract.ExecutionBranch;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
@@ -42,7 +43,7 @@ class BranchResponseAndExceptionHandlerTest {
                 ExecutionBranch.PRODUCT_NOT_FOUND,
                 "PRODUCT_NOT_FOUND",
                 "Product SKU-9999 not found",
-                "/api/products/SKU-9999",
+                ApiPaths.productBySku("SKU-9999"),
                 HttpStatus.NOT_FOUND,
                 Map.of("sku", "SKU-9999"));
 
@@ -50,7 +51,7 @@ class BranchResponseAndExceptionHandlerTest {
                 ExecutionBranch.QUOTE_PROMO_REJECTED,
                 "PROMO_EXPIRED",
                 "Promo code EXPIRED99 is expired",
-                ApiHeaders.PRICING_QUOTE_PATH,
+                ApiPaths.PRICING_QUOTE,
                 HttpStatus.UNPROCESSABLE_ENTITY,
                 Map.of("promoCode", "EXPIRED99"));
 
@@ -58,7 +59,7 @@ class BranchResponseAndExceptionHandlerTest {
                 ExecutionBranch.RESERVE_OUT_OF_STOCK,
                 "OUT_OF_STOCK",
                 "Insufficient stock to reserve SKU-OOS-001",
-                ApiHeaders.INVENTORY_RESERVE_PATH,
+                ApiPaths.INVENTORY_RESERVE,
                 HttpStatus.CONFLICT,
                 Map.of("sku", "SKU-OOS-001"));
 
@@ -66,7 +67,7 @@ class BranchResponseAndExceptionHandlerTest {
                 ExecutionBranch.ORDER_REJECTED_INSUFFICIENT_STOCK,
                 "INSUFFICIENT_STOCK",
                 "Order rejected due to stock exhaustion",
-                ApiHeaders.ORDERS_PATH,
+                ApiPaths.ORDERS,
                 HttpStatus.CONFLICT,
                 Map.of("sku", "SKU-OOS-001"));
 
@@ -74,14 +75,14 @@ class BranchResponseAndExceptionHandlerTest {
                 ExecutionBranch.ORDER_VALIDATION_ERROR,
                 "INVALID_PAYMENT_TOKEN",
                 "Payment token must start with tok_",
-                ApiHeaders.ORDERS_PATH,
+                ApiPaths.ORDERS,
                 HttpStatus.BAD_REQUEST,
                 Map.of("paymentToken", "bad"));
     }
 
     @Test
     void badRequestOnOrdersEndpointAutomaticallyEmitsOrderValidationErrorBranch() {
-        MockHttpServletRequest ordersRequest = new MockHttpServletRequest("POST", ApiHeaders.ORDERS_PATH);
+        MockHttpServletRequest ordersRequest = new MockHttpServletRequest("POST", ApiPaths.ORDERS);
         ResponseEntity<ApiErrorResponse> orderError = handler.handleBadRequestException(
                 new IllegalArgumentException("Quantity must be positive"),
                 ordersRequest);
@@ -91,9 +92,9 @@ class BranchResponseAndExceptionHandlerTest {
                 .isEqualTo(ExecutionBranch.ORDER_VALIDATION_ERROR.headerValue());
         assertThat(orderError.getBody()).isNotNull();
         assertThat(orderError.getBody().branch()).isEqualTo(ExecutionBranch.ORDER_VALIDATION_ERROR);
-        assertThat(orderError.getBody().path()).isEqualTo(ApiHeaders.ORDERS_PATH);
+        assertThat(orderError.getBody().path()).isEqualTo(ApiPaths.ORDERS);
 
-        MockHttpServletRequest catalogRequest = new MockHttpServletRequest("GET", ApiHeaders.PRODUCTS_PATH);
+        MockHttpServletRequest catalogRequest = new MockHttpServletRequest("GET", ApiPaths.PRODUCTS);
         ResponseEntity<ApiErrorResponse> catalogError = handler.handleBadRequestException(
                 new IllegalArgumentException("minPrice must be less than or equal to maxPrice"),
                 catalogRequest);
