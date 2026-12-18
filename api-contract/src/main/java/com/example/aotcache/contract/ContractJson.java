@@ -10,12 +10,10 @@ import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
  * Pre-configured Jackson {@link ObjectMapper} factory shared across standalone clients,
  * integration tests, and benchmark runners.
  */
-public final class ContractJson {
+public enum ContractJson {
+    ;
 
     private static final ObjectMapper MAPPER = createObjectMapper();
-
-    private ContractJson() {
-    }
 
     public static ObjectMapper mapper() {
         return MAPPER;

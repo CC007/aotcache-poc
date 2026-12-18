@@ -3,7 +3,8 @@ package com.example.aotcache.contract;
 /**
  * Shared HTTP header constants across the AOTCache retail benchmark suite.
  */
-public final class ApiHeaders {
+public enum ApiHeaders {
+    ;
 
     /**
      * Response header identifying the business execution branch exercised by a request.
@@ -14,7 +15,4 @@ public final class ApiHeaders {
      * Request header supplying an idempotency token for safe order creation retries.
      */
     public static final String IDEMPOTENCY_KEY = "Idempotency-Key";
-
-    private ApiHeaders() {
-    }
 }

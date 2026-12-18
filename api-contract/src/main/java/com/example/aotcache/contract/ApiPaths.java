@@ -7,7 +7,8 @@ import java.util.Objects;
 /**
  * Canonical REST endpoint paths and URI path helpers for the retail store API.
  */
-public final class ApiPaths {
+public enum ApiPaths {
+    ;
 
     public static final String PRODUCTS = "/api/products";
     public static final String PRODUCT_BY_SKU_TEMPLATE = "/api/products/{sku}";
@@ -23,9 +24,6 @@ public final class ApiPaths {
     public static final String HEALTH = "/api/health";
     public static final String ACTUATOR_HEALTH = "/actuator/health";
     public static final String ACTUATOR_SHUTDOWN = "/actuator/shutdown";
-
-    private ApiPaths() {
-    }
 
     public static String productBySku(String sku) {
         return PRODUCTS + "/" + encodeSegment(sku, "sku");
