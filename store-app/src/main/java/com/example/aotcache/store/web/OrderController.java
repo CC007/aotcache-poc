@@ -52,7 +52,7 @@ public class OrderController {
     public ResponseEntity<OrderResponse> getOrder(@PathVariable("orderId") String orderId) {
         BranchResult<OrderResponse> result = orderService.findOrderById(orderId)
                 .orElseThrow(() -> orderNotFound(orderId));
-        return BranchResponse.ok(result.branch(), result.body());
+        return BranchResponse.status(HttpStatus.OK, result.branch(), result.body());
     }
 
     private static BranchBusinessException orderNotFound(String rawOrderId) {
