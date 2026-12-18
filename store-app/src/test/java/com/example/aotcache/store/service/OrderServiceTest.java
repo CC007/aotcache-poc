@@ -35,7 +35,6 @@ import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.springframework.http.HttpStatus;
 
 class OrderServiceTest {
 
@@ -268,10 +267,37 @@ class OrderServiceTest {
                         assertThat(ex.getBranch()).isEqualTo(ExecutionBranch.ORDER_VALIDATION_ERROR));
 
         when(orderRepository.findWithLinesById("ORD-MISSING")).thenReturn(Optional.empty());
-        assertThatThrownBy(() -> orderService.getOrderById("ORD-MISSING"))
-                .isInstanceOfSatisfying(BranchBusinessException.class, ex -> {
-                    assertThat(ex.getHttpStatus()).isEqualTo(HttpStatus.NOT_FOUND);
-                    assertThat(ex.getErrorCode()).isEqualTo("ORDER_NOT_FOUND");
-                });
+        assertThat(orderService.findOrderById("ORD-MISSING")).isEmpty();
+        assertThat(orderService.findOrderById("   ")).isEmpty();
+
+        CustomerOrderEntity foundEntity = new CustomerOrderEntity(
+                "ORD-FOUND-1",
+                "cust-1",
+                com.example.aotcache.store.domain.CustomerTier.VIP,
+                com.example.aotcache.store.domain.OrderStatus.EXPEDITED,
+                true,
+                "idem-found-1",
+                null,
+                new BigDecimal("50.00"),
+                new BigDecimal("5.00"),
+                new BigDecimal("3.60"),
+                new BigDecimal("0.00"),
+                new BigDecimal("48.60"),
+                90,
+                null,
+                FIXED_NOW);
+        foundEntity.addLine(new OrderLineEntity(
+                "line-found-1",
+                "SKU-FIFTY",
+                "Precision Mouse",
+                1,
+                new BigDecimal("50.00"),
+                new BigDecimal("50.00")));
+        when(orderRepository.findWithLinesById("ORD-FOUND-1")).thenReturn(Optional.of(foundEntity));
+
+        Optional<BranchResult<OrderResponse>> foundResult = orderService.findOrderById("ORD-FOUND-1");
+        assertThat(foundResult).isPresent();
+        assertThat(foundResult.orElseThrow().branch()).isEqualTo(ExecutionBranch.ORDER_CREATED_EXPEDITED_VIP);
+        assertThat(foundResult.orElseThrow().body().orderId()).isEqualTo("ORD-FOUND-1");
     }
 }

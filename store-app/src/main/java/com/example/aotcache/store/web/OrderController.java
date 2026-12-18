@@ -3,6 +3,7 @@ package com.example.aotcache.store.web;
 import com.example.aotcache.contract.ApiHeaders;
 import com.example.aotcache.contract.CreateOrderRequest;
 import com.example.aotcache.contract.CustomerTier;
+import com.example.aotcache.contract.ExecutionBranch;
 import com.example.aotcache.contract.OrderItemRequest;
 import com.example.aotcache.contract.OrderResponse;
 import com.example.aotcache.store.service.OrderService;
@@ -13,6 +14,8 @@ import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
 import java.util.List;
+import java.util.Map;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -42,14 +45,21 @@ public class OrderController {
         return BranchResponse.of(orderService.createOrder(payload.toContractRequest(), idempotencyKey));
     }
 
-    public ResponseEntity<OrderResponse> createOrder(String idempotencyKey, CreateOrderRequest request) {
-        return BranchResponse.of(orderService.createOrder(request, idempotencyKey));
-    }
-
     @GetMapping(ApiHeaders.ORDER_DETAIL_PATH_TEMPLATE)
     public ResponseEntity<OrderResponse> getOrder(@PathVariable("orderId") String orderId) {
-        BranchResult<OrderResponse> result = orderService.getOrderById(orderId);
+        BranchResult<OrderResponse> result = orderService.findOrderById(orderId)
+                .orElseThrow(() -> orderNotFound(orderId));
         return BranchResponse.ok(result.branch(), result.body());
+    }
+
+    private static BranchBusinessException orderNotFound(String rawOrderId) {
+        String normalizedId = rawOrderId == null ? "" : rawOrderId.trim();
+        return new BranchBusinessException(
+                ExecutionBranch.ORDER_VALIDATION_ERROR,
+                HttpStatus.NOT_FOUND,
+                "ORDER_NOT_FOUND",
+                "Order '" + normalizedId + "' was not found",
+                Map.of("orderId", normalizedId));
     }
 
     /**

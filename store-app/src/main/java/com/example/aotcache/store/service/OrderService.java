@@ -32,11 +32,11 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -260,20 +260,20 @@ public class OrderService {
     }
 
     @Transactional(readOnly = true)
-    public BranchResult<OrderResponse> getOrderById(String rawOrderId) {
+    public Optional<BranchResult<OrderResponse>> findOrderById(String rawOrderId) {
         String orderId = normalizeOptional(rawOrderId);
         if (orderId == null) {
-            throw orderNotFound("");
+            return Optional.empty();
         }
 
-        CustomerOrderEntity order = orderRepository.findWithLinesById(orderId)
-                .orElseThrow(() -> orderNotFound(orderId));
-
-        OrderResponse response = toOrderResponse(order, false);
-        ExecutionBranch branch = order.isExpedited()
-                ? ExecutionBranch.ORDER_CREATED_EXPEDITED_VIP
-                : ExecutionBranch.ORDER_CREATED_STANDARD;
-        return BranchResult.of(branch, response);
+        return orderRepository.findWithLinesById(orderId)
+                .map(order -> {
+                    OrderResponse response = toOrderResponse(order, false);
+                    ExecutionBranch branch = order.isExpedited()
+                            ? ExecutionBranch.ORDER_CREATED_EXPEDITED_VIP
+                            : ExecutionBranch.ORDER_CREATED_STANDARD;
+                    return BranchResult.of(branch, response);
+                });
     }
 
     private ValidatedOrderInput validateOrderRequest(CreateOrderRequest request) {
@@ -586,15 +586,6 @@ public class OrderService {
                 "Insufficient stock for SKU '" + sku
                         + "' (requested " + requestedQuantity + ", available " + availableQuantity + ")",
                 details);
-    }
-
-    private static BranchBusinessException orderNotFound(String orderId) {
-        return new BranchBusinessException(
-                ExecutionBranch.ORDER_VALIDATION_ERROR,
-                HttpStatus.NOT_FOUND,
-                "ORDER_NOT_FOUND",
-                "Order '" + orderId + "' was not found",
-                Map.of("orderId", orderId));
     }
 
     private static BigDecimal scaleMoney(BigDecimal value) {
