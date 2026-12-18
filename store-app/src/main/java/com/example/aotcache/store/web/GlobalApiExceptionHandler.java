@@ -150,6 +150,20 @@ public class GlobalApiExceptionHandler {
                     Map.of("orderId", ""));
             return BranchResponse.status(HttpStatus.NOT_FOUND, ORDER_NOT_FOUND_BRANCH, body);
         }
+        if (request != null
+                && "GET".equalsIgnoreCase(request.getMethod())
+                && path.startsWith(ApiPaths.ORDERS + "/")) {
+            var branch = ExecutionBranch.ORDER_VALIDATION_ERROR;
+            var body = new ApiErrorResponse(
+                    "ORDER_NOT_FOUND",
+                    "Order was not found",
+                    HttpStatus.NOT_FOUND.value(),
+                    path,
+                    branch,
+                    Instant.now(),
+                    Map.of("orderId", ""));
+            return BranchResponse.status(HttpStatus.NOT_FOUND, branch, body);
+        }
         var body = new ApiErrorResponse(
                 "NOT_FOUND",
                 ex.getMessage() != null ? ex.getMessage() : "Resource not found",
