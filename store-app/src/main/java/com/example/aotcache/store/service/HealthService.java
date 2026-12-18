@@ -1,5 +1,7 @@
 package com.example.aotcache.store.service;
 
+import static java.util.Objects.requireNonNull;
+
 import com.example.aotcache.contract.HealthMetadataResponse;
 import java.lang.management.ManagementFactory;
 import java.lang.management.RuntimeMXBean;
@@ -50,7 +52,7 @@ public class HealthService {
             String configuredJdbcUrl,
             String configuredDriverClassName,
             RuntimeMXBean runtimeMxBean) {
-        this.dataSource = Objects.requireNonNull(dataSource, "dataSource");
+        this.dataSource = requireNonNull(dataSource, "dataSource");
         this.configuredJdbcUrl = configuredJdbcUrl != null ? configuredJdbcUrl : "";
         this.configuredDriverClassName = configuredDriverClassName != null ? configuredDriverClassName : "";
         this.startupEpochMillis = runtimeMxBean.getStartTime();
