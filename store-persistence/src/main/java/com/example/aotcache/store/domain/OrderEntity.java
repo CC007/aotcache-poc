@@ -1,5 +1,7 @@
 package com.example.aotcache.store.domain;
 
+import static java.util.Objects.requireNonNull;
+
 import jakarta.persistence.CascadeType;
 import jakarta.persistence.Column;
 import jakarta.persistence.Embedded;
@@ -18,8 +20,6 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
-
-import static java.util.Objects.requireNonNull;
 
 /**
  * Portable JPA entity representing a persisted customer order and its line items with
