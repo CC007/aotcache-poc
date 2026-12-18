@@ -8,7 +8,7 @@ import java.util.Objects;
  * Canonical REST endpoint paths and URI path helpers for the retail store API.
  */
 public enum ApiPaths {
-    ;
+    ; // no instance
 
     public static final String PRODUCTS = "/api/products";
     public static final String PRODUCT_BY_SKU_TEMPLATE = "/api/products/{sku}";

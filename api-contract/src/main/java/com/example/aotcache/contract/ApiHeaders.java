@@ -4,7 +4,7 @@ package com.example.aotcache.contract;
  * Shared HTTP header constants across the AOTCache retail benchmark suite.
  */
 public enum ApiHeaders {
-    ;
+    ; // no instance
 
     /**
      * Response header identifying the business execution branch exercised by a request.

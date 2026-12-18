@@ -11,7 +11,7 @@ import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
  * integration tests, and benchmark runners.
  */
 public enum ContractJson {
-    ;
+    ; // no instance
 
     private static final ObjectMapper MAPPER = createObjectMapper();
 
