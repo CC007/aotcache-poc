@@ -7,6 +7,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.function.Predicate;
 
 /**
  * Top-level benchmark suite output across {@link AotMode#FALSE}, {@link AotMode#TRUE}, or {@link AotMode#COMPARE}.
@@ -94,7 +95,7 @@ public record BenchmarkSuiteResult(
 
     public Optional<BenchmarkRunResult> baselineRun() {
         return runs.stream()
-                .filter(run -> !run.aotCacheEnabled())
+                .filter(Predicate.not(BenchmarkRunResult::aotCacheEnabled))
                 .findFirst();
     }
 
