@@ -12,8 +12,18 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.Arrays;
 import java.util.List;
-import java.util.Objects;
 
+import static java.util.Objects.requireNonNull;
+import static java.util.function.Predicate.not;
+
+/**
+ * Portable JPA entity representing a catalog product.
+ *
+ * <p>Jakarta Persistence requires {@code @Entity} types to be non-final classes with a no-arg
+ * constructor and non-final persistent fields (so {@code record} cannot be annotated with
+ * {@code @Entity}), so all persistent state is initialized through the domain constructor and kept
+ * effectively immutable with no public setter methods.
+ */
 @Entity
 @Table(
         name = "products",
@@ -28,38 +38,38 @@ public class ProductEntity {
     @Column(name = "id", length = 36, nullable = false, updatable = false)
     private String id;
 
-    @Column(name = "sku", length = 64, nullable = false, unique = true)
+    @Column(name = "sku", length = 64, nullable = false, unique = true, updatable = false)
     private String sku;
 
-    @Column(name = "name", length = 200, nullable = false)
+    @Column(name = "name", length = 200, nullable = false, updatable = false)
     private String name;
 
-    @Column(name = "category", length = 64, nullable = false)
+    @Column(name = "category", length = 64, nullable = false, updatable = false)
     private String category;
 
-    @Column(name = "description", length = 1000, nullable = false)
+    @Column(name = "description", length = 1000, nullable = false, updatable = false)
     private String description;
 
-    @Column(name = "unit_price", precision = 12, scale = 2, nullable = false)
+    @Column(name = "unit_price", precision = 12, scale = 2, nullable = false, updatable = false)
     private BigDecimal unitPrice;
 
-    @Column(name = "weight_kg", precision = 8, scale = 3, nullable = false)
+    @Column(name = "weight_kg", precision = 8, scale = 3, nullable = false, updatable = false)
     private BigDecimal weightKg;
 
-    @Column(name = "popularity_score", nullable = false)
+    @Column(name = "popularity_score", nullable = false, updatable = false)
     private int popularityScore;
 
-    @Column(name = "featured", nullable = false)
+    @Column(name = "featured", nullable = false, updatable = false)
     private boolean featured;
 
     @Enumerated(EnumType.STRING)
-    @Column(name = "status", length = 32, nullable = false)
+    @Column(name = "status", length = 32, nullable = false, updatable = false)
     private ProductStatus status;
 
-    @Column(name = "replacement_skus_csv", length = 512)
+    @Column(name = "replacement_skus_csv", length = 512, updatable = false)
     private String replacementSkusCsv;
 
-    @Column(name = "created_at", nullable = false)
+    @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 
     protected ProductEntity() {
@@ -78,18 +88,25 @@ public class ProductEntity {
             ProductStatus status,
             List<String> replacementSkus,
             Instant createdAt) {
-        this.id = Objects.requireNonNull(id, "id");
-        this.sku = Objects.requireNonNull(sku, "sku");
-        this.name = Objects.requireNonNull(name, "name");
-        this.category = Objects.requireNonNull(category, "category");
-        this.description = Objects.requireNonNull(description, "description");
-        this.unitPrice = Objects.requireNonNull(unitPrice, "unitPrice");
-        this.weightKg = Objects.requireNonNull(weightKg, "weightKg");
+        this.id = requireNonNull(id, "id");
+        this.sku = requireNonNull(sku, "sku");
+        this.name = requireNonNull(name, "name");
+        this.category = requireNonNull(category, "category");
+        this.description = requireNonNull(description, "description");
+        this.unitPrice = requireNonNull(unitPrice, "unitPrice");
+        this.weightKg = requireNonNull(weightKg, "weightKg");
         this.popularityScore = popularityScore;
         this.featured = featured;
-        this.status = Objects.requireNonNull(status, "status");
-        setReplacementSkus(replacementSkus);
-        this.createdAt = Objects.requireNonNull(createdAt, "createdAt");
+        this.status = requireNonNull(status, "status");
+        this.replacementSkusCsv = encodeReplacementSkus(replacementSkus);
+        this.createdAt = requireNonNull(createdAt, "createdAt");
+    }
+
+    private static String encodeReplacementSkus(List<String> replacementSkus) {
+        if (replacementSkus == null || replacementSkus.isEmpty()) {
+            return null;
+        }
+        return String.join(",", replacementSkus);
     }
 
     public String getId() {
@@ -100,72 +117,36 @@ public class ProductEntity {
         return sku;
     }
 
-    public void setSku(String sku) {
-        this.sku = sku;
-    }
-
     public String getName() {
         return name;
-    }
-
-    public void setName(String name) {
-        this.name = name;
     }
 
     public String getCategory() {
         return category;
     }
 
-    public void setCategory(String category) {
-        this.category = category;
-    }
-
     public String getDescription() {
         return description;
-    }
-
-    public void setDescription(String description) {
-        this.description = description;
     }
 
     public BigDecimal getUnitPrice() {
         return unitPrice;
     }
 
-    public void setUnitPrice(BigDecimal unitPrice) {
-        this.unitPrice = unitPrice;
-    }
-
     public BigDecimal getWeightKg() {
         return weightKg;
-    }
-
-    public void setWeightKg(BigDecimal weightKg) {
-        this.weightKg = weightKg;
     }
 
     public int getPopularityScore() {
         return popularityScore;
     }
 
-    public void setPopularityScore(int popularityScore) {
-        this.popularityScore = popularityScore;
-    }
-
     public boolean isFeatured() {
         return featured;
     }
 
-    public void setFeatured(boolean featured) {
-        this.featured = featured;
-    }
-
     public ProductStatus getStatus() {
         return status;
-    }
-
-    public void setStatus(ProductStatus status) {
-        this.status = status;
     }
 
     public String getReplacementSkusCsv() {
@@ -178,23 +159,11 @@ public class ProductEntity {
         }
         return Arrays.stream(replacementSkusCsv.split(","))
                 .map(String::trim)
-                .filter(s -> !s.isEmpty())
+                .filter(not(String::isEmpty))
                 .toList();
-    }
-
-    public final void setReplacementSkus(List<String> replacementSkus) {
-        if (replacementSkus == null || replacementSkus.isEmpty()) {
-            this.replacementSkusCsv = null;
-        } else {
-            this.replacementSkusCsv = String.join(",", replacementSkus);
-        }
     }
 
     public Instant getCreatedAt() {
         return createdAt;
-    }
-
-    public void setCreatedAt(Instant createdAt) {
-        this.createdAt = createdAt;
     }
 }

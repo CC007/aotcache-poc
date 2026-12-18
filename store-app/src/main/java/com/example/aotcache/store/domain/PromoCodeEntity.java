@@ -7,8 +7,14 @@ import jakarta.persistence.Index;
 import jakarta.persistence.Table;
 import java.math.BigDecimal;
 import java.time.Instant;
-import java.util.Objects;
 
+import static java.util.Objects.requireNonNull;
+
+/**
+ * Portable JPA entity representing a promotional discount code.
+ *
+ * <p>Exposes no public setter methods; coupon usage increments go through {@link #recordUse()}.
+ */
 @Entity
 @Table(
         name = "promo_codes",
@@ -21,31 +27,31 @@ public class PromoCodeEntity {
     @Column(name = "id", length = 36, nullable = false, updatable = false)
     private String id;
 
-    @Column(name = "code", length = 64, nullable = false, unique = true)
+    @Column(name = "code", length = 64, nullable = false, unique = true, updatable = false)
     private String code;
 
-    @Column(name = "description", length = 255, nullable = false)
+    @Column(name = "description", length = 255, nullable = false, updatable = false)
     private String description;
 
-    @Column(name = "discount_percent", precision = 5, scale = 2, nullable = false)
+    @Column(name = "discount_percent", precision = 5, scale = 2, nullable = false, updatable = false)
     private BigDecimal discountPercent;
 
-    @Column(name = "flat_discount_amount", precision = 12, scale = 2, nullable = false)
+    @Column(name = "flat_discount_amount", precision = 12, scale = 2, nullable = false, updatable = false)
     private BigDecimal flatDiscountAmount;
 
-    @Column(name = "minimum_spend", precision = 12, scale = 2, nullable = false)
+    @Column(name = "minimum_spend", precision = 12, scale = 2, nullable = false, updatable = false)
     private BigDecimal minimumSpend;
 
-    @Column(name = "active", nullable = false)
+    @Column(name = "active", nullable = false, updatable = false)
     private boolean active;
 
-    @Column(name = "starts_at", nullable = false)
+    @Column(name = "starts_at", nullable = false, updatable = false)
     private Instant startsAt;
 
-    @Column(name = "expires_at", nullable = false)
+    @Column(name = "expires_at", nullable = false, updatable = false)
     private Instant expiresAt;
 
-    @Column(name = "max_uses")
+    @Column(name = "max_uses", updatable = false)
     private Integer maxUses;
 
     @Column(name = "current_uses", nullable = false)
@@ -66,15 +72,18 @@ public class PromoCodeEntity {
             Instant expiresAt,
             Integer maxUses,
             int currentUses) {
-        this.id = Objects.requireNonNull(id, "id");
-        this.code = Objects.requireNonNull(code, "code");
-        this.description = Objects.requireNonNull(description, "description");
-        this.discountPercent = Objects.requireNonNull(discountPercent, "discountPercent");
-        this.flatDiscountAmount = Objects.requireNonNull(flatDiscountAmount, "flatDiscountAmount");
-        this.minimumSpend = Objects.requireNonNull(minimumSpend, "minimumSpend");
+        if (currentUses < 0) {
+            throw new IllegalArgumentException("currentUses must be >= 0");
+        }
+        this.id = requireNonNull(id, "id");
+        this.code = requireNonNull(code, "code");
+        this.description = requireNonNull(description, "description");
+        this.discountPercent = requireNonNull(discountPercent, "discountPercent");
+        this.flatDiscountAmount = requireNonNull(flatDiscountAmount, "flatDiscountAmount");
+        this.minimumSpend = requireNonNull(minimumSpend, "minimumSpend");
         this.active = active;
-        this.startsAt = Objects.requireNonNull(startsAt, "startsAt");
-        this.expiresAt = Objects.requireNonNull(expiresAt, "expiresAt");
+        this.startsAt = requireNonNull(startsAt, "startsAt");
+        this.expiresAt = requireNonNull(expiresAt, "expiresAt");
         this.maxUses = maxUses;
         this.currentUses = currentUses;
     }
@@ -87,83 +96,49 @@ public class PromoCodeEntity {
         return code;
     }
 
-    public void setCode(String code) {
-        this.code = code;
-    }
-
     public String getDescription() {
         return description;
-    }
-
-    public void setDescription(String description) {
-        this.description = description;
     }
 
     public BigDecimal getDiscountPercent() {
         return discountPercent;
     }
 
-    public void setDiscountPercent(BigDecimal discountPercent) {
-        this.discountPercent = discountPercent;
-    }
-
     public BigDecimal getFlatDiscountAmount() {
         return flatDiscountAmount;
-    }
-
-    public void setFlatDiscountAmount(BigDecimal flatDiscountAmount) {
-        this.flatDiscountAmount = flatDiscountAmount;
     }
 
     public BigDecimal getMinimumSpend() {
         return minimumSpend;
     }
 
-    public void setMinimumSpend(BigDecimal minimumSpend) {
-        this.minimumSpend = minimumSpend;
-    }
-
     public boolean isActive() {
         return active;
-    }
-
-    public void setActive(boolean active) {
-        this.active = active;
     }
 
     public Instant getStartsAt() {
         return startsAt;
     }
 
-    public void setStartsAt(Instant startsAt) {
-        this.startsAt = startsAt;
-    }
-
     public Instant getExpiresAt() {
         return expiresAt;
-    }
-
-    public void setExpiresAt(Instant expiresAt) {
-        this.expiresAt = expiresAt;
     }
 
     public Integer getMaxUses() {
         return maxUses;
     }
 
-    public void setMaxUses(Integer maxUses) {
-        this.maxUses = maxUses;
-    }
-
     public int getCurrentUses() {
         return currentUses;
     }
 
-    public void setCurrentUses(int currentUses) {
-        this.currentUses = currentUses;
+    public void recordUse() {
+        this.currentUses++;
     }
 
     public boolean isValidAt(Instant instant, BigDecimal subtotal) {
+        requireNonNull(instant, "instant");
+        requireNonNull(subtotal, "subtotal");
         if (!active) {
             return false;
         }

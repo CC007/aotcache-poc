@@ -7,8 +7,16 @@ import jakarta.persistence.Index;
 import jakarta.persistence.Table;
 import jakarta.persistence.Version;
 import java.time.Instant;
-import java.util.Objects;
 
+import static java.util.Objects.requireNonNull;
+
+/**
+ * Portable JPA entity tracking warehouse stock for a single SKU with {@code @Version} optimistic
+ * locking.
+ *
+ * <p>Exposes no public setter methods; stock reservations and restocking go exclusively through
+ * validated domain methods ({@link #reserveUpTo(int, boolean, Instant)}).
+ */
 @Entity
 @Table(
         name = "inventory_items",
@@ -21,7 +29,7 @@ public class InventoryItemEntity {
     @Column(name = "id", length = 36, nullable = false, updatable = false)
     private String id;
 
-    @Column(name = "sku", length = 64, nullable = false, unique = true)
+    @Column(name = "sku", length = 64, nullable = false, unique = true, updatable = false)
     private String sku;
 
     @Column(name = "available_quantity", nullable = false)
@@ -30,10 +38,10 @@ public class InventoryItemEntity {
     @Column(name = "reserved_quantity", nullable = false)
     private int reservedQuantity;
 
-    @Column(name = "low_stock_threshold", nullable = false)
+    @Column(name = "low_stock_threshold", nullable = false, updatable = false)
     private int lowStockThreshold;
 
-    @Column(name = "warehouse_code", length = 32, nullable = false)
+    @Column(name = "warehouse_code", length = 32, nullable = false, updatable = false)
     private String warehouseCode;
 
     @Column(name = "updated_at", nullable = false)
@@ -54,13 +62,22 @@ public class InventoryItemEntity {
             int lowStockThreshold,
             String warehouseCode,
             Instant updatedAt) {
-        this.id = Objects.requireNonNull(id, "id");
-        this.sku = Objects.requireNonNull(sku, "sku");
+        if (availableQuantity < 0) {
+            throw new IllegalArgumentException("availableQuantity must be >= 0");
+        }
+        if (reservedQuantity < 0) {
+            throw new IllegalArgumentException("reservedQuantity must be >= 0");
+        }
+        if (lowStockThreshold < 0) {
+            throw new IllegalArgumentException("lowStockThreshold must be >= 0");
+        }
+        this.id = requireNonNull(id, "id");
+        this.sku = requireNonNull(sku, "sku");
         this.availableQuantity = availableQuantity;
         this.reservedQuantity = reservedQuantity;
         this.lowStockThreshold = lowStockThreshold;
-        this.warehouseCode = Objects.requireNonNull(warehouseCode, "warehouseCode");
-        this.updatedAt = Objects.requireNonNull(updatedAt, "updatedAt");
+        this.warehouseCode = requireNonNull(warehouseCode, "warehouseCode");
+        this.updatedAt = requireNonNull(updatedAt, "updatedAt");
     }
 
     public String getId() {
@@ -71,48 +88,24 @@ public class InventoryItemEntity {
         return sku;
     }
 
-    public void setSku(String sku) {
-        this.sku = sku;
-    }
-
     public int getAvailableQuantity() {
         return availableQuantity;
-    }
-
-    public void setAvailableQuantity(int availableQuantity) {
-        this.availableQuantity = availableQuantity;
     }
 
     public int getReservedQuantity() {
         return reservedQuantity;
     }
 
-    public void setReservedQuantity(int reservedQuantity) {
-        this.reservedQuantity = reservedQuantity;
-    }
-
     public int getLowStockThreshold() {
         return lowStockThreshold;
-    }
-
-    public void setLowStockThreshold(int lowStockThreshold) {
-        this.lowStockThreshold = lowStockThreshold;
     }
 
     public String getWarehouseCode() {
         return warehouseCode;
     }
 
-    public void setWarehouseCode(String warehouseCode) {
-        this.warehouseCode = warehouseCode;
-    }
-
     public Instant getUpdatedAt() {
         return updatedAt;
-    }
-
-    public void setUpdatedAt(Instant updatedAt) {
-        this.updatedAt = updatedAt;
     }
 
     public Long getVersion() {
@@ -127,17 +120,18 @@ public class InventoryItemEntity {
         if (requestedQuantity <= 0) {
             throw new IllegalArgumentException("requestedQuantity must be positive");
         }
+        requireNonNull(now, "now");
         if (availableQuantity >= requestedQuantity) {
             availableQuantity -= requestedQuantity;
             reservedQuantity += requestedQuantity;
-            updatedAt = Objects.requireNonNull(now, "now");
+            updatedAt = now;
             return requestedQuantity;
         }
         if (allowPartial && availableQuantity > 0) {
             int allocated = availableQuantity;
             availableQuantity = 0;
             reservedQuantity += allocated;
-            updatedAt = Objects.requireNonNull(now, "now");
+            updatedAt = now;
             return allocated;
         }
         return 0;

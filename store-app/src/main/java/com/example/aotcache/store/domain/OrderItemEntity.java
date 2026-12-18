@@ -9,8 +9,12 @@ import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 import java.math.BigDecimal;
-import java.util.Objects;
 
+import static java.util.Objects.requireNonNull;
+
+/**
+ * Portable JPA entity representing an immutable line item belonging to an {@link OrderEntity}.
+ */
 @Entity
 @Table(
         name = "order_items",
@@ -25,22 +29,22 @@ public class OrderItemEntity {
     private String id;
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
-    @JoinColumn(name = "order_id", nullable = false)
+    @JoinColumn(name = "order_id", nullable = false, updatable = false)
     private OrderEntity order;
 
-    @Column(name = "sku", length = 64, nullable = false)
+    @Column(name = "sku", length = 64, nullable = false, updatable = false)
     private String sku;
 
-    @Column(name = "product_name", length = 200, nullable = false)
+    @Column(name = "product_name", length = 200, nullable = false, updatable = false)
     private String productName;
 
-    @Column(name = "quantity", nullable = false)
+    @Column(name = "quantity", nullable = false, updatable = false)
     private int quantity;
 
-    @Column(name = "unit_price", precision = 12, scale = 2, nullable = false)
+    @Column(name = "unit_price", precision = 12, scale = 2, nullable = false, updatable = false)
     private BigDecimal unitPrice;
 
-    @Column(name = "line_total", precision = 12, scale = 2, nullable = false)
+    @Column(name = "line_total", precision = 12, scale = 2, nullable = false, updatable = false)
     private BigDecimal lineTotal;
 
     protected OrderItemEntity() {
@@ -53,15 +57,23 @@ public class OrderItemEntity {
             int quantity,
             BigDecimal unitPrice,
             BigDecimal lineTotal) {
-        this.id = Objects.requireNonNull(id, "id");
-        this.sku = Objects.requireNonNull(sku, "sku");
-        this.productName = Objects.requireNonNull(productName, "productName");
+        this.id = requireNonNull(id, "id");
+        this.sku = requireNonNull(sku, "sku");
+        this.productName = requireNonNull(productName, "productName");
         if (quantity <= 0) {
             throw new IllegalArgumentException("quantity must be positive");
         }
         this.quantity = quantity;
-        this.unitPrice = Objects.requireNonNull(unitPrice, "unitPrice");
-        this.lineTotal = Objects.requireNonNull(lineTotal, "lineTotal");
+        this.unitPrice = requireNonNull(unitPrice, "unitPrice");
+        this.lineTotal = requireNonNull(lineTotal, "lineTotal");
+    }
+
+    void attachToOrder(OrderEntity order) {
+        requireNonNull(order, "order");
+        if (this.order != null && this.order != order) {
+            throw new IllegalStateException("OrderItemEntity is already attached to an order");
+        }
+        this.order = order;
     }
 
     public String getId() {
@@ -72,47 +84,23 @@ public class OrderItemEntity {
         return order;
     }
 
-    void setOrder(OrderEntity order) {
-        this.order = order;
-    }
-
     public String getSku() {
         return sku;
-    }
-
-    public void setSku(String sku) {
-        this.sku = sku;
     }
 
     public String getProductName() {
         return productName;
     }
 
-    public void setProductName(String productName) {
-        this.productName = productName;
-    }
-
     public int getQuantity() {
         return quantity;
-    }
-
-    public void setQuantity(int quantity) {
-        this.quantity = quantity;
     }
 
     public BigDecimal getUnitPrice() {
         return unitPrice;
     }
 
-    public void setUnitPrice(BigDecimal unitPrice) {
-        this.unitPrice = unitPrice;
-    }
-
     public BigDecimal getLineTotal() {
         return lineTotal;
-    }
-
-    public void setLineTotal(BigDecimal lineTotal) {
-        this.lineTotal = lineTotal;
     }
 }
