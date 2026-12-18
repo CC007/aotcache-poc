@@ -4,6 +4,7 @@ import com.example.aotcache.contract.CustomerTier;
 import com.example.aotcache.contract.OrderStatus;
 import jakarta.persistence.CascadeType;
 import jakarta.persistence.Column;
+import jakarta.persistence.Embedded;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
@@ -24,8 +25,9 @@ import static java.util.Objects.requireNonNull;
 /**
  * Portable JPA entity representing a persisted customer order and its line items.
  *
- * <p>Exposes no public setter methods; order header attributes are fixed at creation (`updatable = false`),
- * and line items are attached via {@link #addItem(OrderItemEntity)} when building the aggregate.
+ * <p>Exposes no public setter methods; order header attributes and embedded {@link OrderTotals} are
+ * fixed at creation ({@code updatable = false}), and line items are attached via
+ * {@link #addItem(OrderItemEntity)} when building the aggregate.
  */
 @Entity
 @Table(
@@ -60,20 +62,8 @@ public class OrderEntity {
     @Column(name = "promo_code", length = 64, updatable = false)
     private String promoCode;
 
-    @Column(name = "subtotal", precision = 12, scale = 2, nullable = false, updatable = false)
-    private BigDecimal subtotal;
-
-    @Column(name = "discount_total", precision = 12, scale = 2, nullable = false, updatable = false)
-    private BigDecimal discountTotal;
-
-    @Column(name = "tax_amount", precision = 12, scale = 2, nullable = false, updatable = false)
-    private BigDecimal taxAmount;
-
-    @Column(name = "shipping_fee", precision = 12, scale = 2, nullable = false, updatable = false)
-    private BigDecimal shippingFee;
-
-    @Column(name = "grand_total", precision = 12, scale = 2, nullable = false, updatable = false)
-    private BigDecimal grandTotal;
+    @Embedded
+    private OrderTotals totals;
 
     @Column(name = "loyalty_points_earned", nullable = false, updatable = false)
     private int loyaltyPointsEarned;
@@ -99,11 +89,7 @@ public class OrderEntity {
             boolean expedited,
             String idempotencyKey,
             String promoCode,
-            BigDecimal subtotal,
-            BigDecimal discountTotal,
-            BigDecimal taxAmount,
-            BigDecimal shippingFee,
-            BigDecimal grandTotal,
+            OrderTotals totals,
             int loyaltyPointsEarned,
             String cachedResponsePayload,
             Instant createdAt) {
@@ -114,11 +100,7 @@ public class OrderEntity {
         this.expedited = expedited;
         this.idempotencyKey = (idempotencyKey == null || idempotencyKey.isBlank()) ? null : idempotencyKey;
         this.promoCode = (promoCode == null || promoCode.isBlank()) ? null : promoCode;
-        this.subtotal = requireNonNull(subtotal, "subtotal");
-        this.discountTotal = requireNonNull(discountTotal, "discountTotal");
-        this.taxAmount = requireNonNull(taxAmount, "taxAmount");
-        this.shippingFee = requireNonNull(shippingFee, "shippingFee");
-        this.grandTotal = requireNonNull(grandTotal, "grandTotal");
+        this.totals = requireNonNull(totals, "totals");
         this.loyaltyPointsEarned = loyaltyPointsEarned;
         this.cachedResponsePayload = cachedResponsePayload;
         this.createdAt = requireNonNull(createdAt, "createdAt");
@@ -158,24 +140,28 @@ public class OrderEntity {
         return promoCode;
     }
 
+    public OrderTotals getTotals() {
+        return totals;
+    }
+
     public BigDecimal getSubtotal() {
-        return subtotal;
+        return totals.subtotal();
     }
 
     public BigDecimal getDiscountTotal() {
-        return discountTotal;
+        return totals.discountTotal();
     }
 
     public BigDecimal getTaxAmount() {
-        return taxAmount;
+        return totals.taxAmount();
     }
 
     public BigDecimal getShippingFee() {
-        return shippingFee;
+        return totals.shippingFee();
     }
 
     public BigDecimal getGrandTotal() {
-        return grandTotal;
+        return totals.grandTotal();
     }
 
     public int getLoyaltyPointsEarned() {
