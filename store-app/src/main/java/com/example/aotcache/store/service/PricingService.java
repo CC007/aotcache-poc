@@ -4,10 +4,10 @@ import com.example.aotcache.contract.CustomerTier;
 import com.example.aotcache.contract.ExecutionBranch;
 import com.example.aotcache.contract.PriceQuoteRequest;
 import com.example.aotcache.contract.PriceQuoteResponse;
+import com.example.aotcache.contract.ProductStatus;
 import com.example.aotcache.contract.QuoteItemRequest;
 import com.example.aotcache.contract.QuoteLineBreakdown;
 import com.example.aotcache.store.domain.ProductEntity;
-import com.example.aotcache.store.domain.ProductStatus;
 import com.example.aotcache.store.domain.PromoCodeEntity;
 import com.example.aotcache.store.repository.ProductRepository;
 import com.example.aotcache.store.repository.PromoCodeRepository;
@@ -140,7 +140,7 @@ public class PricingService {
         BigDecimal subtotal = ZERO;
         for (NormalizedLine line : normalizedLines) {
             ProductEntity product = productsBySku.get(line.sku());
-            BigDecimal lineSubtotal = scaleMoney(product.getBasePrice().multiply(BigDecimal.valueOf(line.quantity())));
+            BigDecimal lineSubtotal = scaleMoney(product.getUnitPrice().multiply(BigDecimal.valueOf(line.quantity())));
             subtotal = subtotal.add(lineSubtotal);
         }
         subtotal = scaleMoney(subtotal);
@@ -332,7 +332,7 @@ public class PricingService {
         boolean applyBulk = bulkRate.signum() > 0;
         for (NormalizedLine line : normalizedLines) {
             ProductEntity product = productsBySku.get(line.sku());
-            BigDecimal unitPrice = scaleMoney(product.getBasePrice());
+            BigDecimal unitPrice = scaleMoney(product.getUnitPrice());
             BigDecimal lineSubtotal = scaleMoney(unitPrice.multiply(BigDecimal.valueOf(line.quantity())));
             BigDecimal bulkDiscount = applyBulk ? scaleMoney(lineSubtotal.multiply(bulkRate)) : ZERO;
             BigDecimal lineTotal = scaleMoney(lineSubtotal.subtract(bulkDiscount));
