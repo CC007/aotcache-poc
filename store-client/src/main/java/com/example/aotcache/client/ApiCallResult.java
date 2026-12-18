@@ -74,35 +74,4 @@ public record ApiCallResult<T>(
     public double durationMillis() {
         return durationNanos / 1_000_000.0;
     }
-
-    /**
-     * Returns the parsed success body or throws {@link IllegalStateException} if absent.
-     */
-    public T requireBody() {
-        return body.orElseThrow(() -> new IllegalStateException(
-                "Expected success response body for HTTP " + statusCode + ", rawBody=" + rawBody));
-    }
-
-    /**
-     * Returns the parsed {@link ApiErrorResponse} or throws {@link IllegalStateException} if absent.
-     */
-    public ApiErrorResponse requireErrorBody() {
-        return errorBody.orElseThrow(() -> new IllegalStateException(
-                "Expected ApiErrorResponse body for HTTP " + statusCode + ", rawBody=" + rawBody));
-    }
-
-    /**
-     * Converts this {@link ApiCallResult} to an {@link ApiCallResponse} view.
-     */
-    public ApiCallResponse<T> toCallResponse() {
-        return new ApiCallResponse<>(
-                statusCode,
-                executionBranch,
-                headers,
-                rawBody,
-                body.orElse(null),
-                errorBody.orElse(null),
-                durationNanos
-        );
-    }
 }

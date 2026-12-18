@@ -13,7 +13,7 @@ import java.util.Objects;
 
 /**
  * Stateless utility enum for pure URI normalization, query parameter encoding,
- * path segment encoding, and endpoint path construction in {@code :store-client}.
+ * path segment encoding, and catalog query path construction in {@code :store-client}.
  */
 public enum ClientUris {
     ; // no instance
@@ -106,26 +106,5 @@ public enum ClientUris {
         return queryParams.isEmpty()
                 ? ApiPaths.PRODUCTS
                 : ApiPaths.PRODUCTS + "?" + String.join("&", queryParams);
-    }
-
-    /**
-     * Builds {@code /api/products/{sku}} with encoded SKU segment.
-     */
-    public static String productDetailPath(String sku) {
-        return ApiPaths.productBySku(sku);
-    }
-
-    /**
-     * Builds {@code /api/inventory/{sku}} with encoded SKU segment.
-     */
-    public static String inventoryStatusPath(String sku) {
-        return ApiPaths.inventoryBySku(sku);
-    }
-
-    /**
-     * Builds {@code /api/orders/{orderId}} with encoded order ID segment.
-     */
-    public static String orderDetailPath(String orderId) {
-        return ApiPaths.orderById(orderId);
     }
 }

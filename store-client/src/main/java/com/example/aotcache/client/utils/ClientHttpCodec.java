@@ -1,6 +1,5 @@
 package com.example.aotcache.client.utils;
 
-import com.example.aotcache.client.ApiCallResponse;
 import com.example.aotcache.client.ApiCallResult;
 import com.example.aotcache.contract.ApiErrorResponse;
 import com.example.aotcache.contract.ApiHeaders;
@@ -20,7 +19,7 @@ import java.util.Optional;
 
 /**
  * Stateless utility enum for pure HTTP request building, JSON payload mapping,
- * {@link ApiHeaders#EXECUTION_BRANCH} extraction, and {@link ApiCallResult} / {@link ApiCallResponse} assembly.
+ * {@link ApiHeaders#EXECUTION_BRANCH} extraction, and {@link ApiCallResult} assembly.
  */
 public enum ClientHttpCodec {
     ; // no instance
@@ -162,61 +161,6 @@ public enum ClientHttpCodec {
                 raw.headers(),
                 raw.rawBody(),
                 raw.durationNanos()
-        );
-    }
-
-    /**
-     * Maps a raw JDK {@link HttpResponse} and elapsed nanoseconds into a raw {@link ApiCallResponse}.
-     */
-    public static ApiCallResponse<String> toRawCallResponse(
-            ObjectMapper objectMapper,
-            HttpResponse<String> response,
-            long durationNanos
-    ) {
-        ApiCallResult<String> result = toRawCallResult(objectMapper, response, durationNanos);
-        return new ApiCallResponse<>(
-                result.statusCode(),
-                result.executionBranch(),
-                result.headers(),
-                result.rawBody(),
-                result.rawBody(),
-                result.errorBody().orElse(null),
-                result.durationNanos()
-        );
-    }
-
-    /**
-     * Converts a raw {@link ApiCallResponse} into a typed {@link ApiCallResponse}, deserializing
-     * {@code responseType} on 2xx responses or {@link ApiErrorResponse} on non-2xx responses.
-     */
-    public static <T> ApiCallResponse<T> toTypedCallResponse(
-            ObjectMapper objectMapper,
-            ApiCallResponse<String> raw,
-            Class<T> responseType
-    ) {
-        Objects.requireNonNull(objectMapper, "objectMapper");
-        Objects.requireNonNull(raw, "raw");
-        Objects.requireNonNull(responseType, "responseType");
-
-        T parsedBody = null;
-        ApiErrorResponse errorBody = raw.errorBody();
-
-        if (!raw.rawBody().isBlank()) {
-            if (raw.is2xxSuccessful()) {
-                parsedBody = deserializeJson(objectMapper, raw.rawBody(), responseType);
-            } else if (errorBody == null) {
-                errorBody = tryDeserializeError(objectMapper, raw.rawBody());
-            }
-        }
-
-        return new ApiCallResponse<>(
-                raw.statusCode(),
-                raw.executionBranch(),
-                raw.headers(),
-                raw.rawBody(),
-                parsedBody,
-                errorBody,
-                Math.max(1L, raw.durationNanos())
         );
     }
 
