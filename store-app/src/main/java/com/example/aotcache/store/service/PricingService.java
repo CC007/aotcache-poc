@@ -1,5 +1,7 @@
 package com.example.aotcache.store.service;
 
+import static java.util.Objects.requireNonNull;
+
 import com.example.aotcache.contract.CustomerTier;
 import com.example.aotcache.contract.ExecutionBranch;
 import com.example.aotcache.contract.PriceQuoteRequest;
@@ -22,7 +24,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Objects;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -84,9 +85,9 @@ public class PricingService {
             ProductRepository productRepository,
             PromoCodeRepository promoCodeRepository,
             Clock clock) {
-        this.productRepository = Objects.requireNonNull(productRepository, "productRepository");
-        this.promoCodeRepository = Objects.requireNonNull(promoCodeRepository, "promoCodeRepository");
-        this.clock = Objects.requireNonNull(clock, "clock");
+        this.productRepository = requireNonNull(productRepository, "productRepository");
+        this.promoCodeRepository = requireNonNull(promoCodeRepository, "promoCodeRepository");
+        this.clock = requireNonNull(clock, "clock");
     }
 
     public BranchResult<PriceQuoteResponse> calculateQuote(PriceQuoteRequest request) {
