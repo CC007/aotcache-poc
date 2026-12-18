@@ -17,10 +17,6 @@ public enum CustomerTier {
         return this == VIP || this == PLATINUM;
     }
 
-    public boolean isLoyaltyTier() {
-        return isVipOrHigher();
-    }
-
     @JsonCreator
     public static CustomerTier fromString(String value) {
         if (value == null || value.isBlank()) {

@@ -16,32 +16,32 @@ import java.util.Optional;
 public enum ExecutionBranch {
 
     // 1. Catalog Domain (5 branches)
-    CATALOG_FAST_HOT_LIST(BranchCategory.CATALOG, "GET", ApiHeaders.PRODUCTS_PATH, 200),
-    CATALOG_FILTERED_SORTED(BranchCategory.CATALOG, "GET", ApiHeaders.PRODUCTS_PATH, 200),
-    PRODUCT_DETAIL_ACTIVE(BranchCategory.CATALOG, "GET", ApiHeaders.PRODUCT_DETAIL_PATH_TEMPLATE, 200),
-    PRODUCT_DETAIL_DISCONTINUED(BranchCategory.CATALOG, "GET", ApiHeaders.PRODUCT_DETAIL_PATH_TEMPLATE, 200),
-    PRODUCT_NOT_FOUND(BranchCategory.CATALOG, "GET", ApiHeaders.PRODUCT_DETAIL_PATH_TEMPLATE, 404),
+    CATALOG_FAST_HOT_LIST(BranchCategory.CATALOG, "GET", ApiPaths.PRODUCTS, 200),
+    CATALOG_FILTERED_SORTED(BranchCategory.CATALOG, "GET", ApiPaths.PRODUCTS, 200),
+    PRODUCT_DETAIL_ACTIVE(BranchCategory.CATALOG, "GET", ApiPaths.PRODUCT_BY_SKU_TEMPLATE, 200),
+    PRODUCT_DETAIL_DISCONTINUED(BranchCategory.CATALOG, "GET", ApiPaths.PRODUCT_BY_SKU_TEMPLATE, 200),
+    PRODUCT_NOT_FOUND(BranchCategory.CATALOG, "GET", ApiPaths.PRODUCT_BY_SKU_TEMPLATE, 404),
 
     // 2. Pricing Quote Domain (5 branches)
-    QUOTE_STANDARD(BranchCategory.PRICING, "POST", ApiHeaders.PRICING_QUOTE_PATH, 200),
-    QUOTE_VIP_TIER(BranchCategory.PRICING, "POST", ApiHeaders.PRICING_QUOTE_PATH, 200),
-    QUOTE_PROMO_APPLIED(BranchCategory.PRICING, "POST", ApiHeaders.PRICING_QUOTE_PATH, 200),
-    QUOTE_BULK_DISCOUNT(BranchCategory.PRICING, "POST", ApiHeaders.PRICING_QUOTE_PATH, 200),
-    QUOTE_PROMO_REJECTED(BranchCategory.PRICING, "POST", ApiHeaders.PRICING_QUOTE_PATH, 422),
+    QUOTE_STANDARD(BranchCategory.PRICING, "POST", ApiPaths.PRICING_QUOTE, 200),
+    QUOTE_VIP_TIER(BranchCategory.PRICING, "POST", ApiPaths.PRICING_QUOTE, 200),
+    QUOTE_PROMO_APPLIED(BranchCategory.PRICING, "POST", ApiPaths.PRICING_QUOTE, 200),
+    QUOTE_BULK_DISCOUNT(BranchCategory.PRICING, "POST", ApiPaths.PRICING_QUOTE, 200),
+    QUOTE_PROMO_REJECTED(BranchCategory.PRICING, "POST", ApiPaths.PRICING_QUOTE, 422),
 
     // 3. Inventory Domain (5 branches)
-    INVENTORY_IN_STOCK(BranchCategory.INVENTORY, "GET", ApiHeaders.INVENTORY_STATUS_PATH_TEMPLATE, 200),
-    INVENTORY_LOW_STOCK_ALERT(BranchCategory.INVENTORY, "GET", ApiHeaders.INVENTORY_STATUS_PATH_TEMPLATE, 200),
-    RESERVE_FULL(BranchCategory.INVENTORY, "POST", ApiHeaders.INVENTORY_RESERVE_PATH, 200),
-    RESERVE_PARTIAL_ALLOWED(BranchCategory.INVENTORY, "POST", ApiHeaders.INVENTORY_RESERVE_PATH, 200),
-    RESERVE_OUT_OF_STOCK(BranchCategory.INVENTORY, "POST", ApiHeaders.INVENTORY_RESERVE_PATH, 409),
+    INVENTORY_IN_STOCK(BranchCategory.INVENTORY, "GET", ApiPaths.INVENTORY_BY_SKU_TEMPLATE, 200),
+    INVENTORY_LOW_STOCK_ALERT(BranchCategory.INVENTORY, "GET", ApiPaths.INVENTORY_BY_SKU_TEMPLATE, 200),
+    RESERVE_FULL(BranchCategory.INVENTORY, "POST", ApiPaths.INVENTORY_RESERVE, 200),
+    RESERVE_PARTIAL_ALLOWED(BranchCategory.INVENTORY, "POST", ApiPaths.INVENTORY_RESERVE, 200),
+    RESERVE_OUT_OF_STOCK(BranchCategory.INVENTORY, "POST", ApiPaths.INVENTORY_RESERVE, 409),
 
     // 4. Orders Domain (5 branches)
-    ORDER_CREATED_STANDARD(BranchCategory.ORDERS, "POST", ApiHeaders.ORDERS_PATH, 201),
-    ORDER_CREATED_EXPEDITED_VIP(BranchCategory.ORDERS, "POST", ApiHeaders.ORDERS_PATH, 201),
-    ORDER_IDEMPOTENT_REPLAY(BranchCategory.ORDERS, "POST", ApiHeaders.ORDERS_PATH, 200),
-    ORDER_REJECTED_INSUFFICIENT_STOCK(BranchCategory.ORDERS, "POST", ApiHeaders.ORDERS_PATH, 409),
-    ORDER_VALIDATION_ERROR(BranchCategory.ORDERS, "POST", ApiHeaders.ORDERS_PATH, 400);
+    ORDER_CREATED_STANDARD(BranchCategory.ORDERS, "POST", ApiPaths.ORDERS, 201),
+    ORDER_CREATED_EXPEDITED_VIP(BranchCategory.ORDERS, "POST", ApiPaths.ORDERS, 201),
+    ORDER_IDEMPOTENT_REPLAY(BranchCategory.ORDERS, "POST", ApiPaths.ORDERS, 200),
+    ORDER_REJECTED_INSUFFICIENT_STOCK(BranchCategory.ORDERS, "POST", ApiPaths.ORDERS, 409),
+    ORDER_VALIDATION_ERROR(BranchCategory.ORDERS, "POST", ApiPaths.ORDERS, 400);
 
     private final BranchCategory category;
     private final String httpMethod;
@@ -64,10 +64,6 @@ public enum ExecutionBranch {
     }
 
     public String endpointTemplate() {
-        return endpointTemplate;
-    }
-
-    public String endpointPattern() {
         return endpointTemplate;
     }
 
@@ -108,11 +104,11 @@ public enum ExecutionBranch {
     }
 
     @JsonCreator
-    public static ExecutionBranch fromHeaderValue(String headerValue) {
-        if (headerValue == null || headerValue.isBlank()) {
-            throw new IllegalArgumentException("ExecutionBranch header value must not be null or blank");
+    private static ExecutionBranch fromJsonValue(String value) {
+        if (value == null || value.isBlank()) {
+            throw new IllegalArgumentException("ExecutionBranch JSON value must not be null or blank");
         }
-        return findByHeaderValue(headerValue)
-                .orElseThrow(() -> new IllegalArgumentException("Unknown execution branch: '" + headerValue + "'"));
+        return findByHeaderValue(value)
+                .orElseThrow(() -> new IllegalArgumentException("Unknown execution branch: '" + value + "'"));
     }
 }

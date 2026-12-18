@@ -9,6 +9,7 @@ import java.util.List;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class ContractDtoSerializationTest {
 
@@ -103,33 +104,6 @@ class ContractDtoSerializationTest {
         PriceQuoteResponse roundTrippedPriceResp = mapper.readValue(priceRespJson, PriceQuoteResponse.class);
         assertThat(roundTrippedPriceResp).isEqualTo(priceQuoteResponse);
         assertThat(roundTrippedPriceResp.grandTotal()).isEqualByComparingTo("789.50");
-
-        QuoteRequest legacyRequest = new QuoteRequest(
-                "cust-vip-42",
-                CustomerTier.VIP,
-                "FLASH10",
-                List.of(new QuoteLineItemRequest("SKU-HOT-001", 6))
-        );
-        assertThat(mapper.readValue(mapper.writeValueAsString(legacyRequest), QuoteRequest.class))
-                .isEqualTo(legacyRequest);
-
-        QuoteResponse legacyResponse = new QuoteResponse(
-                "cust-vip-42",
-                CustomerTier.VIP,
-                "FLASH10",
-                List.of(lineBreakdown),
-                new BigDecimal("900.00"),
-                new BigDecimal("42.75"),
-                new BigDecimal("81.23"),
-                new BigDecimal("45.00"),
-                new BigDecimal("0.00"),
-                new BigDecimal("58.48"),
-                new BigDecimal("789.50"),
-                "USD",
-                Instant.parse("2026-06-12T10:15:30Z")
-        );
-        assertThat(mapper.readValue(mapper.writeValueAsString(legacyResponse), QuoteResponse.class))
-                .isEqualTo(legacyResponse);
     }
 
     @Test
@@ -181,17 +155,6 @@ class ContractDtoSerializationTest {
         assertThat(mapper.readValue(mapper.writeValueAsString(createOrderRequest), CreateOrderRequest.class))
                 .isEqualTo(createOrderRequest);
 
-        OrderCreateRequest legacyCreateRequest = new OrderCreateRequest(
-                "cust-plat-7",
-                CustomerTier.PLATINUM,
-                "SUMMER20",
-                "tok_live_valid_999",
-                true,
-                List.of(item)
-        );
-        assertThat(mapper.readValue(mapper.writeValueAsString(legacyCreateRequest), OrderCreateRequest.class))
-                .isEqualTo(legacyCreateRequest);
-
         OrderResponse orderResponse = new OrderResponse(
                 "ord-2026-0001",
                 "idem-abc-123",
@@ -225,13 +188,18 @@ class ContractDtoSerializationTest {
                 "PROMO_EXPIRED",
                 "Promo code EXPIRED99 is no longer active",
                 422,
-                ApiHeaders.PRICING_QUOTE_PATH,
+                ApiPaths.PRICING_QUOTE,
                 ExecutionBranch.QUOTE_PROMO_REJECTED,
                 Instant.parse("2026-06-12T10:45:00Z"),
                 Map.of("promoCode", "EXPIRED99")
         );
         assertThat(mapper.readValue(mapper.writeValueAsString(errorResponse), ApiErrorResponse.class))
                 .isEqualTo(errorResponse);
+
+        assertThat(mapper.readValue("\" quote_promo_rejected \"", ExecutionBranch.class))
+                .isEqualTo(ExecutionBranch.QUOTE_PROMO_REJECTED);
+        assertThatThrownBy(() -> mapper.readValue("\"UNKNOWN_BRANCH\"", ExecutionBranch.class))
+                .isInstanceOf(Exception.class);
 
         HealthMetadataResponse health = new HealthMetadataResponse(
                 "UP",
@@ -249,7 +217,7 @@ class ContractDtoSerializationTest {
 
         assertThat(new PriceQuoteRequest("c1", CustomerTier.STANDARD, null, null).items()).isEmpty();
         assertThat(new CreateOrderRequest("c1", CustomerTier.STANDARD, null, "tok", false, null).items()).isEmpty();
-        assertThat(new ApiErrorResponse("ERR", "msg", 400, "/api/orders", ExecutionBranch.ORDER_VALIDATION_ERROR,
+        assertThat(new ApiErrorResponse("ERR", "msg", 400, ApiPaths.ORDERS, ExecutionBranch.ORDER_VALIDATION_ERROR,
                 Instant.EPOCH, null).details()).isEmpty();
     }
 }

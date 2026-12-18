@@ -5,7 +5,7 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 import java.math.BigDecimal;
 
 /**
- * Computed pricing breakdown for a single SKU line in {@link QuoteResponse}.
+ * Computed pricing breakdown for a single SKU line in {@link PriceQuoteResponse}.
  */
 public record QuoteLineBreakdown(
         @JsonProperty("sku") String sku,
