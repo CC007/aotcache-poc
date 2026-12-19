@@ -24,10 +24,15 @@ public enum BranchResponse {
     }
 
     public static <T> ResponseEntity<T> status(HttpStatus status, ExecutionBranch branch, T body) {
-        requireNonNull(status, "status");
         requireNonNull(branch, "branch");
+        return status(status, branch.headerValue(), body);
+    }
+
+    public static <T> ResponseEntity<T> status(HttpStatus status, String branchHeaderValue, T body) {
+        requireNonNull(status, "status");
+        requireNonNull(branchHeaderValue, "branchHeaderValue");
         return ResponseEntity.status(status)
-                .header(EXECUTION_BRANCH, branch.headerValue())
+                .header(EXECUTION_BRANCH, branchHeaderValue)
                 .body(body);
     }
 }

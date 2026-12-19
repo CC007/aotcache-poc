@@ -1,0 +1,327 @@
+package com.example.aotcache.store.service;
+
+import static com.example.aotcache.contract.CustomerTier.PLATINUM;
+import static com.example.aotcache.contract.CustomerTier.STANDARD;
+import static com.example.aotcache.contract.CustomerTier.VIP;
+import static com.example.aotcache.contract.ExecutionBranch.ORDER_CREATED_EXPEDITED_VIP;
+import static com.example.aotcache.contract.ExecutionBranch.ORDER_CREATED_STANDARD;
+import static com.example.aotcache.contract.ExecutionBranch.ORDER_IDEMPOTENT_REPLAY;
+import static com.example.aotcache.contract.ExecutionBranch.ORDER_VALIDATION_ERROR;
+import static com.example.aotcache.contract.OrderStatus.CONFIRMED;
+import static com.example.aotcache.contract.OrderStatus.EXPEDITED_VIP;
+import static com.example.aotcache.contract.ProductStatus.ACTIVE;
+import static com.example.aotcache.contract.ProductStatus.DISCONTINUED;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import com.example.aotcache.contract.ContractJson;
+import com.example.aotcache.contract.CreateOrderRequest;
+import com.example.aotcache.contract.OrderItemRequest;
+import com.example.aotcache.store.domain.InventoryItemEntity;
+import com.example.aotcache.store.domain.OrderEntity;
+import com.example.aotcache.store.domain.OrderItemEntity;
+import com.example.aotcache.store.domain.OrderTotals;
+import com.example.aotcache.store.domain.ProductEntity;
+import com.example.aotcache.store.domain.PromoCodeEntity;
+import com.example.aotcache.store.repository.InventoryRepository;
+import com.example.aotcache.store.repository.OrderRepository;
+import com.example.aotcache.store.repository.ProductRepository;
+import com.example.aotcache.store.repository.PromoCodeRepository;
+import com.example.aotcache.store.web.BranchBusinessException;
+import java.math.BigDecimal;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.util.List;
+import java.util.Optional;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
+class OrderServiceTest {
+
+    private static final Instant FIXED_NOW = Instant.parse("2026-06-15T16:00:00Z");
+
+    private OrderRepository orderRepository;
+    private ProductRepository productRepository;
+    private InventoryRepository inventoryRepository;
+    private PromoCodeRepository promoCodeRepository;
+    private OrderService orderService;
+
+    private ProductEntity fiftyDollarProduct;
+    private InventoryItemEntity fiftyDollarInventory;
+
+    @BeforeEach
+    void setUp() {
+        orderRepository = mock(OrderRepository.class);
+        productRepository = mock(ProductRepository.class);
+        inventoryRepository = mock(InventoryRepository.class);
+        promoCodeRepository = mock(PromoCodeRepository.class);
+
+        when(inventoryRepository.saveAndFlush(any(InventoryItemEntity.class)))
+                .thenAnswer(inv -> inv.getArgument(0));
+        when(orderRepository.saveAndFlush(any(OrderEntity.class)))
+                .thenAnswer(inv -> inv.getArgument(0));
+
+        orderService = new OrderService(
+                orderRepository,
+                productRepository,
+                inventoryRepository,
+                promoCodeRepository,
+                ContractJson.mapper(),
+                Clock.fixed(FIXED_NOW, ZoneOffset.UTC));
+
+        fiftyDollarProduct = new ProductEntity(
+                "prod-1",
+                "SKU-FIFTY",
+                "Precision Mouse",
+                "GAMING",
+                "Gaming mouse",
+                new BigDecimal("50.00"),
+                new BigDecimal("0.200"),
+                900,
+                true,
+                ACTIVE,
+                List.of(),
+                FIXED_NOW);
+
+        fiftyDollarInventory = new InventoryItemEntity(
+                "inv-1",
+                "SKU-FIFTY",
+                25,
+                0,
+                5,
+                "WH-EAST",
+                FIXED_NOW.minusSeconds(60));
+
+        when(productRepository.findBySkuIn(List.of("SKU-FIFTY"))).thenReturn(List.of(fiftyDollarProduct));
+        when(inventoryRepository.findBySku("SKU-FIFTY")).thenReturn(Optional.of(fiftyDollarInventory));
+    }
+
+    @Test
+    void createStandardOrderDeductsStockAndComputesShippingTaxAndPoints() {
+        var request = new CreateOrderRequest(
+                "cust-std-1",
+                STANDARD,
+                null,
+                "tok_visa_valid_1234",
+                false,
+                List.of(new OrderItemRequest("SKU-FIFTY", 1)));
+
+        var result = orderService.createOrder(request, "idem-new-1");
+
+        assertThat(result.branch()).isEqualTo(ORDER_CREATED_STANDARD);
+        var body = result.body();
+        assertThat(body.orderId()).startsWith("ORD-");
+        assertThat(body.idempotencyKey()).isEqualTo("idem-new-1");
+        assertThat(body.idempotentReplay()).isFalse();
+        assertThat(body.status()).isEqualTo(CONFIRMED);
+        assertThat(body.expedited()).isFalse();
+        assertThat(body.subtotal()).isEqualByComparingTo("50.00");
+        assertThat(body.discountTotal()).isEqualByComparingTo("0.00");
+        assertThat(body.shippingFee()).isEqualByComparingTo("7.99");
+        assertThat(body.taxAmount()).isEqualByComparingTo("4.00");
+        assertThat(body.grandTotal()).isEqualByComparingTo("61.99");
+        assertThat(body.loyaltyPointsEarned()).isEqualTo(50);
+
+        assertThat(fiftyDollarInventory.getAvailableQuantity()).isEqualTo(24);
+        verify(orderRepository).saveAndFlush(any(OrderEntity.class));
+    }
+
+    @Test
+    void createExpeditedVipOrderAppliesLoyaltyDiscountFreeShippingAndMultiplierPoints() {
+        // PLATINUM: 2 x $50 = $100.00 subtotal, 15% discount = $15.00, net = $85.00, shipping = $0.00, tax = $6.80 -> $91.80
+        // Loyalty points = 85 * 3 = 255
+        var request = new CreateOrderRequest(
+                "cust-plat-1",
+                PLATINUM,
+                null,
+                "tok_amex_valid_9999",
+                true,
+                List.of(new OrderItemRequest("SKU-FIFTY", 2)));
+
+        var result = orderService.createOrder(request, "idem-vip-1");
+
+        assertThat(result.branch()).isEqualTo(ORDER_CREATED_EXPEDITED_VIP);
+        var body = result.body();
+        assertThat(body.status()).isEqualTo(EXPEDITED_VIP);
+        assertThat(body.expedited()).isTrue();
+        assertThat(body.subtotal()).isEqualByComparingTo("100.00");
+        assertThat(body.discountTotal()).isEqualByComparingTo("15.00");
+        assertThat(body.shippingFee()).isEqualByComparingTo("0.00");
+        assertThat(body.taxAmount()).isEqualByComparingTo("6.80");
+        assertThat(body.grandTotal()).isEqualByComparingTo("91.80");
+        assertThat(body.loyaltyPointsEarned()).isEqualTo(255);
+    }
+
+    @Test
+    void idempotentReplayReturnsCachedOrMappedOrderWithoutTouchingInventory() {
+        var persisted = new OrderEntity(
+                "ORD-EXISTING-1",
+                "cust-std-1",
+                STANDARD,
+                CONFIRMED,
+                false,
+                "idem-existing-1",
+                null,
+                new OrderTotals(
+                        new BigDecimal("50.00"),
+                        new BigDecimal("0.00"),
+                        new BigDecimal("4.00"),
+                        new BigDecimal("7.99"),
+                        new BigDecimal("61.99")),
+                50,
+                null,
+                FIXED_NOW.minusSeconds(120));
+        persisted.addItem(new OrderItemEntity(
+                "line-1",
+                "SKU-FIFTY",
+                "Precision Mouse",
+                1,
+                new BigDecimal("50.00"),
+                new BigDecimal("50.00")));
+
+        when(orderRepository.findByIdempotencyKey("idem-existing-1")).thenReturn(Optional.of(persisted));
+
+        var replay = orderService.createOrder(
+                new CreateOrderRequest(
+                        "cust-std-1",
+                        STANDARD,
+                        null,
+                        "tok_visa_valid_1234",
+                        false,
+                        List.of(new OrderItemRequest("SKU-FIFTY", 1))),
+                "idem-existing-1");
+
+        assertThat(replay.branch()).isEqualTo(ORDER_IDEMPOTENT_REPLAY);
+        assertThat(replay.body().orderId()).isEqualTo("ORD-EXISTING-1");
+        assertThat(replay.body().idempotentReplay()).isTrue();
+        verify(inventoryRepository, never()).saveAndFlush(any());
+        verify(orderRepository, never()).saveAndFlush(any());
+    }
+
+    @Test
+    void rejectsInvalidPaymentTokenDiscontinuedSkuInvalidPromoAndMissingOrder() {
+        assertThatThrownBy(() -> orderService.createOrder(
+                new CreateOrderRequest(
+                        "cust-1",
+                        STANDARD,
+                        null,
+                        "bad_token",
+                        false,
+                        List.of(new OrderItemRequest("SKU-FIFTY", 1))),
+                null))
+                .isInstanceOfSatisfying(BranchBusinessException.class, ex -> {
+                    assertThat(ex.getBranch()).isEqualTo(ORDER_VALIDATION_ERROR);
+                    assertThat(ex.getErrorCode()).isEqualTo("INVALID_PAYMENT_TOKEN");
+                });
+
+        var discontinued = new ProductEntity(
+                "prod-disc",
+                "SKU-DISC",
+                "Old Dock",
+                "ACCESSORIES",
+                "Discontinued",
+                new BigDecimal("40.00"),
+                new BigDecimal("0.300"),
+                150,
+                false,
+                DISCONTINUED,
+                List.of("SKU-FIFTY"),
+                FIXED_NOW);
+        when(productRepository.findBySkuIn(List.of("SKU-DISC"))).thenReturn(List.of(discontinued));
+
+        assertThatThrownBy(() -> orderService.createOrder(
+                new CreateOrderRequest(
+                        "cust-1",
+                        STANDARD,
+                        null,
+                        "tok_live_valid_1",
+                        false,
+                        List.of(new OrderItemRequest("SKU-DISC", 1))),
+                null))
+                .isInstanceOfSatisfying(BranchBusinessException.class, ex -> {
+                    assertThat(ex.getBranch()).isEqualTo(ORDER_VALIDATION_ERROR);
+                    assertThat(ex.getErrorCode()).isEqualTo("DISCONTINUED_SKU");
+                });
+
+        var expiredPromo = new PromoCodeEntity(
+                "promo-exp",
+                "EXPIRED99",
+                "Expired",
+                new BigDecimal("10.00"),
+                new BigDecimal("0.00"),
+                new BigDecimal("10.00"),
+                true,
+                Instant.parse("2023-01-01T00:00:00Z"),
+                Instant.parse("2023-12-31T23:59:59Z"),
+                100,
+                1);
+        when(promoCodeRepository.findByCodeIgnoreCase("EXPIRED99")).thenReturn(Optional.of(expiredPromo));
+
+        assertThatThrownBy(() -> orderService.createOrder(
+                new CreateOrderRequest(
+                        "cust-1",
+                        STANDARD,
+                        "EXPIRED99",
+                        "tok_live_valid_1",
+                        false,
+                        List.of(new OrderItemRequest("SKU-FIFTY", 1))),
+                null))
+                .isInstanceOfSatisfying(BranchBusinessException.class, ex ->
+                        assertThat(ex.getBranch()).isEqualTo(ORDER_VALIDATION_ERROR));
+
+        assertThatThrownBy(() -> orderService.createOrder(
+                new CreateOrderRequest(
+                        "cust-1",
+                        STANDARD,
+                        null,
+                        "tok_live_valid_1",
+                        false,
+                        List.of(new OrderItemRequest("SKU-FIFTY", 1))),
+                "   "))
+                .isInstanceOfSatisfying(BranchBusinessException.class, ex -> {
+                    assertThat(ex.getBranch()).isEqualTo(ORDER_VALIDATION_ERROR);
+                    assertThat(ex.getErrorCode()).isEqualTo("INVALID_IDEMPOTENCY_KEY");
+                });
+
+        when(orderRepository.findWithItemsById("ORD-MISSING")).thenReturn(Optional.empty());
+        assertThat(orderService.findOrderById("ORD-MISSING")).isEmpty();
+        assertThat(orderService.findOrderById("   ")).isEmpty();
+
+        var foundEntity = new OrderEntity(
+                "ORD-FOUND-1",
+                "cust-1",
+                VIP,
+                EXPEDITED_VIP,
+                true,
+                "idem-found-1",
+                null,
+                new OrderTotals(
+                        new BigDecimal("50.00"),
+                        new BigDecimal("5.00"),
+                        new BigDecimal("3.60"),
+                        new BigDecimal("0.00"),
+                        new BigDecimal("48.60")),
+                90,
+                null,
+                FIXED_NOW);
+        foundEntity.addItem(new OrderItemEntity(
+                "line-found-1",
+                "SKU-FIFTY",
+                "Precision Mouse",
+                1,
+                new BigDecimal("50.00"),
+                new BigDecimal("50.00")));
+        when(orderRepository.findWithItemsById("ORD-FOUND-1")).thenReturn(Optional.of(foundEntity));
+
+        var foundResult = orderService.findOrderById("ORD-FOUND-1");
+        assertThat(foundResult).isPresent();
+        assertThat(foundResult.orElseThrow().orderId()).isEqualTo("ORD-FOUND-1");
+        assertThat(foundResult.orElseThrow().status()).isEqualTo(EXPEDITED_VIP);
+    }
+}

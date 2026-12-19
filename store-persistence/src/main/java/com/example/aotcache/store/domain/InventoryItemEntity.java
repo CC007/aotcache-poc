@@ -25,6 +25,8 @@ import static java.util.Objects.requireNonNull;
         })
 public class InventoryItemEntity {
 
+    public static final int MAX_PARTIAL_RESERVATION_UNITS = 1;
+
     @Id
     @Column(name = "id", length = 36, nullable = false, updatable = false)
     private String id;
@@ -112,10 +114,21 @@ public class InventoryItemEntity {
         return version;
     }
 
-    public static final int MAX_PARTIAL_RESERVATION_UNITS = 1;
-
     public boolean isLowStock() {
         return availableQuantity <= lowStockThreshold;
+    }
+
+    public void deductAvailableStock(int quantity, Instant now) {
+        if (quantity <= 0) {
+            throw new IllegalArgumentException("quantity must be positive");
+        }
+        if (availableQuantity < quantity) {
+            throw new IllegalStateException(
+                    "Insufficient stock for SKU '" + sku
+                            + "' (requested " + quantity + ", available " + availableQuantity + ")");
+        }
+        availableQuantity -= quantity;
+        updatedAt = requireNonNull(now, "now");
     }
 
     public int reserveUpTo(int requestedQuantity, boolean allowPartial, Instant now) {
