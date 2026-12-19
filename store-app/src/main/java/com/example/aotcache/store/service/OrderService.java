@@ -1,5 +1,15 @@
 package com.example.aotcache.store.service;
 
+import static com.example.aotcache.contract.CustomerTier.PLATINUM;
+import static com.example.aotcache.contract.CustomerTier.STANDARD;
+import static com.example.aotcache.contract.ExecutionBranch.ORDER_CREATED_EXPEDITED_VIP;
+import static com.example.aotcache.contract.ExecutionBranch.ORDER_CREATED_STANDARD;
+import static com.example.aotcache.contract.ExecutionBranch.ORDER_IDEMPOTENT_REPLAY;
+import static com.example.aotcache.contract.ExecutionBranch.ORDER_REJECTED_INSUFFICIENT_STOCK;
+import static com.example.aotcache.contract.ExecutionBranch.ORDER_VALIDATION_ERROR;
+import static com.example.aotcache.contract.OrderStatus.CONFIRMED;
+import static com.example.aotcache.contract.OrderStatus.EXPEDITED_VIP;
+import static com.example.aotcache.contract.ProductStatus.DISCONTINUED;
 import static com.example.aotcache.store.service.PricingService.BULK_TIER_ONE_QUANTITY;
 import static com.example.aotcache.store.service.PricingService.BULK_TIER_ONE_RATE;
 import static com.example.aotcache.store.service.PricingService.BULK_TIER_TWO_QUANTITY;
@@ -18,8 +28,6 @@ import com.example.aotcache.contract.CustomerTier;
 import com.example.aotcache.contract.ExecutionBranch;
 import com.example.aotcache.contract.OrderLineResponse;
 import com.example.aotcache.contract.OrderResponse;
-import com.example.aotcache.contract.OrderStatus;
-import com.example.aotcache.contract.ProductStatus;
 import com.example.aotcache.store.domain.OrderEntity;
 import com.example.aotcache.store.domain.OrderItemEntity;
 import com.example.aotcache.store.domain.OrderTotals;
@@ -124,7 +132,7 @@ public class OrderService {
             var existing = orderRepository.findByIdempotencyKey(idempotencyKey).orElse(null);
             if (existing != null) {
                 var replayResponse = resolveReplayResponse(existing);
-                return BranchResult.of(ExecutionBranch.ORDER_IDEMPOTENT_REPLAY, replayResponse);
+                return BranchResult.of(ORDER_IDEMPOTENT_REPLAY, replayResponse);
             }
         }
 
@@ -143,7 +151,7 @@ public class OrderService {
                         "Order references unknown product SKU '" + sku + "'",
                         Map.of("sku", sku));
             }
-            if (product.getStatus() == ProductStatus.DISCONTINUED) {
+            if (product.getStatus() == DISCONTINUED) {
                 throw validationError(
                         "DISCONTINUED_SKU",
                         "Discontinued product SKU '" + sku + "' cannot be ordered",
@@ -203,7 +211,7 @@ public class OrderService {
         var loyaltyPointsEarned = computeLoyaltyPoints(customerTier, expedited, discountedSubtotal);
 
         var orderId = "ORD-" + UUID.randomUUID();
-        var orderStatus = expedited ? OrderStatus.EXPEDITED_VIP : OrderStatus.CONFIRMED;
+        var orderStatus = expedited ? EXPEDITED_VIP : CONFIRMED;
 
         var createdResponse = new OrderResponse(
                 orderId,
@@ -257,8 +265,8 @@ public class OrderService {
         orderRepository.saveAndFlush(orderEntity);
 
         var branch = expedited
-                ? ExecutionBranch.ORDER_CREATED_EXPEDITED_VIP
-                : ExecutionBranch.ORDER_CREATED_STANDARD;
+                ? ORDER_CREATED_EXPEDITED_VIP
+                : ORDER_CREATED_STANDARD;
         return BranchResult.of(branch, createdResponse);
     }
 
@@ -273,8 +281,8 @@ public class OrderService {
                 .map(order -> {
                     var response = toOrderResponse(order, false);
                     var branch = order.isExpedited()
-                            ? ExecutionBranch.ORDER_CREATED_EXPEDITED_VIP
-                            : ExecutionBranch.ORDER_CREATED_STANDARD;
+                            ? ORDER_CREATED_EXPEDITED_VIP
+                            : ORDER_CREATED_STANDARD;
                     return BranchResult.of(branch, response);
                 });
     }
@@ -347,7 +355,7 @@ public class OrderService {
 
         var tier = request.customerTier() != null
                 ? request.customerTier()
-                : CustomerTier.STANDARD;
+                : STANDARD;
         var promoCode = normalizeOptional(request.promoCode());
 
         return new ValidatedOrderInput(
@@ -436,7 +444,7 @@ public class OrderService {
         }
 
         if (tier.isVipOrHigher()) {
-            var tierRate = tier == CustomerTier.PLATINUM
+            var tierRate = tier == PLATINUM
                     ? PLATINUM_DISCOUNT_RATE
                     : VIP_DISCOUNT_RATE;
             return scaleMoney(subtotal.multiply(tierRate));
@@ -469,7 +477,7 @@ public class OrderService {
         if (!expedited) {
             return baseDollars;
         }
-        var multiplier = tier == CustomerTier.PLATINUM ? 3 : 2;
+        var multiplier = tier == PLATINUM ? 3 : 2;
         return Math.max(1, baseDollars) * multiplier;
     }
 
@@ -543,7 +551,7 @@ public class OrderService {
             String message,
             Map<String, String> details) {
         return new BranchBusinessException(
-                ExecutionBranch.ORDER_VALIDATION_ERROR,
+                ORDER_VALIDATION_ERROR,
                 errorCode,
                 message,
                 details);
@@ -558,7 +566,7 @@ public class OrderService {
         details.put("requestedQuantity", Integer.toString(requestedQuantity));
         details.put("availableQuantity", Integer.toString(availableQuantity));
         return new BranchBusinessException(
-                ExecutionBranch.ORDER_REJECTED_INSUFFICIENT_STOCK,
+                ORDER_REJECTED_INSUFFICIENT_STOCK,
                 "INSUFFICIENT_STOCK",
                 "Insufficient stock for SKU '" + sku
                         + "' (requested " + requestedQuantity + ", available " + availableQuantity + ")",
