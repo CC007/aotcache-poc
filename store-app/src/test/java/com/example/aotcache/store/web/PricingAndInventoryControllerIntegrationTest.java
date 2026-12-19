@@ -19,6 +19,13 @@ import static com.example.aotcache.contract.ExecutionBranch.RESERVE_PARTIAL_ALLO
 import static com.example.aotcache.contract.ReservationStatus.RESERVED_FULL;
 import static com.example.aotcache.contract.ReservationStatus.RESERVED_PARTIAL;
 import static com.example.aotcache.store.domain.InventoryItemEntity.MAX_PARTIAL_RESERVATION_UNITS;
+import static com.example.aotcache.store.service.PricingService.BULK_TIER_TWO_RATE;
+import static com.example.aotcache.store.service.PricingService.CURRENCY_USD;
+import static com.example.aotcache.store.service.PricingService.FREE_SHIPPING_THRESHOLD;
+import static com.example.aotcache.store.service.PricingService.STANDARD_SHIPPING_FEE;
+import static com.example.aotcache.store.service.PricingService.TAX_RATE;
+import static com.example.aotcache.store.service.PricingService.VIP_DISCOUNT_RATE;
+import static com.example.aotcache.store.service.PricingService.ZERO;
 import static com.example.aotcache.store.support.StoreTestFixtures.SEED_ACTIVE_SKU;
 import static com.example.aotcache.store.support.StoreTestFixtures.SEED_EXPIRED_PROMO_CODE;
 import static com.example.aotcache.store.support.StoreTestFixtures.SEED_LOW_STOCK_SKU;
@@ -90,10 +97,10 @@ class PricingAndInventoryControllerIntegrationTest {
         var expectedSubtotal = product.getUnitPrice()
                 .multiply(BigDecimal.valueOf(quantity))
                 .setScale(2, RoundingMode.HALF_UP);
-        var expectedShipping = expectedSubtotal.compareTo(new BigDecimal("100.00")) >= 0
-                ? new BigDecimal("0.00")
-                : new BigDecimal("7.99");
-        var expectedTax = expectedSubtotal.multiply(new BigDecimal("0.08"))
+        var expectedShipping = expectedSubtotal.compareTo(FREE_SHIPPING_THRESHOLD) >= 0
+                ? ZERO
+                : STANDARD_SHIPPING_FEE;
+        var expectedTax = expectedSubtotal.multiply(TAX_RATE)
                 .setScale(2, RoundingMode.HALF_UP);
         var expectedGrandTotal = expectedSubtotal.add(expectedShipping).add(expectedTax);
 
@@ -116,13 +123,13 @@ class PricingAndInventoryControllerIntegrationTest {
         assertThat(body.appliedPromoCode()).isNull();
         assertThat(body.lines()).hasSize(1);
         assertThat(body.subtotal()).isEqualByComparingTo(expectedSubtotal);
-        assertThat(body.tierDiscount()).isEqualByComparingTo("0.00");
-        assertThat(body.promoDiscount()).isEqualByComparingTo("0.00");
-        assertThat(body.bulkDiscountTotal()).isEqualByComparingTo("0.00");
+        assertThat(body.tierDiscount()).isEqualByComparingTo(ZERO);
+        assertThat(body.promoDiscount()).isEqualByComparingTo(ZERO);
+        assertThat(body.bulkDiscountTotal()).isEqualByComparingTo(ZERO);
         assertThat(body.shippingFee()).isEqualByComparingTo(expectedShipping);
         assertThat(body.taxAmount()).isEqualByComparingTo(expectedTax);
         assertThat(body.grandTotal()).isEqualByComparingTo(expectedGrandTotal);
-        assertThat(body.currency()).isEqualTo("USD");
+        assertThat(body.currency()).isEqualTo(CURRENCY_USD);
         assertThat(body.quotedAt()).isNotNull();
     }
 
@@ -130,10 +137,10 @@ class PricingAndInventoryControllerIntegrationTest {
     void postPricingQuoteVipTierBranchAppliesLoyaltyDiscountAndFreeShipping() {
         var product = productRepository.findBySku(SEED_SECONDARY_ACTIVE_SKU).orElseThrow();
         var expectedSubtotal = product.getUnitPrice().setScale(2, RoundingMode.HALF_UP);
-        var expectedTierDiscount = expectedSubtotal.multiply(new BigDecimal("0.10"))
+        var expectedTierDiscount = expectedSubtotal.multiply(VIP_DISCOUNT_RATE)
                 .setScale(2, RoundingMode.HALF_UP);
         var discounted = expectedSubtotal.subtract(expectedTierDiscount);
-        var expectedTax = discounted.multiply(new BigDecimal("0.08"))
+        var expectedTax = discounted.multiply(TAX_RATE)
                 .setScale(2, RoundingMode.HALF_UP);
         var expectedGrandTotal = discounted.add(expectedTax);
 
@@ -154,7 +161,7 @@ class PricingAndInventoryControllerIntegrationTest {
         assertThat(body.appliedBranch()).isEqualTo(QUOTE_VIP_TIER);
         assertThat(body.subtotal()).isEqualByComparingTo(expectedSubtotal);
         assertThat(body.tierDiscount()).isEqualByComparingTo(expectedTierDiscount);
-        assertThat(body.shippingFee()).isEqualByComparingTo("0.00");
+        assertThat(body.shippingFee()).isEqualByComparingTo(ZERO);
         assertThat(body.taxAmount()).isEqualByComparingTo(expectedTax);
         assertThat(body.grandTotal()).isEqualByComparingTo(expectedGrandTotal);
     }
@@ -166,13 +173,13 @@ class PricingAndInventoryControllerIntegrationTest {
         var expectedSubtotal = product.getUnitPrice()
                 .multiply(BigDecimal.valueOf(quantity))
                 .setScale(2, RoundingMode.HALF_UP);
-        var expectedBulkDiscount = expectedSubtotal.multiply(new BigDecimal("0.12"))
+        var expectedBulkDiscount = expectedSubtotal.multiply(BULK_TIER_TWO_RATE)
                 .setScale(2, RoundingMode.HALF_UP);
         var discounted = expectedSubtotal.subtract(expectedBulkDiscount);
-        var expectedShipping = discounted.compareTo(new BigDecimal("100.00")) >= 0
-                ? new BigDecimal("0.00")
-                : new BigDecimal("7.99");
-        var expectedTax = discounted.multiply(new BigDecimal("0.08"))
+        var expectedShipping = discounted.compareTo(FREE_SHIPPING_THRESHOLD) >= 0
+                ? ZERO
+                : STANDARD_SHIPPING_FEE;
+        var expectedTax = discounted.multiply(TAX_RATE)
                 .setScale(2, RoundingMode.HALF_UP);
         var expectedGrandTotal = discounted.add(expectedShipping).add(expectedTax);
 
@@ -204,15 +211,15 @@ class PricingAndInventoryControllerIntegrationTest {
         var expectedSubtotal = product.getUnitPrice()
                 .multiply(BigDecimal.valueOf(quantity))
                 .setScale(2, RoundingMode.HALF_UP);
-        assertThat(expectedSubtotal).isGreaterThanOrEqualTo(new BigDecimal("100.00"));
+        assertThat(expectedSubtotal).isGreaterThanOrEqualTo(FREE_SHIPPING_THRESHOLD);
 
         // SAVE20 gives flat $20.00 off orders >= $100.00
         var expectedPromoDiscount = new BigDecimal("20.00");
         var discounted = expectedSubtotal.subtract(expectedPromoDiscount);
-        var expectedShipping = discounted.compareTo(new BigDecimal("100.00")) >= 0
-                ? new BigDecimal("0.00")
-                : new BigDecimal("7.99");
-        var expectedTax = discounted.multiply(new BigDecimal("0.08"))
+        var expectedShipping = discounted.compareTo(FREE_SHIPPING_THRESHOLD) >= 0
+                ? ZERO
+                : STANDARD_SHIPPING_FEE;
+        var expectedTax = discounted.multiply(TAX_RATE)
                 .setScale(2, RoundingMode.HALF_UP);
         var expectedGrandTotal = discounted.add(expectedShipping).add(expectedTax);
 
