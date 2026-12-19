@@ -7,7 +7,6 @@ import com.example.aotcache.contract.ExecutionBranch;
 import com.example.aotcache.contract.PriceQuoteRequest;
 import com.example.aotcache.contract.PriceQuoteResponse;
 import com.example.aotcache.contract.ProductStatus;
-import com.example.aotcache.contract.QuoteItemRequest;
 import com.example.aotcache.contract.QuoteLineBreakdown;
 import com.example.aotcache.store.domain.ProductEntity;
 import com.example.aotcache.store.domain.PromoCodeEntity;
@@ -94,20 +93,20 @@ public class PricingService {
         if (request == null) {
             throw new IllegalArgumentException("Quote request payload must not be null");
         }
-        List<QuoteItemRequest> requestedItems = request.items();
+        var requestedItems = request.items();
         if (requestedItems == null || requestedItems.isEmpty()) {
             throw new IllegalArgumentException("Quote request must contain at least one item");
         }
 
-        List<NormalizedLine> normalizedLines = new ArrayList<>(requestedItems.size());
-        List<String> distinctSkus = new ArrayList<>(requestedItems.size());
-        int totalQuantity = 0;
+        var normalizedLines = new ArrayList<NormalizedLine>(requestedItems.size());
+        var distinctSkus = new ArrayList<String>(requestedItems.size());
+        var totalQuantity = 0;
 
-        for (QuoteItemRequest item : requestedItems) {
+        for (var item : requestedItems) {
             if (item == null) {
                 throw new IllegalArgumentException("Quote line item must not be null");
             }
-            String sku = normalizeOptional(item.sku());
+            var sku = normalizeOptional(item.sku());
             if (sku == null) {
                 throw new IllegalArgumentException("Quote line item SKU must not be blank");
             }
@@ -121,11 +120,11 @@ public class PricingService {
             totalQuantity = Math.addExact(totalQuantity, item.quantity());
         }
 
-        Map<String, ProductEntity> productsBySku = productRepository.findBySkuIn(distinctSkus).stream()
+        var productsBySku = productRepository.findBySkuIn(distinctSkus).stream()
                 .collect(Collectors.toMap(ProductEntity::getSku, Function.identity(), (a, b) -> a));
 
-        for (String sku : distinctSkus) {
-            ProductEntity product = productsBySku.get(sku);
+        for (var sku : distinctSkus) {
+            var product = productsBySku.get(sku);
             if (product == null) {
                 throw new BranchBusinessException(
                         ExecutionBranch.PRODUCT_NOT_FOUND,
@@ -138,29 +137,29 @@ public class PricingService {
             }
         }
 
-        BigDecimal subtotal = ZERO;
-        for (NormalizedLine line : normalizedLines) {
-            ProductEntity product = productsBySku.get(line.sku());
-            BigDecimal lineSubtotal = scaleMoney(product.getUnitPrice().multiply(BigDecimal.valueOf(line.quantity())));
+        var subtotal = ZERO;
+        for (var line : normalizedLines) {
+            var product = requireNonNull(productsBySku.get(line.sku()));
+            var lineSubtotal = scaleMoney(product.getUnitPrice().multiply(BigDecimal.valueOf(line.quantity())));
             subtotal = subtotal.add(lineSubtotal);
         }
         subtotal = scaleMoney(subtotal);
 
-        Instant now = Instant.now(clock);
-        CustomerTier resolvedTier = request.customerTier() != null ? request.customerTier() : CustomerTier.STANDARD;
-        String normalizedPromoCode = normalizeOptional(request.promoCode());
+        var now = Instant.now(clock);
+        var resolvedTier = request.customerTier() != null ? request.customerTier() : CustomerTier.STANDARD;
+        var normalizedPromoCode = normalizeOptional(request.promoCode());
 
         // Precedence (1) & (2): Explicit promo code evaluation -> QUOTE_PROMO_REJECTED (422) or QUOTE_PROMO_APPLIED (200)
         if (normalizedPromoCode != null) {
-            PromoCodeEntity promo = validateAndResolvePromo(normalizedPromoCode, subtotal, now);
-            List<QuoteLineBreakdown> lines = buildLineBreakdowns(normalizedLines, productsBySku, ZERO);
-            BigDecimal promoDiscount = computePromoDiscount(promo, subtotal);
-            BigDecimal discountedSubtotal = scaleMoney(subtotal.subtract(promoDiscount));
-            BigDecimal shippingFee = computeShippingFee(resolvedTier, discountedSubtotal);
-            BigDecimal taxAmount = scaleMoney(discountedSubtotal.multiply(TAX_RATE));
-            BigDecimal grandTotal = scaleMoney(discountedSubtotal.add(shippingFee).add(taxAmount));
+            var promo = validateAndResolvePromo(normalizedPromoCode, subtotal, now);
+            var lines = buildLineBreakdowns(normalizedLines, productsBySku, ZERO);
+            var promoDiscount = computePromoDiscount(promo, subtotal);
+            var discountedSubtotal = scaleMoney(subtotal.subtract(promoDiscount));
+            var shippingFee = computeShippingFee(resolvedTier, discountedSubtotal);
+            var taxAmount = scaleMoney(discountedSubtotal.multiply(TAX_RATE));
+            var grandTotal = scaleMoney(discountedSubtotal.add(shippingFee).add(taxAmount));
 
-            PriceQuoteResponse response = new PriceQuoteResponse(
+            var response = new PriceQuoteResponse(
                     normalizeOptional(request.customerId()),
                     resolvedTier,
                     promo.getCode(),
@@ -180,19 +179,18 @@ public class PricingService {
 
         // Precedence (3): Multi-unit bulk quantity break -> QUOTE_BULK_DISCOUNT (200)
         if (totalQuantity >= BULK_TIER_ONE_QUANTITY) {
-            BigDecimal bulkRate = totalQuantity >= BULK_TIER_TWO_QUANTITY ? BULK_TIER_TWO_RATE : BULK_TIER_ONE_RATE;
-            List<QuoteLineBreakdown> lines = buildLineBreakdowns(normalizedLines, productsBySku, bulkRate);
-            BigDecimal bulkDiscountTotal = lines.stream()
+            var bulkRate = totalQuantity >= BULK_TIER_TWO_QUANTITY ? BULK_TIER_TWO_RATE : BULK_TIER_ONE_RATE;
+            var lines = buildLineBreakdowns(normalizedLines, productsBySku, bulkRate);
+            var bulkDiscountTotal = scaleMoney(lines.stream()
                     .map(QuoteLineBreakdown::bulkDiscount)
-                    .reduce(ZERO, BigDecimal::add);
-            bulkDiscountTotal = scaleMoney(bulkDiscountTotal);
+                    .reduce(ZERO, BigDecimal::add));
 
-            BigDecimal discountedSubtotal = scaleMoney(subtotal.subtract(bulkDiscountTotal));
-            BigDecimal shippingFee = computeShippingFee(resolvedTier, discountedSubtotal);
-            BigDecimal taxAmount = scaleMoney(discountedSubtotal.multiply(TAX_RATE));
-            BigDecimal grandTotal = scaleMoney(discountedSubtotal.add(shippingFee).add(taxAmount));
+            var discountedSubtotal = scaleMoney(subtotal.subtract(bulkDiscountTotal));
+            var shippingFee = computeShippingFee(resolvedTier, discountedSubtotal);
+            var taxAmount = scaleMoney(discountedSubtotal.multiply(TAX_RATE));
+            var grandTotal = scaleMoney(discountedSubtotal.add(shippingFee).add(taxAmount));
 
-            PriceQuoteResponse response = new PriceQuoteResponse(
+            var response = new PriceQuoteResponse(
                     normalizeOptional(request.customerId()),
                     resolvedTier,
                     null,
@@ -212,15 +210,15 @@ public class PricingService {
 
         // Precedence (4): VIP / PLATINUM loyalty tier discount -> QUOTE_VIP_TIER (200)
         if (resolvedTier.isVipOrHigher()) {
-            List<QuoteLineBreakdown> lines = buildLineBreakdowns(normalizedLines, productsBySku, ZERO);
-            BigDecimal tierRate = resolvedTier == CustomerTier.PLATINUM ? PLATINUM_DISCOUNT_RATE : VIP_DISCOUNT_RATE;
-            BigDecimal tierDiscount = scaleMoney(subtotal.multiply(tierRate));
-            BigDecimal discountedSubtotal = scaleMoney(subtotal.subtract(tierDiscount));
-            BigDecimal shippingFee = ZERO;
-            BigDecimal taxAmount = scaleMoney(discountedSubtotal.multiply(TAX_RATE));
-            BigDecimal grandTotal = scaleMoney(discountedSubtotal.add(shippingFee).add(taxAmount));
+            var lines = buildLineBreakdowns(normalizedLines, productsBySku, ZERO);
+            var tierRate = resolvedTier == CustomerTier.PLATINUM ? PLATINUM_DISCOUNT_RATE : VIP_DISCOUNT_RATE;
+            var tierDiscount = scaleMoney(subtotal.multiply(tierRate));
+            var discountedSubtotal = scaleMoney(subtotal.subtract(tierDiscount));
+            var shippingFee = ZERO;
+            var taxAmount = scaleMoney(discountedSubtotal.multiply(TAX_RATE));
+            var grandTotal = scaleMoney(discountedSubtotal.add(shippingFee).add(taxAmount));
 
-            PriceQuoteResponse response = new PriceQuoteResponse(
+            var response = new PriceQuoteResponse(
                     normalizeOptional(request.customerId()),
                     resolvedTier,
                     null,
@@ -239,12 +237,12 @@ public class PricingService {
         }
 
         // Precedence (5): Standard customer tier baseline quote -> QUOTE_STANDARD (200)
-        List<QuoteLineBreakdown> lines = buildLineBreakdowns(normalizedLines, productsBySku, ZERO);
-        BigDecimal shippingFee = computeShippingFee(resolvedTier, subtotal);
-        BigDecimal taxAmount = scaleMoney(subtotal.multiply(TAX_RATE));
-        BigDecimal grandTotal = scaleMoney(subtotal.add(shippingFee).add(taxAmount));
+        var lines = buildLineBreakdowns(normalizedLines, productsBySku, ZERO);
+        var shippingFee = computeShippingFee(resolvedTier, subtotal);
+        var taxAmount = scaleMoney(subtotal.multiply(TAX_RATE));
+        var grandTotal = scaleMoney(subtotal.add(shippingFee).add(taxAmount));
 
-        PriceQuoteResponse response = new PriceQuoteResponse(
+        var response = new PriceQuoteResponse(
                 normalizeOptional(request.customerId()),
                 resolvedTier,
                 null,
@@ -263,8 +261,8 @@ public class PricingService {
     }
 
     private PromoCodeEntity validateAndResolvePromo(String rawCode, BigDecimal subtotal, Instant now) {
-        String upperCode = rawCode.toUpperCase(Locale.ROOT);
-        PromoCodeEntity promo = promoCodeRepository.findByCodeIgnoreCase(upperCode)
+        var upperCode = rawCode.toUpperCase(Locale.ROOT);
+        var promo = promoCodeRepository.findByCodeIgnoreCase(upperCode)
                 .orElseThrow(() -> new BranchBusinessException(
                         ExecutionBranch.QUOTE_PROMO_REJECTED,
                         "PROMO_INVALID",
@@ -298,7 +296,7 @@ public class PricingService {
         }
 
         if (subtotal.compareTo(promo.getMinimumSpend()) < 0) {
-            Map<String, String> details = new LinkedHashMap<>();
+            var details = new LinkedHashMap<String, String>();
             details.put("promoCode", promo.getCode());
             details.put("minimumSpend", promo.getMinimumSpend().toPlainString());
             details.put("subtotal", subtotal.toPlainString());
@@ -315,13 +313,13 @@ public class PricingService {
     }
 
     private static BigDecimal computePromoDiscount(PromoCodeEntity promo, BigDecimal subtotal) {
-        BigDecimal percentDiscount = ZERO;
+        var percentDiscount = ZERO;
         if (promo.getDiscountPercent() != null && promo.getDiscountPercent().signum() > 0) {
             percentDiscount = scaleMoney(
                     subtotal.multiply(promo.getDiscountPercent()).divide(ONE_HUNDRED, 6, RoundingMode.HALF_UP));
         }
-        BigDecimal flatDiscount = promo.getFlatDiscountAmount() != null ? scaleMoney(promo.getFlatDiscountAmount()) : ZERO;
-        BigDecimal combined = scaleMoney(percentDiscount.add(flatDiscount));
+        var flatDiscount = promo.getFlatDiscountAmount() != null ? scaleMoney(promo.getFlatDiscountAmount()) : ZERO;
+        var combined = scaleMoney(percentDiscount.add(flatDiscount));
         return combined.compareTo(subtotal) > 0 ? subtotal : combined;
     }
 
@@ -329,14 +327,14 @@ public class PricingService {
             List<NormalizedLine> normalizedLines,
             Map<String, ProductEntity> productsBySku,
             BigDecimal bulkRate) {
-        List<QuoteLineBreakdown> breakdowns = new ArrayList<>(normalizedLines.size());
-        boolean applyBulk = bulkRate.signum() > 0;
-        for (NormalizedLine line : normalizedLines) {
-            ProductEntity product = productsBySku.get(line.sku());
-            BigDecimal unitPrice = scaleMoney(product.getUnitPrice());
-            BigDecimal lineSubtotal = scaleMoney(unitPrice.multiply(BigDecimal.valueOf(line.quantity())));
-            BigDecimal bulkDiscount = applyBulk ? scaleMoney(lineSubtotal.multiply(bulkRate)) : ZERO;
-            BigDecimal lineTotal = scaleMoney(lineSubtotal.subtract(bulkDiscount));
+        var breakdowns = new ArrayList<QuoteLineBreakdown>(normalizedLines.size());
+        var applyBulk = bulkRate.signum() > 0;
+        for (var line : normalizedLines) {
+            var product = requireNonNull(productsBySku.get(line.sku()));
+            var unitPrice = scaleMoney(product.getUnitPrice());
+            var lineSubtotal = scaleMoney(unitPrice.multiply(BigDecimal.valueOf(line.quantity())));
+            var bulkDiscount = applyBulk ? scaleMoney(lineSubtotal.multiply(bulkRate)) : ZERO;
+            var lineTotal = scaleMoney(lineSubtotal.subtract(bulkDiscount));
             breakdowns.add(new QuoteLineBreakdown(
                     product.getSku(),
                     product.getName(),
@@ -367,7 +365,7 @@ public class PricingService {
         if (value == null) {
             return null;
         }
-        String trimmed = value.trim();
+        var trimmed = value.trim();
         return trimmed.isEmpty() ? null : trimmed;
     }
 
