@@ -5,11 +5,7 @@ import com.example.aotcache.contract.CustomerTier;
 import com.example.aotcache.contract.OrderResponse;
 import com.example.aotcache.contract.OrderStatus;
 import com.example.aotcache.contract.ProductStatus;
-import com.example.aotcache.validatetest.PersistenceValidateTestConfiguration;
-import com.example.aotcache.store.domain.InventoryItemEntity;
-import com.example.aotcache.store.domain.OrderEntity;
 import com.example.aotcache.store.domain.ProductEntity;
-import com.example.aotcache.store.domain.PromoCodeEntity;
 import com.example.aotcache.store.repository.InventoryRepository;
 import com.example.aotcache.store.repository.OrderRepository;
 import com.example.aotcache.store.repository.ProductRepository;
@@ -21,27 +17,62 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
-import java.util.List;
-import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.Banner;
+import org.springframework.boot.SpringBootConfiguration;
 import org.springframework.boot.WebApplicationType;
+import org.springframework.boot.autoconfigure.ImportAutoConfiguration;
+import org.springframework.boot.autoconfigure.domain.EntityScan;
+import org.springframework.boot.autoconfigure.jdbc.DataSourceAutoConfiguration;
+import org.springframework.boot.autoconfigure.jdbc.DataSourceTransactionManagerAutoConfiguration;
+import org.springframework.boot.autoconfigure.orm.jpa.HibernateJpaAutoConfiguration;
+import org.springframework.boot.autoconfigure.transaction.TransactionAutoConfiguration;
 import org.springframework.boot.builder.SpringApplicationBuilder;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.data.domain.Sort;
+import org.springframework.data.jpa.repository.config.EnableJpaRepositories;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 
+import static com.example.aotcache.dbsetup.StoreDatabasePreparer.FEATURED_PRODUCT_COUNT;
+import static com.example.aotcache.dbsetup.StoreDatabasePreparer.SEED_ACTIVE_SKU;
+import static com.example.aotcache.dbsetup.StoreDatabasePreparer.SEED_DISCONTINUED_SKU;
+import static com.example.aotcache.dbsetup.StoreDatabasePreparer.SEED_EXPIRED_PROMO_CODE;
+import static com.example.aotcache.dbsetup.StoreDatabasePreparer.SEED_LOW_STOCK_SKU;
+import static com.example.aotcache.dbsetup.StoreDatabasePreparer.SEED_MISSING_ORDER_ID;
+import static com.example.aotcache.dbsetup.StoreDatabasePreparer.SEED_ORDER_ID;
+import static com.example.aotcache.dbsetup.StoreDatabasePreparer.SEED_OUT_OF_STOCK_SKU;
+import static com.example.aotcache.dbsetup.StoreDatabasePreparer.SEED_REPLAY_IDEMPOTENCY_KEY;
+import static com.example.aotcache.dbsetup.StoreDatabasePreparer.SEED_SCARCE_RESERVE_SKU;
+import static com.example.aotcache.dbsetup.StoreDatabasePreparer.SEED_SECONDARY_ACTIVE_SKU;
+import static com.example.aotcache.dbsetup.StoreDatabasePreparer.SEED_VALID_PROMO_CODE;
+import static com.example.aotcache.dbsetup.StoreDatabasePreparer.TOTAL_PRODUCT_COUNT;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 @SpringBootTest(
-        classes = PersistenceValidateTestConfiguration.class,
+        classes = H2StartupWipeAndSeedIntegrationTest.PersistenceValidateTestApplication.class,
         webEnvironment = SpringBootTest.WebEnvironment.NONE)
 class H2StartupWipeAndSeedIntegrationTest {
+
+    /**
+     * Minimal JPA test slice verifying {@code spring.jpa.hibernate.ddl-auto=validate} against
+     * databases prepared by {@code StoreDatabasePreparer} without component-scanning
+     * {@link StoreDatabasePreparerMain}.
+     */
+    @SpringBootConfiguration(proxyBeanMethods = false)
+    @ImportAutoConfiguration({
+        DataSourceAutoConfiguration.class,
+        DataSourceTransactionManagerAutoConfiguration.class,
+        HibernateJpaAutoConfiguration.class,
+        TransactionAutoConfiguration.class
+    })
+    @EntityScan(basePackageClasses = ProductEntity.class)
+    @EnableJpaRepositories(basePackageClasses = ProductRepository.class)
+    static class PersistenceValidateTestApplication {}
 
     @TempDir
     static Path tempDbDir;
@@ -55,7 +86,7 @@ class H2StartupWipeAndSeedIntegrationTest {
             h2DbFile = tempDbDir.resolve("retail.mv.db");
             Files.writeString(h2DbFile, "CORRUPTED_PRE_EXISTING_H2_DATA", StandardCharsets.UTF_8);
 
-            Path nested = Files.createDirectories(tempDbDir.resolve("stale-subdir"));
+            var nested = Files.createDirectories(tempDbDir.resolve("stale-subdir"));
             staleNestedMarker = nested.resolve("leftover.trace.db");
             Files.writeString(staleNestedMarker, "STALE_MARKER", StandardCharsets.UTF_8);
         } catch (IOException ex) {
@@ -63,7 +94,7 @@ class H2StartupWipeAndSeedIntegrationTest {
         }
 
         // Pre-run preparation step in :store-db-setup wipes stale files and seeds the DB BEFORE ddl-auto=validate boot.
-        StoreDatabaseConfig h2Config = StoreDatabaseConfig.forH2Directory(tempDbDir);
+        var h2Config = StoreDatabaseConfig.forH2Directory(tempDbDir);
         StoreDatabasePreparer.prepare(h2Config);
 
         registry.add("spring.datasource.url", h2Config::jdbcUrl);
@@ -100,8 +131,8 @@ class H2StartupWipeAndSeedIntegrationTest {
                 .as("Initialized H2 database file should be significantly larger than the corrupted 30-byte placeholder")
                 .isGreaterThan(4_096L);
 
-        try (Stream<Path> entries = Files.list(tempDbDir)) {
-            List<String> names = entries.map(p -> p.getFileName().toString()).toList();
+        try (var entries = Files.list(tempDbDir)) {
+            var names = entries.map(p -> p.getFileName().toString()).toList();
             assertThat(names).doesNotContain("stale-subdir");
             assertThat(names).anyMatch(name -> name.startsWith("retail"));
         }
@@ -109,20 +140,20 @@ class H2StartupWipeAndSeedIntegrationTest {
 
     @Test
     void validatesSchemaAndReadsDeterministicSeedDatasetFromStoreDbSetup() throws IOException {
-        assertThat(productRepository.count()).isEqualTo(StoreDatabasePreparer.TOTAL_PRODUCT_COUNT);
+        assertThat(productRepository.count()).isEqualTo(TOTAL_PRODUCT_COUNT);
         assertThat(productRepository.countByFeaturedTrueAndStatus(ProductStatus.ACTIVE))
-                .isEqualTo(StoreDatabasePreparer.FEATURED_PRODUCT_COUNT);
+                .isEqualTo(FEATURED_PRODUCT_COUNT);
         assertThat(productRepository.countByStatus(ProductStatus.DISCONTINUED)).isEqualTo(25L);
         assertThat(productRepository.countByStatus(ProductStatus.ACTIVE)).isEqualTo(225L);
 
         // Featured hot item check (aligned with BranchScenarioTemplate.SEED_ACTIVE_SKU / SEED_SECONDARY_ACTIVE_SKU)
-        List<ProductEntity> featured = productRepository.findByFeaturedTrueAndStatusOrderBySkuAsc(ProductStatus.ACTIVE);
-        assertThat(featured).hasSize(StoreDatabasePreparer.FEATURED_PRODUCT_COUNT);
+        var featured = productRepository.findByFeaturedTrueAndStatusOrderBySkuAsc(ProductStatus.ACTIVE);
+        assertThat(featured).hasSize(FEATURED_PRODUCT_COUNT);
         assertThat(featured).extracting(ProductEntity::getSku)
-                .contains(StoreDatabasePreparer.SEED_ACTIVE_SKU, StoreDatabasePreparer.SEED_SECONDARY_ACTIVE_SKU);
+                .contains(SEED_ACTIVE_SKU, SEED_SECONDARY_ACTIVE_SKU);
 
         // Filtered & sorted catalog check
-        List<ProductEntity> electronics = productRepository.findFilteredProducts(
+        var electronics = productRepository.findFilteredProducts(
                 ProductStatus.ACTIVE,
                 "ELECTRONICS",
                 new BigDecimal("25.00"),
@@ -137,78 +168,78 @@ class H2StartupWipeAndSeedIntegrationTest {
         });
 
         // Discontinued product with active replacement SKUs check
-        ProductEntity discontinued = productRepository.findBySku(StoreDatabasePreparer.SEED_DISCONTINUED_SKU).orElseThrow();
+        var discontinued = productRepository.findBySku(SEED_DISCONTINUED_SKU).orElseThrow();
         assertThat(discontinued.getStatus()).isEqualTo(ProductStatus.DISCONTINUED);
         assertThat(discontinued.getReplacementSkus()).hasSize(2);
-        for (String replacementSku : discontinued.getReplacementSkus()) {
-            ProductEntity replacement = productRepository.findBySku(replacementSku).orElseThrow();
+        for (var replacementSku : discontinued.getReplacementSkus()) {
+            var replacement = productRepository.findBySku(replacementSku).orElseThrow();
             assertThat(replacement.getStatus()).isEqualTo(ProductStatus.ACTIVE);
         }
 
         // Inventory distribution check (ample, low-stock alert, scarce partial, zero-stock)
-        assertThat(inventoryRepository.count()).isEqualTo(StoreDatabasePreparer.TOTAL_PRODUCT_COUNT);
+        assertThat(inventoryRepository.count()).isEqualTo(TOTAL_PRODUCT_COUNT);
         assertThat(inventoryRepository.countAmpleStockItems()).isEqualTo(185L);
         assertThat(inventoryRepository.countLowStockNonZeroItems()).isEqualTo(25L);
         assertThat(inventoryRepository.countByAvailableQuantity(0)).isEqualTo(40L);
 
-        InventoryItemEntity hotSku = inventoryRepository.findBySku(StoreDatabasePreparer.SEED_ACTIVE_SKU).orElseThrow();
+        var hotSku = inventoryRepository.findBySku(SEED_ACTIVE_SKU).orElseThrow();
         assertThat(hotSku.getAvailableQuantity()).isEqualTo(100_000);
         assertThat(hotSku.isLowStock()).isFalse();
 
-        InventoryItemEntity lowStockSku = inventoryRepository.findBySku(StoreDatabasePreparer.SEED_LOW_STOCK_SKU).orElseThrow();
+        var lowStockSku = inventoryRepository.findBySku(SEED_LOW_STOCK_SKU).orElseThrow();
         assertThat(lowStockSku.getAvailableQuantity()).isGreaterThan(0);
         assertThat(lowStockSku.isLowStock()).isTrue();
 
-        InventoryItemEntity scarceReserveSku = inventoryRepository.findBySku(StoreDatabasePreparer.SEED_SCARCE_RESERVE_SKU).orElseThrow();
+        var scarceReserveSku = inventoryRepository.findBySku(SEED_SCARCE_RESERVE_SKU).orElseThrow();
         assertThat(scarceReserveSku.getAvailableQuantity()).isBetween(1, 49);
 
-        InventoryItemEntity zeroStockSku = inventoryRepository.findBySku(StoreDatabasePreparer.SEED_OUT_OF_STOCK_SKU).orElseThrow();
+        var zeroStockSku = inventoryRepository.findBySku(SEED_OUT_OF_STOCK_SKU).orElseThrow();
         assertThat(zeroStockSku.getAvailableQuantity()).isZero();
 
         // Promo codes check (valid, minimum-spend, expired, inactive)
-        Instant evaluationTime = Instant.parse("2026-03-01T12:00:00Z");
-        PromoCodeEntity flash10 = promoCodeRepository.findByCodeIgnoreCase(StoreDatabasePreparer.SEED_VALID_PROMO_CODE).orElseThrow();
+        var evaluationTime = Instant.parse("2026-03-01T12:00:00Z");
+        var flash10 = promoCodeRepository.findByCodeIgnoreCase(SEED_VALID_PROMO_CODE).orElseThrow();
         assertThat(flash10.isValidAt(evaluationTime, new BigDecimal("100.00"))).isTrue();
         assertThat(flash10.isValidAt(evaluationTime, new BigDecimal("10.00"))).isFalse();
 
-        PromoCodeEntity highRoller = promoCodeRepository.findByCode("HIGHROLLER100").orElseThrow();
+        var highRoller = promoCodeRepository.findByCode("HIGHROLLER100").orElseThrow();
         assertThat(highRoller.isValidAt(evaluationTime, new BigDecimal("499.99"))).isFalse();
         assertThat(highRoller.isValidAt(evaluationTime, new BigDecimal("500.00"))).isTrue();
 
-        PromoCodeEntity expired = promoCodeRepository.findByCode(StoreDatabasePreparer.SEED_EXPIRED_PROMO_CODE).orElseThrow();
+        var expired = promoCodeRepository.findByCode(SEED_EXPIRED_PROMO_CODE).orElseThrow();
         assertThat(expired.isValidAt(evaluationTime, new BigDecimal("200.00"))).isFalse();
 
-        PromoCodeEntity disabled = promoCodeRepository.findByCode("DISABLED30").orElseThrow();
+        var disabled = promoCodeRepository.findByCode("DISABLED30").orElseThrow();
         assertThat(disabled.isValidAt(evaluationTime, new BigDecimal("200.00"))).isFalse();
 
         // Seed orders check (FOUND vs NOT_FOUND and idempotency key replay payload)
-        OrderEntity foundOrder = orderRepository.findWithItemsById(StoreDatabasePreparer.SEED_ORDER_ID).orElseThrow();
+        var foundOrder = orderRepository.findWithItemsById(SEED_ORDER_ID).orElseThrow();
         assertThat(foundOrder.getCustomerTier()).isEqualTo(CustomerTier.STANDARD);
         assertThat(foundOrder.getStatus()).isEqualTo(OrderStatus.CONFIRMED);
         assertThat(foundOrder.getItems()).hasSize(1);
         assertThat(foundOrder.getCachedResponsePayload()).isNotBlank();
-        OrderResponse cachedReplay = ContractJson.mapper()
+        var cachedReplay = ContractJson.mapper()
                 .readValue(foundOrder.getCachedResponsePayload(), OrderResponse.class);
-        assertThat(cachedReplay.orderId()).isEqualTo(StoreDatabasePreparer.SEED_ORDER_ID);
-        assertThat(cachedReplay.idempotencyKey()).isEqualTo(StoreDatabasePreparer.SEED_REPLAY_IDEMPOTENCY_KEY);
+        assertThat(cachedReplay.orderId()).isEqualTo(SEED_ORDER_ID);
+        assertThat(cachedReplay.idempotencyKey()).isEqualTo(SEED_REPLAY_IDEMPOTENCY_KEY);
         assertThat(cachedReplay.idempotentReplay()).isTrue();
 
-        OrderEntity vipOrder = orderRepository.findWithItemsById("ord-seed-002").orElseThrow();
+        var vipOrder = orderRepository.findWithItemsById("ord-seed-002").orElseThrow();
         assertThat(vipOrder.isExpedited()).isTrue();
         assertThat(vipOrder.getStatus()).isEqualTo(OrderStatus.EXPEDITED_VIP);
         assertThat(vipOrder.getItems()).hasSize(2);
 
-        assertThat(orderRepository.findByIdempotencyKey(StoreDatabasePreparer.SEED_REPLAY_IDEMPOTENCY_KEY)).isPresent();
-        assertThat(orderRepository.findWithItemsById(StoreDatabasePreparer.SEED_MISSING_ORDER_ID)).isEmpty();
+        assertThat(orderRepository.findByIdempotencyKey(SEED_REPLAY_IDEMPOTENCY_KEY)).isPresent();
+        assertThat(orderRepository.findWithItemsById(SEED_MISSING_ORDER_ID)).isEmpty();
     }
 
     @Test
     void ddlValidateRequiresPrePreparedDatabaseAndPreservesMutationsUntilRePrepared(@TempDir Path lifecycleDbDir)
             throws IOException {
-        StoreDatabaseConfig config = StoreDatabaseConfig.forH2Directory(lifecycleDbDir);
+        var config = StoreDatabaseConfig.forH2Directory(lifecycleDbDir);
 
         // 1. Starting JPA with ddl-auto=validate on an unprepared directory fails schema validation without wiping files
-        Path untouchedMarker = lifecycleDbDir.resolve("untouched-on-normal-boot.txt");
+        var untouchedMarker = lifecycleDbDir.resolve("untouched-on-normal-boot.txt");
         Files.writeString(untouchedMarker, "keep", StandardCharsets.UTF_8);
 
         assertThatThrownBy(() -> runPersistenceValidateContext(config))
@@ -217,55 +248,53 @@ class H2StartupWipeAndSeedIntegrationTest {
                 .as("Normal ddl-auto=validate boot must not wipe directory files")
                 .isTrue();
 
-        // 2. Running StoreDatabasePreparerMain (:store-db-setup) wipes stale files and populates the deterministic dataset
-        StoreDatabasePreparerMain.main(new String[] {
-            "--store.db.dir=" + lifecycleDbDir.toAbsolutePath()
-        });
+        // 2. Running StoreDatabasePreparer (:store-db-setup) wipes stale files and populates the deterministic dataset
+        StoreDatabasePreparer.prepare(lifecycleDbDir);
         assertThat(Files.exists(untouchedMarker)).isFalse();
 
         // 3. Starting JPA with ddl-auto=validate now validates the schema, reads the dataset, and preserves mutations across restarts
-        try (ConfigurableApplicationContext firstRun = runPersistenceValidateContext(config)) {
-            InventoryRepository invRepo = firstRun.getBean(InventoryRepository.class);
-            ProductRepository prodRepo = firstRun.getBean(ProductRepository.class);
+        try (var firstRun = runPersistenceValidateContext(config)) {
+            var invRepo = firstRun.getBean(InventoryRepository.class);
+            var prodRepo = firstRun.getBean(ProductRepository.class);
 
-            assertThat(prodRepo.count()).isEqualTo(StoreDatabasePreparer.TOTAL_PRODUCT_COUNT);
+            assertThat(prodRepo.count()).isEqualTo(TOTAL_PRODUCT_COUNT);
 
-            InventoryItemEntity item = invRepo.findBySku(StoreDatabasePreparer.SEED_ACTIVE_SKU).orElseThrow();
-            int reserved = item.reserveUpTo(99_999, false, Instant.parse("2026-03-01T12:00:00Z"));
+            var item = invRepo.findBySku(SEED_ACTIVE_SKU).orElseThrow();
+            var reserved = item.reserveUpTo(99_999, false, Instant.parse("2026-03-01T12:00:00Z"));
             assertThat(reserved).isEqualTo(99_999);
             invRepo.saveAndFlush(item);
 
             prodRepo.deleteById(prodRepo.findBySku("SKU-0050").orElseThrow().getId());
-            assertThat(prodRepo.count()).isEqualTo(StoreDatabasePreparer.TOTAL_PRODUCT_COUNT - 1);
+            assertThat(prodRepo.count()).isEqualTo(TOTAL_PRODUCT_COUNT - 1);
         }
 
-        try (ConfigurableApplicationContext restartWithoutPrep = runPersistenceValidateContext(config)) {
-            InventoryRepository invRepo = restartWithoutPrep.getBean(InventoryRepository.class);
-            ProductRepository prodRepo = restartWithoutPrep.getBean(ProductRepository.class);
+        try (var restartWithoutPrep = runPersistenceValidateContext(config)) {
+            var invRepo = restartWithoutPrep.getBean(InventoryRepository.class);
+            var prodRepo = restartWithoutPrep.getBean(ProductRepository.class);
 
-            assertThat(prodRepo.count()).isEqualTo(StoreDatabasePreparer.TOTAL_PRODUCT_COUNT - 1);
-            assertThat(invRepo.findBySku(StoreDatabasePreparer.SEED_ACTIVE_SKU).orElseThrow().getAvailableQuantity())
+            assertThat(prodRepo.count()).isEqualTo(TOTAL_PRODUCT_COUNT - 1);
+            assertThat(invRepo.findBySku(SEED_ACTIVE_SKU).orElseThrow().getAvailableQuantity())
                     .isEqualTo(1);
         }
 
         // 4. Re-running StoreDatabasePreparer before a new benchmark/test run wipes mutations and restores the seed
-        Path betweenRunsMarker = lifecycleDbDir.resolve("leftover.lock.db");
+        var betweenRunsMarker = lifecycleDbDir.resolve("leftover.lock.db");
         Files.writeString(betweenRunsMarker, "leftover", StandardCharsets.UTF_8);
         StoreDatabasePreparer.prepare(lifecycleDbDir);
         assertThat(Files.exists(betweenRunsMarker)).isFalse();
 
-        try (ConfigurableApplicationContext freshRun = runPersistenceValidateContext(config)) {
-            InventoryRepository invRepo = freshRun.getBean(InventoryRepository.class);
-            ProductRepository prodRepo = freshRun.getBean(ProductRepository.class);
+        try (var freshRun = runPersistenceValidateContext(config)) {
+            var invRepo = freshRun.getBean(InventoryRepository.class);
+            var prodRepo = freshRun.getBean(ProductRepository.class);
 
-            assertThat(prodRepo.count()).isEqualTo(StoreDatabasePreparer.TOTAL_PRODUCT_COUNT);
-            assertThat(invRepo.findBySku(StoreDatabasePreparer.SEED_ACTIVE_SKU).orElseThrow().getAvailableQuantity())
+            assertThat(prodRepo.count()).isEqualTo(TOTAL_PRODUCT_COUNT);
+            assertThat(invRepo.findBySku(SEED_ACTIVE_SKU).orElseThrow().getAvailableQuantity())
                     .isEqualTo(100_000);
         }
     }
 
     private static ConfigurableApplicationContext runPersistenceValidateContext(StoreDatabaseConfig config) {
-        return new SpringApplicationBuilder(PersistenceValidateTestConfiguration.class)
+        return new SpringApplicationBuilder(PersistenceValidateTestApplication.class)
                 .web(WebApplicationType.NONE)
                 .bannerMode(Banner.Mode.OFF)
                 .registerShutdownHook(false)

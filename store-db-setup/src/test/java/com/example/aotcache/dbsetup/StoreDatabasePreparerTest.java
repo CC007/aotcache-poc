@@ -13,18 +13,30 @@ import java.nio.file.Path;
 import java.sql.Connection;
 import java.sql.DatabaseMetaData;
 import java.sql.DriverManager;
-import java.sql.PreparedStatement;
-import java.sql.ResultSet;
 import java.sql.SQLException;
-import java.sql.Statement;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
-import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import static com.example.aotcache.dbsetup.StoreDatabasePreparer.FEATURED_PRODUCT_COUNT;
+import static com.example.aotcache.dbsetup.StoreDatabasePreparer.SEED_ACTIVE_SKU;
+import static com.example.aotcache.dbsetup.StoreDatabasePreparer.SEED_DISCONTINUED_SKU;
+import static com.example.aotcache.dbsetup.StoreDatabasePreparer.SEED_EXPIRED_PROMO_CODE;
+import static com.example.aotcache.dbsetup.StoreDatabasePreparer.SEED_LOW_STOCK_SKU;
+import static com.example.aotcache.dbsetup.StoreDatabasePreparer.SEED_MISSING_ORDER_ID;
+import static com.example.aotcache.dbsetup.StoreDatabasePreparer.SEED_ORDER_COUNT;
+import static com.example.aotcache.dbsetup.StoreDatabasePreparer.SEED_ORDER_ID;
+import static com.example.aotcache.dbsetup.StoreDatabasePreparer.SEED_OUT_OF_STOCK_SKU;
+import static com.example.aotcache.dbsetup.StoreDatabasePreparer.SEED_PROMO_CODE_COUNT;
+import static com.example.aotcache.dbsetup.StoreDatabasePreparer.SEED_REPLAY_IDEMPOTENCY_KEY;
+import static com.example.aotcache.dbsetup.StoreDatabasePreparer.SEED_SCARCE_RESERVE_SKU;
+import static com.example.aotcache.dbsetup.StoreDatabasePreparer.SEED_SECONDARY_ACTIVE_SKU;
+import static com.example.aotcache.dbsetup.StoreDatabasePreparer.SEED_VALID_PROMO_CODE;
+import static com.example.aotcache.dbsetup.StoreDatabasePreparer.TOTAL_PRODUCT_COUNT;
+import static com.example.aotcache.dbsetup.StoreDatabasePreparer.skuForIndex;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -32,10 +44,10 @@ class StoreDatabasePreparerTest {
 
     @Test
     void wipesStaleFilesSeedsDeterministicDatasetOnH2AndReleasesFileLocks(@TempDir Path tempDir) throws Exception {
-        Path staleDbFile = tempDir.resolve("retail.mv.db");
+        var staleDbFile = tempDir.resolve("retail.mv.db");
         Files.writeString(staleDbFile, "CORRUPTED_PRE_EXISTING_H2_DATA", StandardCharsets.UTF_8);
-        Path nestedDir = Files.createDirectories(tempDir.resolve("stale-subdir"));
-        Path staleMarker = nestedDir.resolve("leftover.trace.db");
+        var nestedDir = Files.createDirectories(tempDir.resolve("stale-subdir"));
+        var staleMarker = nestedDir.resolve("leftover.trace.db");
         Files.writeString(staleMarker, "STALE_MARKER", StandardCharsets.UTF_8);
 
         StoreDatabasePreparer.prepare(tempDir);
@@ -45,14 +57,14 @@ class StoreDatabasePreparerTest {
         assertThat(Files.exists(staleDbFile)).isTrue();
         assertThat(Files.size(staleDbFile)).isGreaterThan(4_096L);
 
-        try (Stream<Path> entries = Files.list(tempDir)) {
-            List<String> fileNames = entries.map(p -> p.getFileName().toString()).toList();
+        try (var entries = Files.list(tempDir)) {
+            var fileNames = entries.map(p -> p.getFileName().toString()).toList();
             assertThat(fileNames).containsExactly("retail.mv.db");
         }
 
-        StoreDatabaseConfig config = StoreDatabaseConfig.forH2Directory(tempDir);
+        var config = StoreDatabaseConfig.forH2Directory(tempDir);
         // Immediate reopen with AUTO_SERVER=FALSE proves all JDBC connections and H2 file locks were closed.
-        try (Connection conn = DriverManager.getConnection(config.jdbcUrl(), config.username(), config.password())) {
+        try (var conn = DriverManager.getConnection(config.jdbcUrl(), config.username(), config.password())) {
             assertRelationalSchemaPresent(conn);
             assertDeterministicFixtureContents(conn);
         }
@@ -60,11 +72,11 @@ class StoreDatabasePreparerTest {
 
     @Test
     void repeatedPrepareCallsAreIdempotentAndDiscardMutations(@TempDir Path tempDir) throws Exception {
-        StoreDatabaseConfig config = StoreDatabaseConfig.forH2Directory(tempDir);
+        var config = StoreDatabaseConfig.forH2Directory(tempDir);
         StoreDatabasePreparer.prepare(config);
 
-        try (Connection conn = DriverManager.getConnection(config.jdbcUrl(), config.username(), config.password());
-                Statement stmt = conn.createStatement()) {
+        try (var conn = DriverManager.getConnection(config.jdbcUrl(), config.username(), config.password());
+                var stmt = conn.createStatement()) {
             stmt.executeUpdate("UPDATE inventory_items SET available_quantity = 0, version = 7 WHERE sku = 'SKU-HOT-001'");
             stmt.executeUpdate("DELETE FROM order_items");
             stmt.executeUpdate("DELETE FROM orders");
@@ -72,23 +84,23 @@ class StoreDatabasePreparerTest {
 
         StoreDatabasePreparer.prepare(config);
 
-        try (Connection conn = DriverManager.getConnection(config.jdbcUrl(), config.username(), config.password())) {
+        try (var conn = DriverManager.getConnection(config.jdbcUrl(), config.username(), config.password())) {
             assertDeterministicFixtureContents(conn);
         }
     }
 
     @Test
     void preparesPortableSqliteDatabaseWithIdenticalDeterministicFixtures(@TempDir Path tempDir) throws Exception {
-        Path sqliteFile = tempDir.resolve("retail.sqlite");
+        var sqliteFile = tempDir.resolve("retail.sqlite");
         Files.writeString(sqliteFile, "INVALID_SQLITE_PLACEHOLDER", StandardCharsets.UTF_8);
 
-        StoreDatabaseConfig sqliteConfig = StoreDatabaseConfig.forSqliteFile(tempDir, sqliteFile);
+        var sqliteConfig = StoreDatabaseConfig.forSqliteFile(tempDir, sqliteFile);
         StoreDatabasePreparer.prepare(sqliteConfig);
 
         assertThat(Files.exists(sqliteFile)).isTrue();
         assertThat(Files.size(sqliteFile)).isGreaterThan(4_096L);
 
-        try (Connection conn = DriverManager.getConnection(sqliteConfig.jdbcUrl())) {
+        try (var conn = DriverManager.getConnection(sqliteConfig.jdbcUrl())) {
             assertRelationalSchemaPresent(conn);
             assertDeterministicFixtureContents(conn);
         }
@@ -96,25 +108,25 @@ class StoreDatabasePreparerTest {
 
     @Test
     void skuForIndexValidatesBoundsAndMapsCanonicalFixtureSkus() {
-        assertThat(StoreDatabasePreparer.skuForIndex(1)).isEqualTo("SKU-HOT-001");
-        assertThat(StoreDatabasePreparer.skuForIndex(2)).isEqualTo("SKU-HOT-002");
-        assertThat(StoreDatabasePreparer.skuForIndex(3)).isEqualTo("SKU-0003");
-        assertThat(StoreDatabasePreparer.skuForIndex(171)).isEqualTo("SKU-LOW-001");
-        assertThat(StoreDatabasePreparer.skuForIndex(172)).isEqualTo("SKU-SCARCE-001");
-        assertThat(StoreDatabasePreparer.skuForIndex(191)).isEqualTo("SKU-OOS-001");
-        assertThat(StoreDatabasePreparer.skuForIndex(201)).isEqualTo("SKU-DISC-001");
-        assertThat(StoreDatabasePreparer.skuForIndex(250)).isEqualTo("SKU-0250");
+        assertThat(skuForIndex(1)).isEqualTo("SKU-HOT-001");
+        assertThat(skuForIndex(2)).isEqualTo("SKU-HOT-002");
+        assertThat(skuForIndex(3)).isEqualTo("SKU-0003");
+        assertThat(skuForIndex(171)).isEqualTo("SKU-LOW-001");
+        assertThat(skuForIndex(172)).isEqualTo("SKU-SCARCE-001");
+        assertThat(skuForIndex(191)).isEqualTo("SKU-OOS-001");
+        assertThat(skuForIndex(201)).isEqualTo("SKU-DISC-001");
+        assertThat(skuForIndex(250)).isEqualTo("SKU-0250");
 
-        assertThatThrownBy(() -> StoreDatabasePreparer.skuForIndex(0))
+        assertThatThrownBy(() -> skuForIndex(0))
                 .isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> StoreDatabasePreparer.skuForIndex(251))
+        assertThatThrownBy(() -> skuForIndex(251))
                 .isInstanceOf(IllegalArgumentException.class);
     }
 
     static void assertRelationalSchemaPresent(Connection conn) throws SQLException {
-        DatabaseMetaData metaData = conn.getMetaData();
-        Set<String> tables = new HashSet<>();
-        try (ResultSet rs = metaData.getTables(null, null, "%", new String[] {"TABLE"})) {
+        var metaData = conn.getMetaData();
+        var tables = new HashSet<String>();
+        try (var rs = metaData.getTables(null, null, "%", new String[] {"TABLE"})) {
             while (rs.next()) {
                 tables.add(rs.getString("TABLE_NAME").toLowerCase(Locale.ROOT));
             }
@@ -149,9 +161,9 @@ class StoreDatabasePreparerTest {
             DatabaseMetaData metaData,
             String tableName,
             Set<String> expectedColumns) throws SQLException {
-        Set<String> actualColumns = new HashSet<>();
-        for (String pattern : List.of(tableName, tableName.toUpperCase(Locale.ROOT))) {
-            try (ResultSet rs = metaData.getColumns(null, null, pattern, "%")) {
+        var actualColumns = new HashSet<String>();
+        for (var pattern : List.of(tableName, tableName.toUpperCase(Locale.ROOT))) {
+            try (var rs = metaData.getColumns(null, null, pattern, "%")) {
                 while (rs.next()) {
                     actualColumns.add(rs.getString("COLUMN_NAME").toLowerCase(Locale.ROOT));
                 }
@@ -163,18 +175,18 @@ class StoreDatabasePreparerTest {
     static void assertDeterministicFixtureContents(Connection conn) throws SQLException {
         // 1. Products
         assertThat(queryLong(conn, "SELECT COUNT(*) FROM products"))
-                .isEqualTo(StoreDatabasePreparer.TOTAL_PRODUCT_COUNT);
+                .isEqualTo(TOTAL_PRODUCT_COUNT);
         assertThat(queryLong(conn, "SELECT COUNT(*) FROM products WHERE featured = TRUE AND status = 'ACTIVE'"))
-                .isEqualTo(StoreDatabasePreparer.FEATURED_PRODUCT_COUNT);
+                .isEqualTo(FEATURED_PRODUCT_COUNT);
         assertThat(queryLong(conn, "SELECT COUNT(*) FROM products WHERE status = 'DISCONTINUED'"))
                 .isEqualTo(25L);
         assertThat(queryLong(conn, "SELECT COUNT(*) FROM products WHERE status = 'ACTIVE'"))
                 .isEqualTo(225L);
 
-        try (PreparedStatement ps = conn.prepareStatement(
+        try (var ps = conn.prepareStatement(
                 "SELECT name, category, unit_price, featured, status, replacement_skus_csv FROM products WHERE sku = ?")) {
-            ps.setString(1, StoreDatabasePreparer.SEED_ACTIVE_SKU);
-            try (ResultSet rs = ps.executeQuery()) {
+            ps.setString(1, SEED_ACTIVE_SKU);
+            try (var rs = ps.executeQuery()) {
                 assertThat(rs.next()).isTrue();
                 assertThat(rs.getString("name")).isEqualTo("Apex Noise-Canceling Headphones #1");
                 assertThat(rs.getString("category")).isEqualTo("ELECTRONICS");
@@ -184,8 +196,8 @@ class StoreDatabasePreparerTest {
                 assertThat(rs.getString("replacement_skus_csv")).isNull();
             }
 
-            ps.setString(1, StoreDatabasePreparer.SEED_DISCONTINUED_SKU);
-            try (ResultSet rs = ps.executeQuery()) {
+            ps.setString(1, SEED_DISCONTINUED_SKU);
+            try (var rs = ps.executeQuery()) {
                 assertThat(rs.next()).isTrue();
                 assertThat(ProductStatus.fromString(rs.getString("status"))).isEqualTo(ProductStatus.DISCONTINUED);
                 assertThat(rs.getBoolean("featured")).isFalse();
@@ -195,7 +207,7 @@ class StoreDatabasePreparerTest {
 
         // 2. Inventory items
         assertThat(queryLong(conn, "SELECT COUNT(*) FROM inventory_items"))
-                .isEqualTo(StoreDatabasePreparer.TOTAL_PRODUCT_COUNT);
+                .isEqualTo(TOTAL_PRODUCT_COUNT);
         assertThat(queryLong(conn, "SELECT COUNT(*) FROM inventory_items WHERE available_quantity > low_stock_threshold"))
                 .isEqualTo(185L);
         assertThat(queryLong(conn,
@@ -204,54 +216,54 @@ class StoreDatabasePreparerTest {
         assertThat(queryLong(conn, "SELECT COUNT(*) FROM inventory_items WHERE available_quantity = 0"))
                 .isEqualTo(40L);
         assertThat(queryLong(conn, "SELECT COUNT(*) FROM inventory_items WHERE version = 0"))
-                .isEqualTo(StoreDatabasePreparer.TOTAL_PRODUCT_COUNT);
+                .isEqualTo(TOTAL_PRODUCT_COUNT);
 
-        assertInventorySku(conn, StoreDatabasePreparer.SEED_ACTIVE_SKU, 100_000, 1, 25);
-        assertInventorySku(conn, StoreDatabasePreparer.SEED_SECONDARY_ACTIVE_SKU, 100_000, 2, 25);
-        assertInventorySku(conn, StoreDatabasePreparer.SEED_LOW_STOCK_SKU, 6, 4, 15);
-        assertInventorySku(conn, StoreDatabasePreparer.SEED_SCARCE_RESERVE_SKU, 18, 2, 25);
-        assertInventorySku(conn, StoreDatabasePreparer.SEED_OUT_OF_STOCK_SKU, 0, 12, 10);
-        assertInventorySku(conn, StoreDatabasePreparer.SEED_DISCONTINUED_SKU, 0, 0, 5);
+        assertInventorySku(conn, SEED_ACTIVE_SKU, 100_000, 1, 25);
+        assertInventorySku(conn, SEED_SECONDARY_ACTIVE_SKU, 100_000, 2, 25);
+        assertInventorySku(conn, SEED_LOW_STOCK_SKU, 6, 4, 15);
+        assertInventorySku(conn, SEED_SCARCE_RESERVE_SKU, 18, 2, 25);
+        assertInventorySku(conn, SEED_OUT_OF_STOCK_SKU, 0, 12, 10);
+        assertInventorySku(conn, SEED_DISCONTINUED_SKU, 0, 0, 5);
 
         // 3. Promo codes
         assertThat(queryLong(conn, "SELECT COUNT(*) FROM promo_codes"))
-                .isEqualTo(StoreDatabasePreparer.SEED_PROMO_CODE_COUNT);
-        assertPromoCode(conn, StoreDatabasePreparer.SEED_VALID_PROMO_CODE, "10.00", "0.00", "25.00", true);
+                .isEqualTo(SEED_PROMO_CODE_COUNT);
+        assertPromoCode(conn, SEED_VALID_PROMO_CODE, "10.00", "0.00", "25.00", true);
         assertPromoCode(conn, "HIGHROLLER100", "0.00", "100.00", "500.00", true);
-        assertPromoCode(conn, StoreDatabasePreparer.SEED_EXPIRED_PROMO_CODE, "20.00", "0.00", "20.00", true);
+        assertPromoCode(conn, SEED_EXPIRED_PROMO_CODE, "20.00", "0.00", "20.00", true);
         assertPromoCode(conn, "DISABLED30", "30.00", "0.00", "50.00", false);
 
         // 4. Orders & Order Items
         assertThat(queryLong(conn, "SELECT COUNT(*) FROM orders"))
-                .isEqualTo(StoreDatabasePreparer.SEED_ORDER_COUNT);
+                .isEqualTo(SEED_ORDER_COUNT);
         assertThat(queryLong(conn, "SELECT COUNT(*) FROM order_items"))
                 .isEqualTo(19L);
 
-        try (PreparedStatement ps = conn.prepareStatement(
+        try (var ps = conn.prepareStatement(
                 "SELECT customer_id, customer_tier, status, expedited, idempotency_key, grand_total, cached_response_payload "
                         + "FROM orders WHERE id = ?")) {
-            ps.setString(1, StoreDatabasePreparer.SEED_ORDER_ID);
-            try (ResultSet rs = ps.executeQuery()) {
+            ps.setString(1, SEED_ORDER_ID);
+            try (var rs = ps.executeQuery()) {
                 assertThat(rs.next()).isTrue();
                 assertThat(rs.getString("customer_id")).isEqualTo("cust-ord-replay");
                 assertThat(CustomerTier.fromString(rs.getString("customer_tier"))).isEqualTo(CustomerTier.STANDARD);
                 assertThat(OrderStatus.fromString(rs.getString("status"))).isEqualTo(OrderStatus.CONFIRMED);
                 assertThat(rs.getBoolean("expedited")).isFalse();
-                assertThat(rs.getString("idempotency_key")).isEqualTo(StoreDatabasePreparer.SEED_REPLAY_IDEMPOTENCY_KEY);
+                assertThat(rs.getString("idempotency_key")).isEqualTo(SEED_REPLAY_IDEMPOTENCY_KEY);
                 assertThat(rs.getBigDecimal("grand_total")).isEqualByComparingTo(new BigDecimal("94.38"));
-                String cachedPayload = rs.getString("cached_response_payload");
+                var cachedPayload = rs.getString("cached_response_payload");
                 assertThat(cachedPayload).isNotBlank();
-                OrderResponse replayOrder = decodeOrderResponse(cachedPayload);
-                assertThat(replayOrder.orderId()).isEqualTo(StoreDatabasePreparer.SEED_ORDER_ID);
-                assertThat(replayOrder.idempotencyKey()).isEqualTo(StoreDatabasePreparer.SEED_REPLAY_IDEMPOTENCY_KEY);
+                var replayOrder = decodeOrderResponse(cachedPayload);
+                assertThat(replayOrder.orderId()).isEqualTo(SEED_ORDER_ID);
+                assertThat(replayOrder.idempotencyKey()).isEqualTo(SEED_REPLAY_IDEMPOTENCY_KEY);
                 assertThat(replayOrder.idempotentReplay()).isTrue();
                 assertThat(replayOrder.grandTotal()).isEqualByComparingTo("94.38");
                 assertThat(replayOrder.lines()).hasSize(1);
-                assertThat(replayOrder.lines().getFirst().sku()).isEqualTo(StoreDatabasePreparer.SEED_ACTIVE_SKU);
+                assertThat(replayOrder.lines().getFirst().sku()).isEqualTo(SEED_ACTIVE_SKU);
             }
 
-            ps.setString(1, StoreDatabasePreparer.SEED_MISSING_ORDER_ID);
-            try (ResultSet rs = ps.executeQuery()) {
+            ps.setString(1, SEED_MISSING_ORDER_ID);
+            try (var rs = ps.executeQuery()) {
                 assertThat(rs.next()).isFalse();
             }
         }
@@ -271,10 +283,10 @@ class StoreDatabasePreparerTest {
             int expectedAvailable,
             int expectedReserved,
             int expectedThreshold) throws SQLException {
-        try (PreparedStatement ps = conn.prepareStatement(
+        try (var ps = conn.prepareStatement(
                 "SELECT available_quantity, reserved_quantity, low_stock_threshold, version FROM inventory_items WHERE sku = ?")) {
             ps.setString(1, sku);
-            try (ResultSet rs = ps.executeQuery()) {
+            try (var rs = ps.executeQuery()) {
                 assertThat(rs.next()).as("Expected inventory item for SKU %s", sku).isTrue();
                 assertThat(rs.getInt("available_quantity")).isEqualTo(expectedAvailable);
                 assertThat(rs.getInt("reserved_quantity")).isEqualTo(expectedReserved);
@@ -291,10 +303,10 @@ class StoreDatabasePreparerTest {
             String expectedFlat,
             String expectedMinSpend,
             boolean expectedActive) throws SQLException {
-        try (PreparedStatement ps = conn.prepareStatement(
+        try (var ps = conn.prepareStatement(
                 "SELECT discount_percent, flat_discount_amount, minimum_spend, active FROM promo_codes WHERE code = ?")) {
             ps.setString(1, code);
-            try (ResultSet rs = ps.executeQuery()) {
+            try (var rs = ps.executeQuery()) {
                 assertThat(rs.next()).as("Expected promo code %s", code).isTrue();
                 assertThat(rs.getBigDecimal("discount_percent")).isEqualByComparingTo(expectedPercent);
                 assertThat(rs.getBigDecimal("flat_discount_amount")).isEqualByComparingTo(expectedFlat);
@@ -305,8 +317,8 @@ class StoreDatabasePreparerTest {
     }
 
     private static long queryLong(Connection conn, String sql) throws SQLException {
-        try (Statement stmt = conn.createStatement();
-                ResultSet rs = stmt.executeQuery(sql)) {
+        try (var stmt = conn.createStatement();
+                var rs = stmt.executeQuery(sql)) {
             assertThat(rs.next()).isTrue();
             return rs.getLong(1);
         }

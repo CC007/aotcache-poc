@@ -3,11 +3,8 @@ package com.example.aotcache.dbsetup;
 import com.example.aotcache.contract.CustomerTier;
 import com.example.aotcache.contract.OrderStatus;
 import com.example.aotcache.contract.ProductStatus;
-import com.example.aotcache.validatetest.PersistenceValidateTestConfiguration;
-import com.example.aotcache.store.domain.InventoryItemEntity;
 import com.example.aotcache.store.domain.OrderEntity;
 import com.example.aotcache.store.domain.OrderItemEntity;
-import com.example.aotcache.store.domain.ProductEntity;
 import com.example.aotcache.store.repository.InventoryRepository;
 import com.example.aotcache.store.repository.OrderRepository;
 import com.example.aotcache.store.repository.ProductRepository;
@@ -24,18 +21,22 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 
+import static com.example.aotcache.dbsetup.StoreDatabaseConfig.SQLITE_DIALECT_CLASS_NAME;
+import static com.example.aotcache.dbsetup.StoreDatabasePreparer.SEED_ACTIVE_SKU;
+import static com.example.aotcache.dbsetup.StoreDatabasePreparer.SEED_ORDER_COUNT;
+import static com.example.aotcache.dbsetup.StoreDatabasePreparer.SEED_PROMO_CODE_COUNT;
+import static com.example.aotcache.dbsetup.StoreDatabasePreparer.TOTAL_PRODUCT_COUNT;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 @SpringBootTest(
-        classes = PersistenceValidateTestConfiguration.class,
+        classes = H2StartupWipeAndSeedIntegrationTest.PersistenceValidateTestApplication.class,
         webEnvironment = SpringBootTest.WebEnvironment.NONE)
 class SqlitePortabilityIntegrationTest {
 
@@ -53,7 +54,7 @@ class SqlitePortabilityIntegrationTest {
             throw new UncheckedIOException(ex);
         }
 
-        StoreDatabaseConfig sqliteConfig = StoreDatabaseConfig.forSqliteFile(sqliteDir, sqliteFile);
+        var sqliteConfig = StoreDatabaseConfig.forSqliteFile(sqliteDir, sqliteFile);
         StoreDatabasePreparer.prepare(sqliteConfig);
 
         registry.add("spring.datasource.url", sqliteConfig::jdbcUrl);
@@ -63,7 +64,7 @@ class SqlitePortabilityIntegrationTest {
         registry.add("spring.datasource.hikari.maximum-pool-size", () -> "1");
         registry.add("spring.jpa.open-in-view", () -> "false");
         registry.add("spring.jpa.hibernate.ddl-auto", () -> "validate");
-        registry.add("spring.jpa.database-platform", () -> StoreDatabaseConfig.SQLITE_DIALECT_CLASS_NAME);
+        registry.add("spring.jpa.database-platform", () -> SQLITE_DIALECT_CLASS_NAME);
         registry.add("spring.jpa.properties.hibernate.jdbc.time_zone", () -> "UTC");
     }
 
@@ -84,12 +85,12 @@ class SqlitePortabilityIntegrationTest {
         assertThat(Files.exists(sqliteFile)).isTrue();
         assertThat(Files.size(sqliteFile)).isGreaterThan(4_096L);
 
-        assertThat(productRepository.count()).isEqualTo(StoreDatabasePreparer.TOTAL_PRODUCT_COUNT);
-        assertThat(inventoryRepository.count()).isEqualTo(StoreDatabasePreparer.TOTAL_PRODUCT_COUNT);
-        assertThat(promoCodeRepository.count()).isEqualTo(StoreDatabasePreparer.SEED_PROMO_CODE_COUNT);
-        assertThat(orderRepository.count()).isGreaterThanOrEqualTo(StoreDatabasePreparer.SEED_ORDER_COUNT);
+        assertThat(productRepository.count()).isEqualTo(TOTAL_PRODUCT_COUNT);
+        assertThat(inventoryRepository.count()).isEqualTo(TOTAL_PRODUCT_COUNT);
+        assertThat(promoCodeRepository.count()).isEqualTo(SEED_PROMO_CODE_COUNT);
+        assertThat(orderRepository.count()).isGreaterThanOrEqualTo(SEED_ORDER_COUNT);
 
-        Page<ProductEntity> gamingProducts = productRepository.findFilteredProductsPage(
+        var gamingProducts = productRepository.findFilteredProductsPage(
                 ProductStatus.ACTIVE,
                 "GAMING",
                 new BigDecimal("15.00"),
@@ -101,20 +102,20 @@ class SqlitePortabilityIntegrationTest {
 
     @Test
     void supportsOrderPersistenceAndOptimisticLockingOnSqlite() {
-        InventoryItemEntity snapshotA = inventoryRepository.findBySku("SKU-0235").orElseThrow();
-        InventoryItemEntity snapshotB = inventoryRepository.findBySku("SKU-0235").orElseThrow();
+        var snapshotA = inventoryRepository.findBySku("SKU-0235").orElseThrow();
+        var snapshotB = inventoryRepository.findBySku("SKU-0235").orElseThrow();
 
-        int reservedByA = snapshotA.reserveUpTo(5, false, Instant.parse("2026-03-01T15:00:00Z"));
+        var reservedByA = snapshotA.reserveUpTo(5, false, Instant.parse("2026-03-01T15:00:00Z"));
         assertThat(reservedByA).isEqualTo(5);
-        InventoryItemEntity updated = inventoryRepository.saveAndFlush(snapshotA);
+        var updated = inventoryRepository.saveAndFlush(snapshotA);
         assertThat(updated.getVersion()).isGreaterThan(snapshotB.getVersion());
 
         snapshotB.reserveUpTo(3, false, Instant.parse("2026-03-01T15:00:01Z"));
         assertThatThrownBy(() -> inventoryRepository.saveAndFlush(snapshotB))
                 .isInstanceOf(ObjectOptimisticLockingFailureException.class);
 
-        String newOrderId = "ORD-SQLITE-" + UUID.randomUUID();
-        OrderEntity order = new OrderEntity(
+        var newOrderId = "ORD-SQLITE-" + UUID.randomUUID();
+        var order = new OrderEntity(
                 newOrderId,
                 "CUST-SQLITE-01",
                 CustomerTier.PLATINUM,
@@ -132,7 +133,7 @@ class SqlitePortabilityIntegrationTest {
                 Instant.parse("2026-03-01T15:05:00Z"));
         order.addItem(new OrderItemEntity(
                 UUID.randomUUID().toString(),
-                StoreDatabasePreparer.SEED_ACTIVE_SKU,
+                SEED_ACTIVE_SKU,
                 "Apex Noise-Canceling Headphones #1",
                 2,
                 new BigDecimal("100.00"),
@@ -140,7 +141,7 @@ class SqlitePortabilityIntegrationTest {
 
         orderRepository.saveAndFlush(order);
 
-        OrderEntity reloaded = orderRepository.findByIdempotencyKey("sqlite-idem-key-1").orElseThrow();
+        var reloaded = orderRepository.findByIdempotencyKey("sqlite-idem-key-1").orElseThrow();
         assertThat(reloaded.getId()).isEqualTo(newOrderId);
         assertThat(reloaded.getGrandTotal()).isEqualByComparingTo("162.00");
         assertThat(reloaded.getItems()).hasSize(1);
