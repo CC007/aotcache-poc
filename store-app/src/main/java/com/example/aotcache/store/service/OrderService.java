@@ -6,12 +6,10 @@ import com.example.aotcache.contract.ContractJson;
 import com.example.aotcache.contract.CreateOrderRequest;
 import com.example.aotcache.contract.CustomerTier;
 import com.example.aotcache.contract.ExecutionBranch;
-import com.example.aotcache.contract.OrderItemRequest;
 import com.example.aotcache.contract.OrderLineResponse;
 import com.example.aotcache.contract.OrderResponse;
 import com.example.aotcache.contract.OrderStatus;
 import com.example.aotcache.contract.ProductStatus;
-import com.example.aotcache.store.domain.InventoryItemEntity;
 import com.example.aotcache.store.domain.OrderEntity;
 import com.example.aotcache.store.domain.OrderItemEntity;
 import com.example.aotcache.store.domain.OrderTotals;
@@ -103,7 +101,7 @@ public class OrderService {
 
     @Transactional
     public BranchResult<OrderResponse> createOrder(CreateOrderRequest request, String rawIdempotencyKey) {
-        String idempotencyKey = normalizeOptional(rawIdempotencyKey);
+        var idempotencyKey = normalizeOptional(rawIdempotencyKey);
         if (idempotencyKey != null && idempotencyKey.length() > MAX_IDEMPOTENCY_KEY_LENGTH) {
             throw validationError(
                     "INVALID_IDEMPOTENCY_KEY",
@@ -113,23 +111,22 @@ public class OrderService {
 
         // 1. Idempotent replay check before payload validation or mutating inventory
         if (idempotencyKey != null) {
-            OrderEntity existing = orderRepository.findByIdempotencyKey(idempotencyKey).orElse(null);
+            var existing = orderRepository.findByIdempotencyKey(idempotencyKey).orElse(null);
             if (existing != null) {
-                OrderResponse replayResponse = resolveReplayResponse(existing);
+                var replayResponse = resolveReplayResponse(existing);
                 return BranchResult.of(ExecutionBranch.ORDER_IDEMPOTENT_REPLAY, replayResponse);
             }
         }
 
-        ValidatedOrderInput validated = validateOrderRequest(request);
-
-        Instant now = Instant.now(clock);
+        var validated = validateOrderRequest(request);
+        var now = Instant.now(clock);
 
         // Load and validate referenced catalog products
-        Map<String, ProductEntity> productsBySku = productRepository.findBySkuIn(validated.distinctSkus()).stream()
+        var productsBySku = productRepository.findBySkuIn(validated.distinctSkus()).stream()
                 .collect(Collectors.toMap(ProductEntity::getSku, Function.identity(), (a, b) -> a));
 
-        for (String sku : validated.distinctSkus()) {
-            ProductEntity product = productsBySku.get(sku);
+        for (var sku : validated.distinctSkus()) {
+            var product = productsBySku.get(sku);
             if (product == null) {
                 throw validationError(
                         "INVALID_SKU",
@@ -145,14 +142,14 @@ public class OrderService {
         }
 
         // Compute merchandise subtotal across all requested lines
-        List<OrderLineResponse> lineResponses = new ArrayList<>(validated.lines().size());
-        BigDecimal subtotal = PricingService.ZERO;
-        int totalQuantity = 0;
+        var lineResponses = new ArrayList<OrderLineResponse>(validated.lines().size());
+        var subtotal = PricingService.ZERO;
+        var totalQuantity = 0;
 
-        for (NormalizedOrderLine line : validated.lines()) {
-            ProductEntity product = productsBySku.get(line.sku());
-            BigDecimal unitPrice = scaleMoney(product.getUnitPrice());
-            BigDecimal lineTotal = scaleMoney(unitPrice.multiply(BigDecimal.valueOf(line.quantity())));
+        for (var line : validated.lines()) {
+            var product = productsBySku.get(line.sku());
+            var unitPrice = scaleMoney(product.getUnitPrice());
+            var lineTotal = scaleMoney(unitPrice.multiply(BigDecimal.valueOf(line.quantity())));
             subtotal = subtotal.add(lineTotal);
             totalQuantity = Math.addExact(totalQuantity, line.quantity());
             lineResponses.add(new OrderLineResponse(
@@ -171,11 +168,11 @@ public class OrderService {
         }
 
         // 2. Transactional line-by-line stock deduction & flush (rolls back all prior deductions on 409)
-        for (NormalizedOrderLine line : validated.lines()) {
-            InventoryItemEntity inventoryItem = inventoryRepository.findBySku(line.sku())
+        for (var line : validated.lines()) {
+            var inventoryItem = inventoryRepository.findBySku(line.sku())
                     .orElseThrow(() -> insufficientStockException(line.sku(), line.quantity(), 0));
 
-            int availableBefore = inventoryItem.getAvailableQuantity();
+            var availableBefore = inventoryItem.getAvailableQuantity();
             if (availableBefore < line.quantity()) {
                 throw insufficientStockException(line.sku(), line.quantity(), availableBefore);
             }
@@ -185,20 +182,20 @@ public class OrderService {
         }
 
         // 3. Calculate discounts, shipping, tax, grand total, and loyalty points
-        CustomerTier customerTier = validated.customerTier();
-        boolean expedited = validated.expeditedShipping() || customerTier.isVipOrHigher();
+        var customerTier = validated.customerTier();
+        var expedited = validated.expeditedShipping() || customerTier.isVipOrHigher();
 
-        BigDecimal discountTotal = computeOrderDiscount(appliedPromo, customerTier, subtotal, totalQuantity);
-        BigDecimal discountedSubtotal = scaleMoney(subtotal.subtract(discountTotal));
-        BigDecimal shippingFee = computeOrderShippingFee(customerTier, validated.expeditedShipping(), discountedSubtotal);
-        BigDecimal taxAmount = scaleMoney(discountedSubtotal.multiply(PricingService.TAX_RATE));
-        BigDecimal grandTotal = scaleMoney(discountedSubtotal.add(shippingFee).add(taxAmount));
-        int loyaltyPointsEarned = computeLoyaltyPoints(customerTier, expedited, discountedSubtotal);
+        var discountTotal = computeOrderDiscount(appliedPromo, customerTier, subtotal, totalQuantity);
+        var discountedSubtotal = scaleMoney(subtotal.subtract(discountTotal));
+        var shippingFee = computeOrderShippingFee(customerTier, validated.expeditedShipping(), discountedSubtotal);
+        var taxAmount = scaleMoney(discountedSubtotal.multiply(PricingService.TAX_RATE));
+        var grandTotal = scaleMoney(discountedSubtotal.add(shippingFee).add(taxAmount));
+        var loyaltyPointsEarned = computeLoyaltyPoints(customerTier, expedited, discountedSubtotal);
 
-        String orderId = "ORD-" + UUID.randomUUID();
-        OrderStatus orderStatus = expedited ? OrderStatus.EXPEDITED_VIP : OrderStatus.CONFIRMED;
+        var orderId = "ORD-" + UUID.randomUUID();
+        var orderStatus = expedited ? OrderStatus.EXPEDITED_VIP : OrderStatus.CONFIRMED;
 
-        OrderResponse createdResponse = new OrderResponse(
+        var createdResponse = new OrderResponse(
                 orderId,
                 idempotencyKey,
                 false,
@@ -215,16 +212,16 @@ public class OrderService {
                 grandTotal,
                 now);
 
-        String cachedPayload = serializeCachedPayload(createdResponse);
+        var cachedPayload = serializeCachedPayload(createdResponse);
 
-        OrderTotals totals = new OrderTotals(
+        var totals = new OrderTotals(
                 subtotal,
                 discountTotal,
                 taxAmount,
                 shippingFee,
                 grandTotal);
 
-        OrderEntity orderEntity = new OrderEntity(
+        var orderEntity = new OrderEntity(
                 orderId,
                 validated.customerId(),
                 customerTier,
@@ -237,7 +234,7 @@ public class OrderService {
                 cachedPayload,
                 now);
 
-        for (OrderLineResponse line : lineResponses) {
+        for (var line : lineResponses) {
             orderEntity.addItem(new OrderItemEntity(
                     UUID.randomUUID().toString(),
                     line.sku(),
@@ -249,7 +246,7 @@ public class OrderService {
 
         orderRepository.saveAndFlush(orderEntity);
 
-        ExecutionBranch branch = expedited
+        var branch = expedited
                 ? ExecutionBranch.ORDER_CREATED_EXPEDITED_VIP
                 : ExecutionBranch.ORDER_CREATED_STANDARD;
         return BranchResult.of(branch, createdResponse);
@@ -257,15 +254,15 @@ public class OrderService {
 
     @Transactional(readOnly = true)
     public Optional<BranchResult<OrderResponse>> findOrderById(String rawOrderId) {
-        String orderId = normalizeOptional(rawOrderId);
+        var orderId = normalizeOptional(rawOrderId);
         if (orderId == null) {
             return Optional.empty();
         }
 
         return orderRepository.findWithItemsById(orderId)
                 .map(order -> {
-                    OrderResponse response = toOrderResponse(order, false);
-                    ExecutionBranch branch = order.isExpedited()
+                    var response = toOrderResponse(order, false);
+                    var branch = order.isExpedited()
                             ? ExecutionBranch.ORDER_CREATED_EXPEDITED_VIP
                             : ExecutionBranch.ORDER_CREATED_STANDARD;
                     return BranchResult.of(branch, response);
@@ -277,7 +274,7 @@ public class OrderService {
             throw validationError("EMPTY_ORDER_PAYLOAD", "Order request payload must not be null", Map.of());
         }
 
-        String customerId = normalizeOptional(request.customerId());
+        var customerId = normalizeOptional(request.customerId());
         if (customerId == null) {
             throw validationError(
                     "INVALID_CUSTOMER_ID",
@@ -285,9 +282,9 @@ public class OrderService {
                     Map.of("field", "customerId"));
         }
 
-        String paymentToken = normalizeOptional(request.paymentToken());
+        var paymentToken = normalizeOptional(request.paymentToken());
         if (!isValidPaymentToken(paymentToken)) {
-            Map<String, String> details = new LinkedHashMap<>();
+            var details = new LinkedHashMap<String, String>();
             details.put("field", "paymentToken");
             if (paymentToken != null) {
                 details.put("paymentToken", paymentToken);
@@ -298,7 +295,7 @@ public class OrderService {
                     details);
         }
 
-        List<OrderItemRequest> items = request.items();
+        var items = request.items();
         if (items == null || items.isEmpty()) {
             throw validationError(
                     "EMPTY_ORDER_ITEMS",
@@ -306,18 +303,18 @@ public class OrderService {
                     Map.of("field", "items"));
         }
 
-        List<NormalizedOrderLine> normalizedLines = new ArrayList<>(items.size());
-        List<String> distinctSkus = new ArrayList<>(items.size());
+        var normalizedLines = new ArrayList<NormalizedOrderLine>(items.size());
+        var distinctSkus = new ArrayList<String>(items.size());
 
-        for (int i = 0; i < items.size(); i++) {
-            OrderItemRequest item = items.get(i);
+        for (var i = 0; i < items.size(); i++) {
+            var item = items.get(i);
             if (item == null) {
                 throw validationError(
                         "INVALID_ORDER_ITEM",
                         "Order line item at index " + i + " must not be null",
                         Map.of("index", Integer.toString(i)));
             }
-            String sku = normalizeOptional(item.sku());
+            var sku = normalizeOptional(item.sku());
             if (sku == null) {
                 throw validationError(
                         "INVALID_SKU",
@@ -338,10 +335,10 @@ public class OrderService {
             }
         }
 
-        CustomerTier tier = request.customerTier() != null
+        var tier = request.customerTier() != null
                 ? request.customerTier()
                 : CustomerTier.STANDARD;
-        String promoCode = normalizeOptional(request.promoCode());
+        var promoCode = normalizeOptional(request.promoCode());
 
         return new ValidatedOrderInput(
                 customerId,
@@ -357,8 +354,8 @@ public class OrderService {
         if (paymentToken == null || paymentToken.length() < 4) {
             return false;
         }
-        String lower = paymentToken.toLowerCase(Locale.ROOT);
-        for (String marker : REJECTED_PAYMENT_TOKEN_MARKERS) {
+        var lower = paymentToken.toLowerCase(Locale.ROOT);
+        for (var marker : REJECTED_PAYMENT_TOKEN_MARKERS) {
             if (lower.contains(marker)) {
                 return false;
             }
@@ -367,8 +364,8 @@ public class OrderService {
     }
 
     private PromoCodeEntity validatePromoForOrder(String rawCode, BigDecimal subtotal, Instant now) {
-        String upperCode = rawCode.toUpperCase(Locale.ROOT);
-        PromoCodeEntity promo = promoCodeRepository.findByCodeIgnoreCase(upperCode)
+        var upperCode = rawCode.toUpperCase(Locale.ROOT);
+        var promo = promoCodeRepository.findByCodeIgnoreCase(upperCode)
                 .orElseThrow(() -> validationError(
                         "INVALID_PROMO_CODE",
                         "Promo code '" + upperCode + "' is not recognized",
@@ -409,27 +406,27 @@ public class OrderService {
             BigDecimal subtotal,
             int totalQuantity) {
         if (promo != null) {
-            BigDecimal percentDiscount = PricingService.ZERO;
+            var percentDiscount = PricingService.ZERO;
             if (promo.getDiscountPercent() != null && promo.getDiscountPercent().signum() > 0) {
                 percentDiscount = scaleMoney(
                         subtotal.multiply(promo.getDiscountPercent()).divide(ONE_HUNDRED, 6, RoundingMode.HALF_UP));
             }
-            BigDecimal flatDiscount = promo.getFlatDiscountAmount() != null
+            var flatDiscount = promo.getFlatDiscountAmount() != null
                     ? scaleMoney(promo.getFlatDiscountAmount())
                     : PricingService.ZERO;
-            BigDecimal combined = scaleMoney(percentDiscount.add(flatDiscount));
+            var combined = scaleMoney(percentDiscount.add(flatDiscount));
             return combined.compareTo(subtotal) > 0 ? subtotal : combined;
         }
 
         if (totalQuantity >= PricingService.BULK_TIER_ONE_QUANTITY) {
-            BigDecimal bulkRate = totalQuantity >= PricingService.BULK_TIER_TWO_QUANTITY
+            var bulkRate = totalQuantity >= PricingService.BULK_TIER_TWO_QUANTITY
                     ? PricingService.BULK_TIER_TWO_RATE
                     : PricingService.BULK_TIER_ONE_RATE;
             return scaleMoney(subtotal.multiply(bulkRate));
         }
 
         if (tier.isVipOrHigher()) {
-            BigDecimal tierRate = tier == CustomerTier.PLATINUM
+            var tierRate = tier == CustomerTier.PLATINUM
                     ? PricingService.PLATINUM_DISCOUNT_RATE
                     : PricingService.VIP_DISCOUNT_RATE;
             return scaleMoney(subtotal.multiply(tierRate));
@@ -458,19 +455,19 @@ public class OrderService {
             CustomerTier tier,
             boolean expedited,
             BigDecimal discountedSubtotal) {
-        int baseDollars = Math.max(0, discountedSubtotal.setScale(0, RoundingMode.DOWN).intValue());
+        var baseDollars = Math.max(0, discountedSubtotal.setScale(0, RoundingMode.DOWN).intValue());
         if (!expedited) {
             return baseDollars;
         }
-        int multiplier = tier == CustomerTier.PLATINUM ? 3 : 2;
+        var multiplier = tier == CustomerTier.PLATINUM ? 3 : 2;
         return Math.max(1, baseDollars) * multiplier;
     }
 
     private OrderResponse resolveReplayResponse(OrderEntity entity) {
-        String cachedPayload = entity.getCachedResponsePayload();
+        var cachedPayload = entity.getCachedResponsePayload();
         if (cachedPayload != null && !cachedPayload.isBlank()) {
             try {
-                OrderResponse cached = objectMapper.readValue(cachedPayload, OrderResponse.class);
+                var cached = objectMapper.readValue(cachedPayload, OrderResponse.class);
                 return new OrderResponse(
                         cached.orderId(),
                         cached.idempotencyKey() != null ? cached.idempotencyKey() : entity.getIdempotencyKey(),
@@ -496,7 +493,7 @@ public class OrderService {
 
     private String serializeCachedPayload(OrderResponse response) {
         try {
-            String json = objectMapper.writeValueAsString(response);
+            var json = objectMapper.writeValueAsString(response);
             return json.length() <= MAX_CACHED_PAYLOAD_LENGTH ? json : null;
         } catch (JsonProcessingException ex) {
             return null;
@@ -504,7 +501,7 @@ public class OrderService {
     }
 
     private static OrderResponse toOrderResponse(OrderEntity entity, boolean idempotentReplay) {
-        List<OrderLineResponse> lines = entity.getItems().stream()
+        var lines = entity.getItems().stream()
                 .map(item -> new OrderLineResponse(
                         item.getSku(),
                         item.getProductName(),
@@ -546,7 +543,7 @@ public class OrderService {
             String sku,
             int requestedQuantity,
             int availableQuantity) {
-        Map<String, String> details = new LinkedHashMap<>();
+        var details = new LinkedHashMap<String, String>();
         details.put("sku", sku);
         details.put("requestedQuantity", Integer.toString(requestedQuantity));
         details.put("availableQuantity", Integer.toString(availableQuantity));
@@ -566,7 +563,7 @@ public class OrderService {
         if (value == null) {
             return null;
         }
-        String trimmed = value.trim();
+        var trimmed = value.trim();
         return trimmed.isEmpty() ? null : trimmed;
     }
 
