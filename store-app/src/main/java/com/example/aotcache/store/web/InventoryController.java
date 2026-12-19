@@ -1,5 +1,7 @@
 package com.example.aotcache.store.web;
 
+import static java.util.Objects.requireNonNull;
+
 import com.example.aotcache.contract.ApiHeaders;
 import com.example.aotcache.contract.ApiPaths;
 import com.example.aotcache.contract.InventoryReserveRequest;
@@ -24,7 +26,7 @@ public class InventoryController {
     private final InventoryService inventoryService;
 
     public InventoryController(InventoryService inventoryService) {
-        this.inventoryService = inventoryService;
+        this.inventoryService = requireNonNull(inventoryService, "inventoryService");
     }
 
     @GetMapping(ApiPaths.INVENTORY_BY_SKU_TEMPLATE)

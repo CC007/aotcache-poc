@@ -7,7 +7,6 @@ import com.example.aotcache.contract.InventoryReserveRequest;
 import com.example.aotcache.contract.InventoryReserveResponse;
 import com.example.aotcache.contract.InventoryStatusResponse;
 import com.example.aotcache.contract.ReservationStatus;
-import com.example.aotcache.store.domain.InventoryItemEntity;
 import com.example.aotcache.store.repository.InventoryRepository;
 import com.example.aotcache.store.web.BranchBusinessException;
 import com.example.aotcache.store.web.BranchResult;
@@ -47,16 +46,16 @@ public class InventoryService {
 
     @Transactional(readOnly = true)
     public BranchResult<InventoryStatusResponse> getInventoryStatus(String rawSku) {
-        String sku = normalizeOptional(rawSku);
+        var sku = normalizeOptional(rawSku);
         if (sku == null) {
             throw productNotFound("");
         }
 
-        InventoryItemEntity item = inventoryRepository.findBySku(sku)
+        var item = inventoryRepository.findBySku(sku)
                 .orElseThrow(() -> productNotFound(sku));
 
-        boolean lowStock = item.isLowStock();
-        InventoryStatusResponse response = new InventoryStatusResponse(
+        var lowStock = item.isLowStock();
+        var response = new InventoryStatusResponse(
                 item.getSku(),
                 item.getAvailableQuantity(),
                 item.getReservedQuantity(),
@@ -64,7 +63,7 @@ public class InventoryService {
                 lowStock,
                 item.getUpdatedAt());
 
-        ExecutionBranch branch = lowStock
+        var branch = lowStock
                 ? ExecutionBranch.INVENTORY_LOW_STOCK_ALERT
                 : ExecutionBranch.INVENTORY_IN_STOCK;
         return BranchResult.of(branch, response);
@@ -75,7 +74,7 @@ public class InventoryService {
         if (request == null) {
             throw new IllegalArgumentException("Inventory reservation request payload must not be null");
         }
-        String sku = normalizeOptional(request.sku());
+        var sku = normalizeOptional(request.sku());
         if (sku == null) {
             throw new IllegalArgumentException("Inventory reservation SKU must not be blank");
         }
@@ -83,15 +82,15 @@ public class InventoryService {
             throw new IllegalArgumentException("requestedQuantity must be positive");
         }
 
-        InventoryItemEntity item = inventoryRepository.findBySku(sku)
+        var item = inventoryRepository.findBySku(sku)
                 .orElseThrow(() -> productNotFound(sku));
 
-        int availableBefore = item.getAvailableQuantity();
-        int requestedQuantity = request.requestedQuantity();
-        boolean allowPartial = request.allowPartial();
+        var availableBefore = item.getAvailableQuantity();
+        var requestedQuantity = request.requestedQuantity();
+        var allowPartial = request.allowPartial();
 
         if (availableBefore <= 0 || (!allowPartial && availableBefore < requestedQuantity)) {
-            Map<String, String> details = new LinkedHashMap<>();
+            var details = new LinkedHashMap<String, String>();
             details.put("sku", item.getSku());
             details.put("requestedQuantity", Integer.toString(requestedQuantity));
             details.put("availableQuantity", Integer.toString(availableBefore));
@@ -104,15 +103,15 @@ public class InventoryService {
                     details);
         }
 
-        Instant now = Instant.now(clock);
-        int reservedQty = item.reserveUpTo(requestedQuantity, allowPartial, now);
-        InventoryItemEntity persisted = inventoryRepository.saveAndFlush(item);
+        var now = Instant.now(clock);
+        var reservedQty = item.reserveUpTo(requestedQuantity, allowPartial, now);
+        var persisted = inventoryRepository.saveAndFlush(item);
 
-        String reservationId = "resv-" + UUID.randomUUID();
-        Instant expiresAt = now.plus(RESERVATION_TTL);
+        var reservationId = "resv-" + UUID.randomUUID();
+        var expiresAt = now.plus(RESERVATION_TTL);
 
         if (reservedQty == requestedQuantity) {
-            InventoryReserveResponse response = new InventoryReserveResponse(
+            var response = new InventoryReserveResponse(
                     reservationId,
                     persisted.getSku(),
                     requestedQuantity,
@@ -123,7 +122,7 @@ public class InventoryService {
             return BranchResult.of(ExecutionBranch.RESERVE_FULL, response);
         }
 
-        InventoryReserveResponse partialResponse = new InventoryReserveResponse(
+        var partialResponse = new InventoryReserveResponse(
                 reservationId,
                 persisted.getSku(),
                 requestedQuantity,
@@ -146,7 +145,7 @@ public class InventoryService {
         if (value == null) {
             return null;
         }
-        String trimmed = value.trim();
+        var trimmed = value.trim();
         return trimmed.isEmpty() ? null : trimmed;
     }
 }
