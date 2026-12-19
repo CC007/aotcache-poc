@@ -1,8 +1,9 @@
 package com.example.aotcache.store.support;
 
+import static com.example.aotcache.contract.ProductStatus.ACTIVE;
+import static com.example.aotcache.contract.ProductStatus.DISCONTINUED;
 import static java.util.Objects.requireNonNull;
 
-import com.example.aotcache.contract.ProductStatus;
 import com.example.aotcache.store.domain.InventoryItemEntity;
 import com.example.aotcache.store.domain.ProductEntity;
 import com.example.aotcache.store.domain.PromoCodeEntity;
@@ -94,7 +95,7 @@ public enum StoreTestFixtures {
                     new BigDecimal("0.450"),
                     popularityScore,
                     true,
-                    ProductStatus.ACTIVE,
+                    ACTIVE,
                     List.of(),
                     createdAt));
 
@@ -144,7 +145,7 @@ public enum StoreTestFixtures {
                 new BigDecimal("0.320"),
                 300,
                 false,
-                ProductStatus.DISCONTINUED,
+                DISCONTINUED,
                 List.of(SEED_ACTIVE_SKU, "SKU-0009"),
                 SEED_TIMESTAMP));
         inventoryItems.add(new InventoryItemEntity(
@@ -255,7 +256,7 @@ public enum StoreTestFixtures {
                 new BigDecimal("0.500"),
                 popularityScore,
                 false,
-                ProductStatus.ACTIVE,
+                ACTIVE,
                 List.of(),
                 SEED_TIMESTAMP));
         inventoryItems.add(new InventoryItemEntity(
