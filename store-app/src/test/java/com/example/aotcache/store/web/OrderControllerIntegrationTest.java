@@ -257,6 +257,18 @@ class OrderControllerIntegrationTest {
         assertThat(stockAfterReplay).isEqualTo(stockAfterFirst);
         assertThat(orderRepository.count()).isEqualTo(orderCountBeforeFirst + 1);
 
+        // Even if retry carries empty/invalid payload fields, stored Idempotency-Key snapshot replays cleanly
+        var replayEvenWithInvalidPayload = postOrder(
+                new CreateOrderRequest("", STANDARD, null, "", false, List.of()),
+                "idem-dedup-key-777",
+                OrderResponse.class);
+        assertThat(replayEvenWithInvalidPayload.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(replayEvenWithInvalidPayload.getHeaders().getFirst(EXECUTION_BRANCH))
+                .isEqualTo(ORDER_IDEMPOTENT_REPLAY.headerValue());
+        assertThat(replayEvenWithInvalidPayload.getBody()).isNotNull();
+        assertThat(replayEvenWithInvalidPayload.getBody().orderId()).isEqualTo(initialResp.getBody().orderId());
+        assertThat(replayEvenWithInvalidPayload.getBody().idempotentReplay()).isTrue();
+
         // Also verify pre-seeded canonical replay key (SEED_REPLAY_IDEMPOTENCY_KEY)
         var seedActiveStockBefore = inventoryRepository.findBySku(SEED_ACTIVE_SKU)
                 .orElseThrow()

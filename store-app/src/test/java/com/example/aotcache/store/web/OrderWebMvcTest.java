@@ -40,12 +40,16 @@ import java.util.Optional;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
-import org.springframework.context.annotation.Import;
+import org.springframework.test.context.ContextConfiguration;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
 @WebMvcTest(controllers = OrderController.class)
-@Import(GlobalApiExceptionHandler.class)
+@ContextConfiguration(
+        classes = {
+            OrderController.class,
+            GlobalApiExceptionHandler.class
+        })
 class OrderWebMvcTest {
 
     private static final Instant FIXED_INSTANT = Instant.parse("2026-06-15T12:00:00Z");
@@ -58,6 +62,10 @@ class OrderWebMvcTest {
 
     @Test
     void postOrdersControllerEmitsAllFiveBranchesAndValidatesPayloads() throws Exception {
+        when(orderService.findIdempotentReplay(any())).thenReturn(Optional.empty());
+        when(orderService.findIdempotentReplay("idem-replay-1"))
+                .thenReturn(Optional.of(
+                        sampleOrder("ORD-STD-1", "idem-replay-1", true, STANDARD, CONFIRMED, false)));
         when(orderService.createOrder(any(), eq("idem-std-1")))
                 .thenReturn(BranchResult.of(
                         ORDER_CREATED_STANDARD,
@@ -66,10 +74,6 @@ class OrderWebMvcTest {
                 .thenReturn(BranchResult.of(
                         ORDER_CREATED_EXPEDITED_VIP,
                         sampleOrder("ORD-VIP-1", "idem-vip-1", false, VIP, EXPEDITED_VIP, true)));
-        when(orderService.createOrder(any(), eq("idem-replay-1")))
-                .thenReturn(BranchResult.of(
-                        ORDER_IDEMPOTENT_REPLAY,
-                        sampleOrder("ORD-STD-1", "idem-replay-1", true, STANDARD, CONFIRMED, false)));
         when(orderService.createOrder(any(), eq("idem-oos-1")))
                 .thenThrow(new BranchBusinessException(
                         ORDER_REJECTED_INSUFFICIENT_STOCK,
@@ -115,14 +119,23 @@ class OrderWebMvcTest {
                 .andExpect(jsonPath("$.orderId").value("ORD-VIP-1"))
                 .andExpect(jsonPath("$.expedited").value(true));
 
-        // 3. ORDER_IDEMPOTENT_REPLAY (200)
+        // 3. ORDER_IDEMPOTENT_REPLAY (200) — checked before Bean Validation / stock mutation
         mockMvc.perform(post(ORDERS)
                         .contentType(APPLICATION_JSON)
                         .header(IDEMPOTENCY_KEY, "idem-replay-1")
-                        .content(validPayload))
+                        .content("""
+                                {
+                                  "customerId": "",
+                                  "customerTier": "STANDARD",
+                                  "paymentToken": "",
+                                  "expeditedShipping": false,
+                                  "items": []
+                                }
+                                """))
                 .andExpect(status().isOk())
                 .andExpect(header().string(EXECUTION_BRANCH, ORDER_IDEMPOTENT_REPLAY.headerValue()))
                 .andExpect(jsonPath("$.idempotentReplay").value(true));
+        verify(orderService, never()).createOrder(any(), eq("idem-replay-1"));
 
         // 4. ORDER_REJECTED_INSUFFICIENT_STOCK (409)
         mockMvc.perform(post(ORDERS)
@@ -134,7 +147,7 @@ class OrderWebMvcTest {
                 .andExpect(jsonPath("$.errorCode").value("INSUFFICIENT_STOCK"))
                 .andExpect(jsonPath("$.branch").value(ORDER_REJECTED_INSUFFICIENT_STOCK.name()));
 
-        // 5. ORDER_VALIDATION_ERROR (400) via Jakarta Bean Validation before invoking OrderService
+        // 5. ORDER_VALIDATION_ERROR (400) via Jakarta Bean Validation before invoking OrderService.createOrder
         mockMvc.perform(post(ORDERS)
                         .contentType(APPLICATION_JSON)
                         .header(IDEMPOTENCY_KEY, "idem-invalid-1")
