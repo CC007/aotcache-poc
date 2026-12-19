@@ -8,8 +8,8 @@ import static com.example.aotcache.contract.ExecutionBranch.QUOTE_PROMO_APPLIED;
 import static com.example.aotcache.contract.ExecutionBranch.QUOTE_PROMO_REJECTED;
 import static com.example.aotcache.contract.ExecutionBranch.QUOTE_STANDARD;
 import static com.example.aotcache.contract.ExecutionBranch.QUOTE_VIP_TIER;
-import static com.example.aotcache.contract.ProductStatus.ACTIVE;
-import static com.example.aotcache.contract.ProductStatus.DISCONTINUED;
+import static com.example.aotcache.store.domain.ProductStatus.ACTIVE;
+import static com.example.aotcache.store.domain.ProductStatus.DISCONTINUED;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
@@ -87,7 +87,6 @@ class PricingServiceTest {
 
     @Test
     void standardQuoteAppliesShippingUnderFreeThresholdAndExactTax() {
-        // 1 x $50.00 = $50.00 subtotal, $7.99 shipping (< $100), $4.00 tax (8% of $50), $61.99 grandTotal
         var request = new PriceQuoteRequest(
                 "cust-std-1",
                 STANDARD,
@@ -112,8 +111,7 @@ class PricingServiceTest {
     }
 
     @Test
-    void vipAndPlatinumTiersApplyLoyaltyDiscountAndFreeShipping() {
-        // VIP: 2 x $50 = $100.00 subtotal, 10% tier discount = $10.00, net = $90.00, shipping = $0.00, tax = $7.20 -> $97.20
+    void vipTierAppliesTenPercentLoyaltyDiscountAndFreeShipping() {
         var vipResult = pricingService.calculateQuote(new PriceQuoteRequest(
                 "cust-vip",
                 VIP,
@@ -125,8 +123,10 @@ class PricingServiceTest {
         assertThat(vipResult.body().shippingFee()).isEqualByComparingTo("0.00");
         assertThat(vipResult.body().taxAmount()).isEqualByComparingTo("7.20");
         assertThat(vipResult.body().grandTotal()).isEqualByComparingTo("97.20");
+    }
 
-        // PLATINUM: 1 x $50 = $50.00 subtotal, 15% tier discount = $7.50, net = $42.50, shipping = $0.00, tax = $3.40 -> $45.90
+    @Test
+    void platinumTierAppliesFifteenPercentLoyaltyDiscountAndFreeShipping() {
         var platResult = pricingService.calculateQuote(new PriceQuoteRequest(
                 "cust-plat",
                 PLATINUM,
@@ -141,9 +141,7 @@ class PricingServiceTest {
     }
 
     @Test
-    void bulkDiscountTakesPrecedenceOverVipTierAndScalesAt5And10Units() {
-        // 5 units (tier 1 bulk = 8%): 5 x $20 = $100.00, bulkDiscount = $8.00, net = $92.00
-        // For STANDARD customer, net $92.00 < $100 -> shipping $7.99, tax = $7.36 -> grandTotal $107.35
+    void bulkTierOneDiscountAppliesEightPercentAtFiveUnits() {
         var bulkFive = pricingService.calculateQuote(new PriceQuoteRequest(
                 "cust-bulk-5",
                 STANDARD,
@@ -155,9 +153,10 @@ class PricingServiceTest {
         assertThat(bulkFive.body().shippingFee()).isEqualByComparingTo("7.99");
         assertThat(bulkFive.body().taxAmount()).isEqualByComparingTo("7.36");
         assertThat(bulkFive.body().grandTotal()).isEqualByComparingTo("107.35");
+    }
 
-        // 10 units (tier 2 bulk = 12%) even with VIP customerTier -> precedence selects QUOTE_BULK_DISCOUNT
-        // 10 x $50 = $500.00, bulkDiscount = $60.00, net = $440.00, shipping = $0.00, tax = $35.20 -> $475.20
+    @Test
+    void bulkTierTwoDiscountAppliesTwelvePercentAtTenUnitsAndTakesPrecedenceOverVipTier() {
         var bulkTen = pricingService.calculateQuote(new PriceQuoteRequest(
                 "cust-bulk-10",
                 VIP,
@@ -172,7 +171,7 @@ class PricingServiceTest {
     }
 
     @Test
-    void validPromoTakesPrecedenceOverBulkAndVipAndRejectsInvalidExpiredOrUnderMinSpend() {
+    void validPromoAppliesDiscountAndTakesPrecedenceOverBulkAndVipTier() {
         var flash15 = new PromoCodeEntity(
                 "promo-1",
                 "FLASH15",
@@ -187,8 +186,6 @@ class PricingServiceTest {
                 10);
         when(promoCodeRepository.findByCodeIgnoreCase("FLASH15")).thenReturn(Optional.of(flash15));
 
-        // 10 x $20 = $200.00 with FLASH15 -> QUOTE_PROMO_APPLIED wins over bulk >= 10
-        // promoDiscount = $30.00, net = $170.00, shipping = $0.00, tax = $13.60 -> grandTotal $183.60
         var applied = pricingService.calculateQuote(new PriceQuoteRequest(
                 "cust-promo",
                 VIP,
@@ -201,8 +198,24 @@ class PricingServiceTest {
         assertThat(applied.body().bulkDiscountTotal()).isEqualByComparingTo("0.00");
         assertThat(applied.body().tierDiscount()).isEqualByComparingTo("0.00");
         assertThat(applied.body().grandTotal()).isEqualByComparingTo("183.60");
+    }
 
-        // Under minimum spend ($50.00 < $75.00) -> QUOTE_PROMO_REJECTED
+    @Test
+    void promoUnderMinimumSpendEmitsQuotePromoRejected() {
+        var flash15 = new PromoCodeEntity(
+                "promo-1",
+                "FLASH15",
+                "15% off $75+",
+                new BigDecimal("15.00"),
+                new BigDecimal("0.00"),
+                new BigDecimal("75.00"),
+                true,
+                Instant.parse("2025-01-01T00:00:00Z"),
+                Instant.parse("2030-12-31T23:59:59Z"),
+                1_000,
+                10);
+        when(promoCodeRepository.findByCodeIgnoreCase("FLASH15")).thenReturn(Optional.of(flash15));
+
         assertThatThrownBy(() -> pricingService.calculateQuote(new PriceQuoteRequest(
                 "cust-promo",
                 STANDARD,
@@ -212,9 +225,12 @@ class PricingServiceTest {
                     assertThat(ex.getBranch()).isEqualTo(QUOTE_PROMO_REJECTED);
                     assertThat(ex.getErrorCode()).isEqualTo("PROMO_MIN_SPEND_NOT_MET");
                 });
+    }
 
-        // Unknown promo -> QUOTE_PROMO_REJECTED
+    @Test
+    void unknownPromoEmitsQuotePromoRejected() {
         when(promoCodeRepository.findByCodeIgnoreCase("NOPE")).thenReturn(Optional.empty());
+
         assertThatThrownBy(() -> pricingService.calculateQuote(new PriceQuoteRequest(
                 "cust-promo",
                 STANDARD,
@@ -224,8 +240,10 @@ class PricingServiceTest {
                     assertThat(ex.getBranch()).isEqualTo(QUOTE_PROMO_REJECTED);
                     assertThat(ex.getErrorCode()).isEqualTo("PROMO_INVALID");
                 });
+    }
 
-        // Expired promo even with VIP + bulk quantity >= 10 -> Precedence (1) QUOTE_PROMO_REJECTED wins
+    @Test
+    void expiredPromoTakesPrecedenceOverVipAndBulkAndEmitsQuotePromoRejected() {
         var expired99 = new PromoCodeEntity(
                 "promo-exp",
                 "EXPIRED99",
@@ -239,6 +257,7 @@ class PricingServiceTest {
                 1_000,
                 100);
         when(promoCodeRepository.findByCodeIgnoreCase("EXPIRED99")).thenReturn(Optional.of(expired99));
+
         assertThatThrownBy(() -> pricingService.calculateQuote(new PriceQuoteRequest(
                 "cust-overlap",
                 PLATINUM,
@@ -248,8 +267,10 @@ class PricingServiceTest {
                     assertThat(ex.getBranch()).isEqualTo(QUOTE_PROMO_REJECTED);
                     assertThat(ex.getErrorCode()).isEqualTo("PROMO_EXPIRED");
                 });
+    }
 
-        // Inactive promo -> QUOTE_PROMO_REJECTED
+    @Test
+    void inactivePromoEmitsQuotePromoRejected() {
         var inactivePromo = new PromoCodeEntity(
                 "promo-off",
                 "DISABLED30",
@@ -263,6 +284,7 @@ class PricingServiceTest {
                 1_000,
                 0);
         when(promoCodeRepository.findByCodeIgnoreCase("DISABLED30")).thenReturn(Optional.of(inactivePromo));
+
         assertThatThrownBy(() -> pricingService.calculateQuote(new PriceQuoteRequest(
                 "cust-inactive",
                 STANDARD,
@@ -272,8 +294,10 @@ class PricingServiceTest {
                     assertThat(ex.getBranch()).isEqualTo(QUOTE_PROMO_REJECTED);
                     assertThat(ex.getErrorCode()).isEqualTo("PROMO_INACTIVE");
                 });
+    }
 
-        // Max uses reached -> QUOTE_PROMO_REJECTED
+    @Test
+    void maxedOutPromoEmitsQuotePromoRejected() {
         var maxedPromo = new PromoCodeEntity(
                 "promo-max",
                 "LIMIT10",
@@ -287,6 +311,7 @@ class PricingServiceTest {
                 10,
                 10);
         when(promoCodeRepository.findByCodeIgnoreCase("LIMIT10")).thenReturn(Optional.of(maxedPromo));
+
         assertThatThrownBy(() -> pricingService.calculateQuote(new PriceQuoteRequest(
                 "cust-max",
                 STANDARD,
@@ -315,7 +340,6 @@ class PricingServiceTest {
                 FIXED_NOW);
         when(productRepository.findBySkuIn(List.of("SKU-ODD"))).thenReturn(List.of(oddPricedItem));
 
-        // 3 x $19.99 = $59.97 subtotal; VIP 10% = $5.997 -> $6.00; net = $53.97; tax 8% = $4.3176 -> $4.32; grandTotal = $58.29
         var result = pricingService.calculateQuote(new PriceQuoteRequest(
                 "cust-rounding",
                 VIP,
@@ -333,7 +357,7 @@ class PricingServiceTest {
     }
 
     @Test
-    void rejectsMalformedItemsAndDiscontinuedProducts() {
+    void rejectsEmptyOrNonPositiveLineItems() {
         assertThatThrownBy(() -> pricingService.calculateQuote(
                 new PriceQuoteRequest("c1", STANDARD, null, List.of())))
                 .isInstanceOf(IllegalArgumentException.class);
@@ -341,7 +365,10 @@ class PricingServiceTest {
         assertThatThrownBy(() -> pricingService.calculateQuote(
                 new PriceQuoteRequest("c1", STANDARD, null, List.of(new QuoteItemRequest("SKU-FIFTY", 0)))))
                 .isInstanceOf(IllegalArgumentException.class);
+    }
 
+    @Test
+    void rejectsDiscontinuedProductInQuoteRequest() {
         var discontinued = new ProductEntity(
                 "prod-disc",
                 "SKU-DISC",

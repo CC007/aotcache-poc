@@ -77,18 +77,13 @@ class PricingAndInventoryWebMvcTest {
     private InventoryService inventoryService;
 
     @Test
-    void pricingQuoteControllerEmitsAllFiveBranchesAndValidatesMalformedPayloads() throws Exception {
+    void pricingQuoteControllerEmitsSuccessExecutionBranches() throws Exception {
         when(pricingService.calculateQuote(any()))
                 .thenReturn(BranchResult.of(QUOTE_STANDARD, sampleQuote(QUOTE_STANDARD, STANDARD, null)))
                 .thenReturn(BranchResult.of(QUOTE_VIP_TIER, sampleQuote(QUOTE_VIP_TIER, VIP, null)))
                 .thenReturn(BranchResult.of(
                         QUOTE_PROMO_APPLIED, sampleQuote(QUOTE_PROMO_APPLIED, STANDARD, SEED_VALID_PROMO_CODE)))
-                .thenReturn(BranchResult.of(QUOTE_BULK_DISCOUNT, sampleQuote(QUOTE_BULK_DISCOUNT, STANDARD, null)))
-                .thenThrow(new BranchBusinessException(
-                        QUOTE_PROMO_REJECTED,
-                        "PROMO_EXPIRED",
-                        "Promo code EXPIRED99 is expired",
-                        Map.of("promoCode", SEED_EXPIRED_PROMO_CODE)));
+                .thenReturn(BranchResult.of(QUOTE_BULK_DISCOUNT, sampleQuote(QUOTE_BULK_DISCOUNT, STANDARD, null)));
 
         var validJson = """
                 {
@@ -107,6 +102,16 @@ class PricingAndInventoryWebMvcTest {
                     .andExpect(header().string(EXECUTION_BRANCH, expectedBranch.headerValue()))
                     .andExpect(jsonPath("$.appliedBranch").value(expectedBranch.name()));
         }
+    }
+
+    @Test
+    void pricingQuoteControllerReturns422WithPromoRejectedBranchHeader() throws Exception {
+        when(pricingService.calculateQuote(any()))
+                .thenThrow(new BranchBusinessException(
+                        QUOTE_PROMO_REJECTED,
+                        "PROMO_EXPIRED",
+                        "Promo code EXPIRED99 is expired",
+                        Map.of("promoCode", SEED_EXPIRED_PROMO_CODE)));
 
         mockMvc.perform(post(PRICING_QUOTE)
                         .contentType(APPLICATION_JSON)
@@ -122,8 +127,10 @@ class PricingAndInventoryWebMvcTest {
                 .andExpect(header().string(EXECUTION_BRANCH, QUOTE_PROMO_REJECTED.headerValue()))
                 .andExpect(jsonPath("$.errorCode").value("PROMO_EXPIRED"))
                 .andExpect(jsonPath("$.branch").value(QUOTE_PROMO_REJECTED.name()));
+    }
 
-        // Bean Validation: empty items array -> 400 VALIDATION_ERROR
+    @Test
+    void pricingQuoteControllerRejectsMalformedPayloadsWith400ValidationError() throws Exception {
         mockMvc.perform(post(PRICING_QUOTE)
                         .contentType(APPLICATION_JSON)
                         .content("""
@@ -137,7 +144,6 @@ class PricingAndInventoryWebMvcTest {
                 .andExpect(jsonPath("$.errorCode").value("VALIDATION_ERROR"))
                 .andExpect(jsonPath("$.details.items").exists());
 
-        // Bean Validation: blank SKU and non-positive quantity -> 400 VALIDATION_ERROR
         mockMvc.perform(post(PRICING_QUOTE)
                         .contentType(APPLICATION_JSON)
                         .content("""
@@ -151,7 +157,7 @@ class PricingAndInventoryWebMvcTest {
     }
 
     @Test
-    void inventoryControllerEmitsAllFiveBranchesAndValidatesMalformedPayloads() throws Exception {
+    void getInventoryStatusEmitsInStockLowStockAndNotFoundBranches() throws Exception {
         when(inventoryService.getInventoryStatus(SEED_ACTIVE_SKU))
                 .thenReturn(BranchResult.of(
                         INVENTORY_IN_STOCK,
@@ -181,7 +187,10 @@ class PricingAndInventoryWebMvcTest {
                 .andExpect(status().isNotFound())
                 .andExpect(header().string(EXECUTION_BRANCH, PRODUCT_NOT_FOUND.headerValue()))
                 .andExpect(jsonPath("$.branch").value(PRODUCT_NOT_FOUND.name()));
+    }
 
+    @Test
+    void postInventoryReserveEmitsFullPartialAndOutOfStockBranches() throws Exception {
         when(inventoryService.reserveStock(any()))
                 .thenReturn(BranchResult.of(
                         RESERVE_FULL,
@@ -223,8 +232,10 @@ class PricingAndInventoryWebMvcTest {
                 .andExpect(status().isConflict())
                 .andExpect(header().string(EXECUTION_BRANCH, RESERVE_OUT_OF_STOCK.headerValue()))
                 .andExpect(jsonPath("$.branch").value(RESERVE_OUT_OF_STOCK.name()));
+    }
 
-        // Bean Validation: blank SKU and non-positive requestedQuantity -> 400 VALIDATION_ERROR
+    @Test
+    void postInventoryReserveRejectsMalformedPayloadWith400ValidationError() throws Exception {
         mockMvc.perform(post(INVENTORY_RESERVE)
                         .contentType(APPLICATION_JSON)
                         .content("""
