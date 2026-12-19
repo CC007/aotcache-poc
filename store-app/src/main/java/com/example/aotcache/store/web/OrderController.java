@@ -3,9 +3,9 @@ package com.example.aotcache.store.web;
 import static com.example.aotcache.contract.ApiHeaders.IDEMPOTENCY_KEY;
 import static com.example.aotcache.contract.ApiPaths.ORDERS;
 import static com.example.aotcache.contract.ApiPaths.ORDER_BY_ID_TEMPLATE;
-import static com.example.aotcache.contract.ExecutionBranch.ORDER_VALIDATION_ERROR;
 import static java.util.Objects.requireNonNull;
 
+import com.example.aotcache.contract.ApiErrorResponse;
 import com.example.aotcache.contract.ApiHeaders;
 import com.example.aotcache.contract.CreateOrderRequest;
 import com.example.aotcache.contract.CustomerTier;
@@ -13,11 +13,13 @@ import com.example.aotcache.contract.OrderItemRequest;
 import com.example.aotcache.contract.OrderResponse;
 import com.example.aotcache.store.service.OrderService;
 import com.fasterxml.jackson.annotation.JsonProperty;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import org.springframework.http.HttpStatus;
@@ -31,11 +33,14 @@ import org.springframework.web.bind.annotation.RestController;
 
 /**
  * REST endpoints for the Orders domain ({@code POST /api/orders} across 5 checkout branches
- * and {@code GET /api/orders/{orderId}} across found/not-found paths), emitting
- * {@link ApiHeaders#EXECUTION_BRANCH} on every response.
+ * and {@code GET /api/orders/{orderId}} across {@code ORDER_FOUND} and {@code ORDER_NOT_FOUND}),
+ * emitting {@link ApiHeaders#EXECUTION_BRANCH} on every response.
  */
 @RestController
 public class OrderController {
+
+    public static final String ORDER_FOUND_BRANCH = "ORDER_FOUND";
+    public static final String ORDER_NOT_FOUND_BRANCH = "ORDER_NOT_FOUND";
 
     private final OrderService orderService;
 
@@ -51,20 +56,32 @@ public class OrderController {
     }
 
     @GetMapping(ORDER_BY_ID_TEMPLATE)
-    public ResponseEntity<OrderResponse> getOrder(@PathVariable("orderId") String orderId) {
-        var result = orderService.findOrderById(orderId)
-                .orElseThrow(() -> orderNotFound(orderId));
-        return BranchResponse.status(HttpStatus.OK, result.branch(), result.body());
+    public ResponseEntity<?> getOrder(
+            @PathVariable("orderId") String orderId,
+            HttpServletRequest request) {
+        var found = orderService.findOrderById(orderId);
+        if (found.isPresent()) {
+            return BranchResponse.status(HttpStatus.OK, ORDER_FOUND_BRANCH, found.orElseThrow());
+        }
+        return buildOrderNotFoundResponse(orderId, request);
     }
 
-    private static BranchBusinessException orderNotFound(String rawOrderId) {
+    private static ResponseEntity<ApiErrorResponse> buildOrderNotFoundResponse(
+            String rawOrderId,
+            HttpServletRequest request) {
         var normalizedId = rawOrderId == null ? "" : rawOrderId.trim();
-        return new BranchBusinessException(
-                ORDER_VALIDATION_ERROR,
-                HttpStatus.NOT_FOUND,
-                "ORDER_NOT_FOUND",
+        var path = request != null && request.getRequestURI() != null
+                ? request.getRequestURI()
+                : ORDERS + "/" + normalizedId;
+        var body = new ApiErrorResponse(
+                ORDER_NOT_FOUND_BRANCH,
                 "Order '" + normalizedId + "' was not found",
+                HttpStatus.NOT_FOUND.value(),
+                path,
+                null,
+                Instant.now(),
                 Map.of("orderId", normalizedId));
+        return BranchResponse.status(HttpStatus.NOT_FOUND, ORDER_NOT_FOUND_BRANCH, body);
     }
 
     /**
