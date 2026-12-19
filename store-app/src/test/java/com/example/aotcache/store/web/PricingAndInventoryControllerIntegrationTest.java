@@ -34,6 +34,7 @@ import static com.example.aotcache.store.support.StoreTestFixtures.SEED_SCARCE_R
 import static com.example.aotcache.store.support.StoreTestFixtures.SEED_SECONDARY_ACTIVE_SKU;
 import static com.example.aotcache.store.support.StoreTestFixtures.SEED_VALID_PROMO_CODE;
 import static com.example.aotcache.store.support.StoreTestFixtures.seedCatalogPricingAndInventory;
+import static java.util.Objects.requireNonNull;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -75,6 +76,7 @@ import org.springframework.orm.ObjectOptimisticLockingFailureException;
             "spring.jpa.hibernate.ddl-auto=create-drop"
         })
 @Import(PricingAndInventoryControllerIntegrationTest.FixedClockTestConfig.class)
+@SuppressWarnings("NullAway.Init")
 class PricingAndInventoryControllerIntegrationTest {
 
     private static final Instant FIXED_TEST_INSTANT = Instant.parse("2026-06-15T12:00:00Z");
@@ -135,8 +137,7 @@ class PricingAndInventoryControllerIntegrationTest {
         assertThat(response.getHeaders().getFirst(EXECUTION_BRANCH))
                 .isEqualTo(QUOTE_STANDARD.headerValue());
 
-        var body = response.getBody();
-        assertThat(body).isNotNull();
+        var body = requireNonNull(response.getBody());
         assertThat(body.appliedBranch()).isEqualTo(QUOTE_STANDARD);
         assertThat(body.customerTier()).isEqualTo(STANDARD);
         assertThat(body.appliedPromoCode()).isNull();
@@ -175,8 +176,7 @@ class PricingAndInventoryControllerIntegrationTest {
         assertThat(vipResponse.getHeaders().getFirst(EXECUTION_BRANCH))
                 .isEqualTo(QUOTE_VIP_TIER.headerValue());
 
-        var body = vipResponse.getBody();
-        assertThat(body).isNotNull();
+        var body = requireNonNull(vipResponse.getBody());
         assertThat(body.appliedBranch()).isEqualTo(QUOTE_VIP_TIER);
         assertThat(body.subtotal()).isEqualByComparingTo(expectedSubtotal);
         assertThat(body.tierDiscount()).isEqualByComparingTo(expectedTierDiscount);
@@ -214,8 +214,7 @@ class PricingAndInventoryControllerIntegrationTest {
         assertThat(response.getHeaders().getFirst(EXECUTION_BRANCH))
                 .isEqualTo(QUOTE_BULK_DISCOUNT.headerValue());
 
-        var body = response.getBody();
-        assertThat(body).isNotNull();
+        var body = requireNonNull(response.getBody());
         assertThat(body.appliedBranch()).isEqualTo(QUOTE_BULK_DISCOUNT);
         assertThat(body.subtotal()).isEqualByComparingTo(expectedSubtotal);
         assertThat(body.bulkDiscountTotal()).isEqualByComparingTo(expectedBulkDiscount);
@@ -252,10 +251,10 @@ class PricingAndInventoryControllerIntegrationTest {
         assertThat(appliedResp.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(appliedResp.getHeaders().getFirst(EXECUTION_BRANCH))
                 .isEqualTo(QUOTE_PROMO_APPLIED.headerValue());
-        assertThat(appliedResp.getBody()).isNotNull();
-        assertThat(appliedResp.getBody().appliedPromoCode()).isEqualTo("SAVE20");
-        assertThat(appliedResp.getBody().promoDiscount()).isEqualByComparingTo("20.00");
-        assertThat(appliedResp.getBody().grandTotal()).isEqualByComparingTo(expectedGrandTotal);
+        var appliedBody = requireNonNull(appliedResp.getBody());
+        assertThat(appliedBody.appliedPromoCode()).isEqualTo("SAVE20");
+        assertThat(appliedBody.promoDiscount()).isEqualByComparingTo("20.00");
+        assertThat(appliedBody.grandTotal()).isEqualByComparingTo(expectedGrandTotal);
     }
 
     @Test
@@ -285,9 +284,9 @@ class PricingAndInventoryControllerIntegrationTest {
         assertThat(expiredResp.getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_ENTITY);
         assertThat(expiredResp.getHeaders().getFirst(EXECUTION_BRANCH))
                 .isEqualTo(QUOTE_PROMO_REJECTED.headerValue());
-        assertThat(expiredResp.getBody()).isNotNull();
-        assertThat(expiredResp.getBody().errorCode()).isEqualTo("PROMO_EXPIRED");
-        assertThat(expiredResp.getBody().branch()).isEqualTo(QUOTE_PROMO_REJECTED);
+        var expiredBody = requireNonNull(expiredResp.getBody());
+        assertThat(expiredBody.errorCode()).isEqualTo("PROMO_EXPIRED");
+        assertThat(expiredBody.branch()).isEqualTo(QUOTE_PROMO_REJECTED);
     }
 
     @Test
@@ -303,9 +302,9 @@ class PricingAndInventoryControllerIntegrationTest {
         assertThat(minSpendResp.getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_ENTITY);
         assertThat(minSpendResp.getHeaders().getFirst(EXECUTION_BRANCH))
                 .isEqualTo(QUOTE_PROMO_REJECTED.headerValue());
-        assertThat(minSpendResp.getBody()).isNotNull();
-        assertThat(minSpendResp.getBody().errorCode()).isEqualTo("PROMO_MIN_SPEND_NOT_MET");
-        assertThat(minSpendResp.getBody().details()).containsKey("minimumSpend");
+        var minSpendBody = requireNonNull(minSpendResp.getBody());
+        assertThat(minSpendBody.errorCode()).isEqualTo("PROMO_MIN_SPEND_NOT_MET");
+        assertThat(minSpendBody.details()).containsKey("minimumSpend");
     }
 
     @Test
@@ -320,8 +319,7 @@ class PricingAndInventoryControllerIntegrationTest {
         assertThat(invalidResp.getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_ENTITY);
         assertThat(invalidResp.getHeaders().getFirst(EXECUTION_BRANCH))
                 .isEqualTo(QUOTE_PROMO_REJECTED.headerValue());
-        assertThat(invalidResp.getBody()).isNotNull();
-        assertThat(invalidResp.getBody().errorCode()).isEqualTo("PROMO_INVALID");
+        assertThat(requireNonNull(invalidResp.getBody()).errorCode()).isEqualTo("PROMO_INVALID");
     }
 
     @Test
@@ -336,8 +334,7 @@ class PricingAndInventoryControllerIntegrationTest {
         assertThat(inactiveResp.getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_ENTITY);
         assertThat(inactiveResp.getHeaders().getFirst(EXECUTION_BRANCH))
                 .isEqualTo(QUOTE_PROMO_REJECTED.headerValue());
-        assertThat(inactiveResp.getBody()).isNotNull();
-        assertThat(inactiveResp.getBody().errorCode()).isEqualTo("PROMO_INACTIVE");
+        assertThat(requireNonNull(inactiveResp.getBody()).errorCode()).isEqualTo("PROMO_INACTIVE");
     }
 
     @Test
@@ -346,11 +343,11 @@ class PricingAndInventoryControllerIntegrationTest {
         assertThat(inStockResp.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(inStockResp.getHeaders().getFirst(EXECUTION_BRANCH))
                 .isEqualTo(INVENTORY_IN_STOCK.headerValue());
-        assertThat(inStockResp.getBody()).isNotNull();
-        assertThat(inStockResp.getBody().sku()).isEqualTo("SKU-0003");
-        assertThat(inStockResp.getBody().lowStockAlert()).isFalse();
-        assertThat(inStockResp.getBody().availableQuantity())
-                .isGreaterThan(inStockResp.getBody().scarcityThreshold());
+        var inStockBody = requireNonNull(inStockResp.getBody());
+        assertThat(inStockBody.sku()).isEqualTo("SKU-0003");
+        assertThat(inStockBody.lowStockAlert()).isFalse();
+        assertThat(inStockBody.availableQuantity())
+                .isGreaterThan(inStockBody.scarcityThreshold());
     }
 
     @Test
@@ -360,18 +357,18 @@ class PricingAndInventoryControllerIntegrationTest {
         assertThat(lowStockResp.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(lowStockResp.getHeaders().getFirst(EXECUTION_BRANCH))
                 .isEqualTo(INVENTORY_LOW_STOCK_ALERT.headerValue());
-        assertThat(lowStockResp.getBody()).isNotNull();
-        assertThat(lowStockResp.getBody().sku()).isEqualTo("SKU-0175");
-        assertThat(lowStockResp.getBody().lowStockAlert()).isTrue();
-        assertThat(lowStockResp.getBody().availableQuantity())
-                .isLessThanOrEqualTo(lowStockResp.getBody().scarcityThreshold());
+        var lowStockBody = requireNonNull(lowStockResp.getBody());
+        assertThat(lowStockBody.sku()).isEqualTo("SKU-0175");
+        assertThat(lowStockBody.lowStockAlert()).isTrue();
+        assertThat(lowStockBody.availableQuantity())
+                .isLessThanOrEqualTo(lowStockBody.scarcityThreshold());
     }
 
     @Test
     void postInventoryReserveFullBranchAtomicallyUpdatesStockAndIncrementsVersion() {
         var beforeFull = inventoryRepository.findBySku("SKU-0239").orElseThrow();
         assertThat(beforeFull.getAvailableQuantity()).isEqualTo(1_000_000);
-        var versionBeforeFull = beforeFull.getVersion();
+        var versionBeforeFull = requireNonNull(beforeFull.getVersion());
 
         var fullReq = new InventoryReserveRequest("SKU-0239", 12, false, "cust-res-1");
         var fullResp = restTemplate.postForEntity(
@@ -380,14 +377,14 @@ class PricingAndInventoryControllerIntegrationTest {
         assertThat(fullResp.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(fullResp.getHeaders().getFirst(EXECUTION_BRANCH))
                 .isEqualTo(RESERVE_FULL.headerValue());
-        assertThat(fullResp.getBody()).isNotNull();
-        assertThat(fullResp.getBody().status()).isEqualTo(RESERVED_FULL);
-        assertThat(fullResp.getBody().reservedQuantity()).isEqualTo(12);
-        assertThat(fullResp.getBody().remainingAvailable()).isEqualTo(999_988);
-        assertThat(fullResp.getBody().reservationId()).startsWith("resv-");
+        var fullBody = requireNonNull(fullResp.getBody());
+        assertThat(fullBody.status()).isEqualTo(RESERVED_FULL);
+        assertThat(fullBody.reservedQuantity()).isEqualTo(12);
+        assertThat(fullBody.remainingAvailable()).isEqualTo(999_988);
+        assertThat(fullBody.reservationId()).startsWith("resv-");
 
         var afterFull = inventoryRepository.findBySku("SKU-0239").orElseThrow();
-        assertThat(afterFull.getVersion()).isGreaterThan(versionBeforeFull);
+        assertThat(requireNonNull(afterFull.getVersion())).isGreaterThan(versionBeforeFull);
         assertThat(afterFull.getAvailableQuantity()).isEqualTo(999_988);
     }
 
@@ -404,11 +401,11 @@ class PricingAndInventoryControllerIntegrationTest {
         assertThat(partialScarceResp.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(partialScarceResp.getHeaders().getFirst(EXECUTION_BRANCH))
                 .isEqualTo(RESERVE_PARTIAL_ALLOWED.headerValue());
-        assertThat(partialScarceResp.getBody()).isNotNull();
-        assertThat(partialScarceResp.getBody().status()).isEqualTo(RESERVED_PARTIAL);
-        assertThat(partialScarceResp.getBody().requestedQuantity()).isEqualTo(6);
-        assertThat(partialScarceResp.getBody().reservedQuantity()).isEqualTo(4);
-        assertThat(partialScarceResp.getBody().remainingAvailable()).isZero();
+        var partialScarceBody = requireNonNull(partialScarceResp.getBody());
+        assertThat(partialScarceBody.status()).isEqualTo(RESERVED_PARTIAL);
+        assertThat(partialScarceBody.requestedQuantity()).isEqualTo(6);
+        assertThat(partialScarceBody.reservedQuantity()).isEqualTo(4);
+        assertThat(partialScarceBody.remainingAvailable()).isZero();
 
         var afterPartial = inventoryRepository.findBySku("SKU-0241").orElseThrow();
         assertThat(afterPartial.getAvailableQuantity()).isZero();
@@ -424,12 +421,17 @@ class PricingAndInventoryControllerIntegrationTest {
         assertThat(exhaustedResp.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
         assertThat(exhaustedResp.getHeaders().getFirst(EXECUTION_BRANCH))
                 .isEqualTo(RESERVE_OUT_OF_STOCK.headerValue());
+<<<<<<< HEAD
         assertThat(exhaustedResp.getBody()).isNotNull();
         assertThat(exhaustedResp.getBody().branch()).isEqualTo(RESERVE_OUT_OF_STOCK);
 
         var untouched = inventoryRepository.findBySku(SEED_OUT_OF_STOCK_SKU).orElseThrow();
         assertThat(untouched.getAvailableQuantity()).isZero();
         assertThat(untouched.getReservedQuantity()).isEqualTo(12);
+=======
+        assertThat(requireNonNull(exhaustedResp.getBody()).branch())
+                .isEqualTo(RESERVE_OUT_OF_STOCK);
+>>>>>>> efc5740 (Enforce JSpecify nullability and var/mutability rules across store-app main and test sources)
     }
 
     @Test
@@ -621,8 +623,7 @@ class PricingAndInventoryControllerIntegrationTest {
             assertThat(partialResp.getStatusCode()).isEqualTo(HttpStatus.OK);
             assertThat(partialResp.getHeaders().getFirst(EXECUTION_BRANCH))
                     .isEqualTo(RESERVE_PARTIAL_ALLOWED.headerValue());
-            assertThat(partialResp.getBody()).isNotNull();
-            assertThat(partialResp.getBody().reservedQuantity())
+            assertThat(requireNonNull(partialResp.getBody()).reservedQuantity())
                     .isEqualTo(MAX_PARTIAL_RESERVATION_UNITS);
         }
 

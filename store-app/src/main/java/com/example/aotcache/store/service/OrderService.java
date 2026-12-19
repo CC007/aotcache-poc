@@ -55,6 +55,7 @@ import java.util.TreeMap;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -120,7 +121,9 @@ public class OrderService {
     }
 
     @Transactional
-    public BranchResult<OrderResponse> createOrder(CreateOrderRequest request, String rawIdempotencyKey) {
+    public BranchResult<OrderResponse> createOrder(
+            @Nullable CreateOrderRequest request,
+            @Nullable String rawIdempotencyKey) {
         if (rawIdempotencyKey != null && rawIdempotencyKey.isBlank()) {
             throw validationError(
                     "INVALID_IDEMPOTENCY_KEY",
@@ -169,15 +172,10 @@ public class OrderService {
 
         // Compute merchandise subtotal across all requested lines
         var lineResponses = new ArrayList<OrderLineResponse>(validated.lines().size());
-        var subtotal = ZERO;
-        var totalQuantity = 0;
-
         for (var line : validated.lines()) {
             var product = requireNonNull(productsBySku.get(line.sku()));
             var unitPrice = scaleMoney(product.getUnitPrice());
             var lineTotal = scaleMoney(unitPrice.multiply(BigDecimal.valueOf(line.quantity())));
-            subtotal = subtotal.add(lineTotal);
-            totalQuantity = Math.addExact(totalQuantity, line.quantity());
             lineResponses.add(new OrderLineResponse(
                     product.getSku(),
                     product.getName(),
@@ -185,13 +183,18 @@ public class OrderService {
                     unitPrice,
                     lineTotal));
         }
-        subtotal = scaleMoney(subtotal);
+        var subtotal = scaleMoney(lineResponses.stream()
+                .map(OrderLineResponse::lineTotal)
+                .reduce(ZERO, BigDecimal::add));
+        var totalQuantity = lineResponses.stream()
+                .mapToInt(OrderLineResponse::quantity)
+                .reduce(0, Math::addExact);
 
         // Validate optional promo code before deducting stock
-        PromoCodeEntity appliedPromo = null;
-        if (validated.promoCode() != null) {
-            appliedPromo = validatePromoForOrder(validated.promoCode(), subtotal, now);
-        }
+        var requestedPromo = validated.promoCode();
+        var appliedPromo = requestedPromo != null
+                ? validatePromoForOrder(requestedPromo, subtotal, now)
+                : null;
 
         // 2. Deterministic SKU-ordered stock reservation & flush (prevents deadlocks and rolls back on 409)
         var requestedQuantitiesBySku = new TreeMap<String, Integer>();
@@ -285,7 +288,7 @@ public class OrderService {
     }
 
     @Transactional(readOnly = true)
-    public Optional<OrderResponse> findOrderById(String rawOrderId) {
+    public Optional<OrderResponse> findOrderById(@Nullable String rawOrderId) {
         var orderId = normalizeOptional(rawOrderId);
         if (orderId == null) {
             return Optional.empty();
@@ -295,7 +298,7 @@ public class OrderService {
                 .map(order -> toOrderResponse(order, false));
     }
 
-    private ValidatedOrderInput validateOrderRequest(CreateOrderRequest request) {
+    private ValidatedOrderInput validateOrderRequest(@Nullable CreateOrderRequest request) {
         if (request == null) {
             throw validationError("EMPTY_ORDER_PAYLOAD", "Order request payload must not be null", Map.of());
         }
@@ -322,7 +325,7 @@ public class OrderService {
         }
 
         var items = request.items();
-        if (items == null || items.isEmpty()) {
+        if (items.isEmpty()) {
             throw validationError(
                     "EMPTY_ORDER_ITEMS",
                     "Order must contain at least one line item",
@@ -376,7 +379,7 @@ public class OrderService {
                 distinctSkus);
     }
 
-    static boolean isValidPaymentToken(String paymentToken) {
+    static boolean isValidPaymentToken(@Nullable String paymentToken) {
         if (paymentToken == null || paymentToken.length() < 4) {
             return false;
         }
@@ -404,7 +407,8 @@ public class OrderService {
                     Map.of("promoCode", promo.getCode()));
         }
 
-        if (promo.getMaxUses() != null && promo.getCurrentUses() >= promo.getMaxUses()) {
+        var maxUses = promo.getMaxUses();
+        if (maxUses != null && promo.getCurrentUses() >= maxUses) {
             throw validationError(
                     "PROMO_MAX_USES_EXCEEDED",
                     "Promo code '" + promo.getCode() + "' has reached its redemption limit",
@@ -427,19 +431,15 @@ public class OrderService {
     }
 
     private static BigDecimal computeOrderDiscount(
-            PromoCodeEntity promo,
+            @Nullable PromoCodeEntity promo,
             CustomerTier tier,
             BigDecimal subtotal,
             int totalQuantity) {
         if (promo != null) {
-            var percentDiscount = ZERO;
-            if (promo.getDiscountPercent() != null && promo.getDiscountPercent().signum() > 0) {
-                percentDiscount = scaleMoney(
-                        subtotal.multiply(promo.getDiscountPercent()).divide(ONE_HUNDRED, 6, RoundingMode.HALF_UP));
-            }
-            var flatDiscount = promo.getFlatDiscountAmount() != null
-                    ? scaleMoney(promo.getFlatDiscountAmount())
+            var percentDiscount = promo.getDiscountPercent().signum() > 0
+                    ? scaleMoney(subtotal.multiply(promo.getDiscountPercent()).divide(ONE_HUNDRED, 6, RoundingMode.HALF_UP))
                     : ZERO;
+            var flatDiscount = scaleMoney(promo.getFlatDiscountAmount());
             var combined = scaleMoney(percentDiscount.add(flatDiscount));
             return combined.compareTo(subtotal) > 0 ? subtotal : combined;
         }
@@ -452,11 +452,7 @@ public class OrderService {
         }
 
         if (tier.isVipOrHigher()) {
-<<<<<<< HEAD
             var tierRate = tier == PLATINUM
-=======
-            var tierRate = tier == CustomerTier.PLATINUM
->>>>>>> dc85212 (Use targeted static imports for endpoint, header, and pricing constants in Orders web and service classes)
                     ? PLATINUM_DISCOUNT_RATE
                     : VIP_DISCOUNT_RATE;
             return scaleMoney(subtotal.multiply(tierRate));
@@ -521,7 +517,7 @@ public class OrderService {
         return toOrderResponse(entity, true);
     }
 
-    private String serializeCachedPayload(OrderResponse response) {
+    private @Nullable String serializeCachedPayload(OrderResponse response) {
         try {
             var json = objectMapper.writeValueAsString(response);
             return json.length() <= MAX_CACHED_PAYLOAD_LENGTH ? json : null;
@@ -625,7 +621,7 @@ public class OrderService {
         return value.setScale(2, RoundingMode.HALF_UP);
     }
 
-    private static String normalizeOptional(String value) {
+    private static @Nullable String normalizeOptional(@Nullable String value) {
         if (value == null) {
             return null;
         }
@@ -639,7 +635,7 @@ public class OrderService {
     private record ValidatedOrderInput(
             String customerId,
             CustomerTier customerTier,
-            String promoCode,
+            @Nullable String promoCode,
             String paymentToken,
             boolean expeditedShipping,
             List<NormalizedOrderLine> lines,

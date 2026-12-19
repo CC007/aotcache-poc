@@ -1,5 +1,6 @@
 package com.example.aotcache.store.config;
 
+import static java.util.Objects.requireNonNull;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import org.junit.jupiter.api.Test;
@@ -14,7 +15,7 @@ class LocalhostShutdownFilterConfigTest {
 
     @Test
     void allowsIpv4AndIpv6LoopbackRequestsToActuatorShutdown() throws Exception {
-        var filter = config.localhostActuatorShutdownFilter().getFilter();
+        var filter = requireNonNull(config.localhostActuatorShutdownFilter().getFilter());
 
         var ipv4Local = new MockHttpServletRequest("POST", "/actuator/shutdown");
         ipv4Local.setRemoteAddr("127.0.0.1");
@@ -31,7 +32,7 @@ class LocalhostShutdownFilterConfigTest {
 
     @Test
     void rejectsNonLocalhostRequestsToActuatorShutdownWithForbidden() throws Exception {
-        var filter = config.localhostActuatorShutdownFilter().getFilter();
+        var filter = requireNonNull(config.localhostActuatorShutdownFilter().getFilter());
 
         var remoteAttempt = new MockHttpServletRequest("POST", "/actuator/shutdown");
         remoteAttempt.setRemoteAddr("198.51.100.42");
