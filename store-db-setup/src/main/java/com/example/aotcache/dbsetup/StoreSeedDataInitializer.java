@@ -1,6 +1,9 @@
-package com.example.aotcache.store.seed;
+package com.example.aotcache.dbsetup;
 
+import com.example.aotcache.contract.ContractJson;
 import com.example.aotcache.contract.CustomerTier;
+import com.example.aotcache.contract.OrderLineResponse;
+import com.example.aotcache.contract.OrderResponse;
 import com.example.aotcache.contract.OrderStatus;
 import com.example.aotcache.contract.ProductStatus;
 import com.example.aotcache.store.domain.InventoryItemEntity;
@@ -12,62 +15,59 @@ import com.example.aotcache.store.repository.InventoryRepository;
 import com.example.aotcache.store.repository.OrderRepository;
 import com.example.aotcache.store.repository.ProductRepository;
 import com.example.aotcache.store.repository.PromoCodeRepository;
+import com.fasterxml.jackson.core.JsonProcessingException;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
-import org.springframework.stereotype.Component;
-import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.boot.ApplicationArguments;
+import org.springframework.boot.ApplicationRunner;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import static java.util.Objects.requireNonNull;
 
 /**
- * Deterministically populates 250 retail products, 250 inventory items, promo codes, and seed
- * customer orders using database-portable JPA entities aligned with {@code BranchScenarioTemplate}
- * fixtures.
- *
- * <p>Does NOT implement {@code ApplicationRunner} or {@code CommandLineRunner}: normal {@code :store-app}
- * server startup performs zero database wiping or seeding so cold-start TTFR and AOTCache profiles
- * reflect pure production startup. Callers invoke {@link StoreDatabasePreparer} (or {@link #seedDatabase()})
- * before launching {@code :store-app}.
+ * Spring Boot {@link ApplicationRunner} service that deterministically populates the store database
+ * via {@code :store-persistence}'s Spring Data JPA {@code @Entity} and {@code @Repository} types.
  */
-@Component
-public class StoreDataSeeder {
+@Service
+class StoreSeedDataInitializer implements ApplicationRunner {
 
-    private static final Logger log = LoggerFactory.getLogger(StoreDataSeeder.class);
-
-    public static final int TOTAL_PRODUCT_COUNT = 250;
-    public static final int FEATURED_PRODUCT_COUNT = 30;
-    public static final int DISCONTINUED_START_INDEX = 201;
-    public static final int DISCONTINUED_END_INDEX = 225;
+    static final int TOTAL_PRODUCT_COUNT = 250;
+    static final int FEATURED_PRODUCT_COUNT = 30;
+    static final int SEED_PROMO_CODE_COUNT = 9;
+    static final int SEED_ORDER_COUNT = 10;
 
     // Canonical fixture SKUs, promo codes, and idempotency key aligned with :store-client BranchScenarioTemplate
-    public static final String SEED_ACTIVE_SKU = "SKU-HOT-001";
-    public static final String SEED_SECONDARY_ACTIVE_SKU = "SKU-HOT-002";
-    public static final String SEED_DISCONTINUED_SKU = "SKU-DISC-001";
-    public static final String SEED_LOW_STOCK_SKU = "SKU-LOW-001";
-    public static final String SEED_SCARCE_RESERVE_SKU = "SKU-SCARCE-001";
-    public static final String SEED_OUT_OF_STOCK_SKU = "SKU-OOS-001";
-    public static final String SEED_VALID_PROMO_CODE = "FLASH10";
-    public static final String SEED_EXPIRED_PROMO_CODE = "EXPIRED99";
-    public static final String SEED_REPLAY_IDEMPOTENCY_KEY = "idem-seed-replay-001";
-    public static final String SEED_ORDER_ID = "ord-seed-001";
-    public static final String SEED_MISSING_ORDER_ID = "ord-missing-999";
+    static final String SEED_ACTIVE_SKU = "SKU-HOT-001";
+    static final String SEED_SECONDARY_ACTIVE_SKU = "SKU-HOT-002";
+    static final String SEED_DISCONTINUED_SKU = "SKU-DISC-001";
+    static final String SEED_LOW_STOCK_SKU = "SKU-LOW-001";
+    static final String SEED_SCARCE_RESERVE_SKU = "SKU-SCARCE-001";
+    static final String SEED_OUT_OF_STOCK_SKU = "SKU-OOS-001";
+    static final String SEED_VALID_PROMO_CODE = "FLASH10";
+    static final String SEED_EXPIRED_PROMO_CODE = "EXPIRED99";
+    static final String SEED_REPLAY_IDEMPOTENCY_KEY = "idem-seed-replay-001";
+    static final String SEED_ORDER_ID = "ord-seed-001";
+    static final String SEED_MISSING_ORDER_ID = "ord-missing-999";
 
-    public static final Instant SEED_BASE_TIMESTAMP = Instant.parse("2025-01-15T12:00:00Z");
-    public static final Instant ACTIVE_PROMO_START = Instant.parse("2024-01-01T00:00:00Z");
-    public static final Instant ACTIVE_PROMO_EXPIRY = Instant.parse("2035-12-31T23:59:59Z");
-    public static final Instant EXPIRED_PROMO_START = Instant.parse("2023-01-01T00:00:00Z");
-    public static final Instant EXPIRED_PROMO_EXPIRY = Instant.parse("2023-12-31T23:59:59Z");
+    private static final int DISCONTINUED_START_INDEX = 201;
+    private static final int DISCONTINUED_END_INDEX = 225;
 
-    public static final List<String> CATEGORIES = List.of(
+    private static final Instant SEED_BASE_TIMESTAMP = Instant.parse("2025-01-15T12:00:00Z");
+    private static final Instant ACTIVE_PROMO_START = Instant.parse("2024-01-01T00:00:00Z");
+    private static final Instant ACTIVE_PROMO_EXPIRY = Instant.parse("2035-12-31T23:59:59Z");
+    private static final Instant EXPIRED_PROMO_START = Instant.parse("2023-01-01T00:00:00Z");
+    private static final Instant EXPIRED_PROMO_EXPIRY = Instant.parse("2023-12-31T23:59:59Z");
+
+    private static final List<String> CATEGORIES = List.of(
             "ELECTRONICS",
             "HOME_OFFICE",
             "APPAREL",
@@ -96,68 +96,33 @@ public class StoreDataSeeder {
     private final InventoryRepository inventoryRepository;
     private final PromoCodeRepository promoCodeRepository;
     private final OrderRepository orderRepository;
-    private final TransactionTemplate transactionTemplate;
 
-    public StoreDataSeeder(
+    StoreSeedDataInitializer(
             ProductRepository productRepository,
             InventoryRepository inventoryRepository,
             PromoCodeRepository promoCodeRepository,
-            OrderRepository orderRepository,
-            TransactionTemplate transactionTemplate) {
+            OrderRepository orderRepository) {
         this.productRepository = requireNonNull(productRepository, "productRepository");
         this.inventoryRepository = requireNonNull(inventoryRepository, "inventoryRepository");
         this.promoCodeRepository = requireNonNull(promoCodeRepository, "promoCodeRepository");
         this.orderRepository = requireNonNull(orderRepository, "orderRepository");
-        this.transactionTemplate = requireNonNull(transactionTemplate, "transactionTemplate");
     }
 
-    public void seedIfEmpty() {
-        transactionTemplate.executeWithoutResult(status -> {
-            long existingProducts = productRepository.count();
-            if (existingProducts > 0) {
-                log.info("Store database already contains {} products; skipping deterministic seed", existingProducts);
-                return;
-            }
-            seedAllEntitiesInCurrentTransaction();
-        });
-    }
+    @Override
+    @Transactional
+    public void run(ApplicationArguments args) {
+        var productsBySku = buildDeterministicProducts();
+        var inventoryItems = buildDeterministicInventory(productsBySku);
+        var promoCodes = buildDeterministicPromoCodes();
+        var seedOrders = buildDeterministicSeedOrders(productsBySku);
 
-    public void resetAndSeed() {
-        transactionTemplate.executeWithoutResult(status -> {
-            orderRepository.deleteAll();
-            promoCodeRepository.deleteAll();
-            inventoryRepository.deleteAll();
-            productRepository.deleteAll();
-            orderRepository.flush();
-            promoCodeRepository.flush();
-            inventoryRepository.flush();
-            productRepository.flush();
-            seedAllEntitiesInCurrentTransaction();
-        });
-    }
-
-    private void seedAllEntitiesInCurrentTransaction() {
-        Map<String, ProductEntity> productsBySku = buildDeterministicProducts();
         productRepository.saveAll(productsBySku.values());
-
-        List<InventoryItemEntity> inventoryItems = buildDeterministicInventory(productsBySku);
         inventoryRepository.saveAll(inventoryItems);
-
-        List<PromoCodeEntity> promoCodes = buildDeterministicPromoCodes();
         promoCodeRepository.saveAll(promoCodes);
-
-        List<OrderEntity> seedOrders = buildDeterministicSeedOrders(productsBySku);
         orderRepository.saveAll(seedOrders);
-
-        log.info(
-                "Seeded store database with {} products, {} inventory items, {} promo codes, and {} orders",
-                productsBySku.size(),
-                inventoryItems.size(),
-                promoCodes.size(),
-                seedOrders.size());
     }
 
-    public static String skuForIndex(int index) {
+    static String skuForIndex(int index) {
         if (index < 1 || index > TOTAL_PRODUCT_COUNT) {
             throw new IllegalArgumentException("Product index out of range: " + index);
         }
@@ -176,50 +141,57 @@ public class StoreDataSeeder {
         return UUID.nameUUIDFromBytes(namespaceKey.getBytes(StandardCharsets.UTF_8)).toString();
     }
 
-    private Map<String, ProductEntity> buildDeterministicProducts() {
-        Map<String, ProductEntity> products = new LinkedHashMap<>(TOTAL_PRODUCT_COUNT);
-        for (int idx = 1; idx <= TOTAL_PRODUCT_COUNT; idx++) {
-            String sku = skuForIndex(idx);
-            String category = (idx <= 2) ? "ELECTRONICS" : CATEGORIES.get((idx - 1) % CATEGORIES.size());
-            String adjective = ADJECTIVES.get((idx - 1) % ADJECTIVES.size());
-            List<String> nouns = CATEGORY_NOUNS.get(category);
-            String noun = nouns.get(((idx - 1) / CATEGORIES.size()) % nouns.size());
-            String name = adjective + " " + noun + " #" + idx;
+    private static Map<String, ProductEntity> buildDeterministicProducts() {
+        var products = new LinkedHashMap<String, ProductEntity>(TOTAL_PRODUCT_COUNT);
+        for (var idx = 1; idx <= TOTAL_PRODUCT_COUNT; idx++) {
+            var sku = skuForIndex(idx);
+            // Keep SKU-HOT-001 and SKU-HOT-002 in ELECTRONICS so filtered catalog queries on ELECTRONICS always find hot items
+            var category = (idx <= 2)
+                    ? "ELECTRONICS"
+                    : CATEGORIES.get((idx - 1) % CATEGORIES.size());
+            var adjective = ADJECTIVES.get((idx - 1) % ADJECTIVES.size());
+            var nouns = CATEGORY_NOUNS.get(category);
+            var noun = nouns.get(((idx - 1) / CATEGORIES.size()) % nouns.size());
+            var name = adjective + " " + noun + " #" + idx;
 
-            boolean discontinued = idx >= DISCONTINUED_START_INDEX && idx <= DISCONTINUED_END_INDEX;
-            ProductStatus status = discontinued ? ProductStatus.DISCONTINUED : ProductStatus.ACTIVE;
-            boolean featured = !discontinued && idx <= FEATURED_PRODUCT_COUNT;
+            // Indices 201..225 (25 SKUs, including SKU-DISC-001 at 201) are DISCONTINUED with two active replacement SKUs
+            var discontinued = idx >= DISCONTINUED_START_INDEX && idx <= DISCONTINUED_END_INDEX;
+            var status = discontinued ? ProductStatus.DISCONTINUED : ProductStatus.ACTIVE;
+            // Indices 1..30 (30 SKUs, including SKU-HOT-001 and SKU-HOT-002) are featured hot-list items
+            var featured = !discontinued && idx <= FEATURED_PRODUCT_COUNT;
 
             List<String> replacementSkus = List.of();
             if (discontinued) {
-                int primaryReplacementIdx = ((idx - DISCONTINUED_START_INDEX) % FEATURED_PRODUCT_COUNT) + 1;
-                int secondaryReplacementIdx = ((idx - DISCONTINUED_START_INDEX + 8) % FEATURED_PRODUCT_COUNT) + 1;
-                replacementSkus = List.of(skuForIndex(primaryReplacementIdx), skuForIndex(secondaryReplacementIdx));
+                var primaryReplacementIdx = ((idx - DISCONTINUED_START_INDEX) % FEATURED_PRODUCT_COUNT) + 1;
+                var secondaryReplacementIdx = ((idx - DISCONTINUED_START_INDEX + 8) % FEATURED_PRODUCT_COUNT) + 1;
+                replacementSkus = List.of(
+                        skuForIndex(primaryReplacementIdx),
+                        skuForIndex(secondaryReplacementIdx));
             }
 
+            // Deterministic unit prices spanning $14.99 .. $489.99; SKU-HOT-001=$79.99, SKU-HOT-002=$129.99
             BigDecimal unitPrice;
             if (idx == 1) {
                 unitPrice = new BigDecimal("79.99");
             } else if (idx == 2) {
                 unitPrice = new BigDecimal("129.99");
             } else {
-                // Deterministic prices spanning $14.99 up to $489.99 across categories.
-                long priceCents = 1_499L + ((idx * 37L) % 475L) * 100L;
+                var priceCents = 1_499L + ((idx * 37L) % 475L) * 100L;
                 unitPrice = BigDecimal.valueOf(priceCents, 2);
             }
 
-            long weightGrams = 150L + ((idx * 125L) % 8_500L);
-            BigDecimal weightKg = BigDecimal.valueOf(weightGrams, 3);
-            int popularityScore = featured
+            var weightGrams = 150L + ((idx * 125L) % 8_500L);
+            var weightKg = BigDecimal.valueOf(weightGrams, 3);
+            var popularityScore = featured
                     ? 1_000 - (idx * 10)
                     : Math.max(10, 700 - (idx * 2));
 
-            Instant createdAt = SEED_BASE_TIMESTAMP.plusSeconds(idx * 60L);
-            String description = discontinued
+            var createdAt = SEED_BASE_TIMESTAMP.plusSeconds(idx * 60L);
+            var description = discontinued
                     ? "Discontinued model " + sku + " in " + category + "; succeeded by " + String.join(", ", replacementSkus)
                     : "Deterministic retail catalog item " + sku + " in " + category + " (" + name + ")";
 
-            ProductEntity entity = new ProductEntity(
+            products.put(sku, new ProductEntity(
                     deterministicUuid("product:" + sku),
                     sku,
                     name,
@@ -231,19 +203,18 @@ public class StoreDataSeeder {
                     featured,
                     status,
                     replacementSkus,
-                    createdAt);
-            products.put(sku, entity);
+                    createdAt));
         }
         return products;
     }
 
-    private List<InventoryItemEntity> buildDeterministicInventory(Map<String, ProductEntity> productsBySku) {
-        List<InventoryItemEntity> items = new ArrayList<>(TOTAL_PRODUCT_COUNT);
-        for (int idx = 1; idx <= TOTAL_PRODUCT_COUNT; idx++) {
-            String sku = skuForIndex(idx);
-            ProductEntity product = productsBySku.get(sku);
-            String warehouse = WAREHOUSES.get((idx - 1) % WAREHOUSES.size());
-            Instant updatedAt = product.getCreatedAt().plusSeconds(300L);
+    private static List<InventoryItemEntity> buildDeterministicInventory(Map<String, ProductEntity> productsBySku) {
+        var items = new ArrayList<InventoryItemEntity>(TOTAL_PRODUCT_COUNT);
+        for (var idx = 1; idx <= TOTAL_PRODUCT_COUNT; idx++) {
+            var sku = skuForIndex(idx);
+            var product = productsBySku.get(sku);
+            var warehouse = WAREHOUSES.get((idx - 1) % WAREHOUSES.size());
+            var updatedAt = product.getCreatedAt().plusSeconds(300L);
 
             int available;
             int reserved;
@@ -255,52 +226,52 @@ public class StoreDataSeeder {
                 reserved = idx;
                 lowStockThreshold = 25;
             } else if (idx <= FEATURED_PRODUCT_COUNT) {
-                // Featured hot items: deep stock for catalog & standard traffic
+                // Remaining featured SKUs (indices 3..30): healthy stock well above threshold
                 available = 500 + (idx * 15);
                 reserved = idx % 7;
                 lowStockThreshold = 25;
             } else if (idx <= 170) {
-                // Standard active catalog items: ample stock
+                // Standard active catalog SKUs (indices 31..170): ample stock (INVENTORY_IN_STOCK)
                 available = 80 + ((idx * 11) % 320);
                 reserved = idx % 5;
                 lowStockThreshold = 15;
             } else if (idx == 171) {
-                // SKU-LOW-001: read-only low-stock alert SKU (available <= lowStockThreshold)
+                // Canonical low-stock alert SKU (SKU-LOW-001): available (6) <= lowStockThreshold (15)
                 lowStockThreshold = 15;
                 available = 6;
                 reserved = 4;
             } else if (idx == 172) {
-                // SKU-SCARCE-001: positive stock below 50 for partial-allocation scenario
+                // Canonical scarce partial-reservation SKU (SKU-SCARCE-001): 18 units available (< typical 50-unit partial request)
                 lowStockThreshold = 25;
                 available = 18;
                 reserved = 2;
             } else if (idx <= 190) {
-                // Low-stock alert active items (available > 0 && available <= lowStockThreshold)
+                // Additional low-stock active SKUs (indices 173..190): positive stock <= threshold (INVENTORY_LOW_STOCK_ALERT)
                 lowStockThreshold = 15;
                 available = 1 + (idx % 10);
                 reserved = 4;
             } else if (idx <= 200) {
-                // Out-of-stock active items including SKU-OOS-001 (available == 0)
+                // Out-of-stock active SKUs (indices 191..200, including SKU-OOS-001 at 191): zero available stock (RESERVE_OUT_OF_STOCK / ORDER_REJECTED_INSUFFICIENT_STOCK)
                 lowStockThreshold = 10;
                 available = 0;
                 reserved = 12;
             } else if (idx <= DISCONTINUED_END_INDEX) {
-                // Discontinued items including SKU-DISC-001: zero available stock
+                // Discontinued SKUs (indices 201..225, including SKU-DISC-001): zero available inventory
                 lowStockThreshold = 5;
                 available = 0;
                 reserved = 0;
             } else if (idx <= 240) {
-                // Dedicated deep-capacity SKUs (SKU-0226..SKU-0240) for sustained integration & perf reserve/order runs
+                // High-capacity active SKUs (indices 226..240): deep stock pool for concurrent write benchmarks
                 lowStockThreshold = 50;
                 available = 100_000;
                 reserved = 0;
             } else if (idx <= 245) {
-                // Dedicated partial-allocation SKUs (SKU-0241..SKU-0245) with fixed small positive stock
+                // Extra low-stock active SKUs (indices 241..245)
                 lowStockThreshold = 10;
                 available = 4;
                 reserved = 1;
             } else {
-                // Dedicated zero-stock SKUs (SKU-0246..SKU-0250)
+                // Extra zero-stock active SKUs (indices 246..250)
                 lowStockThreshold = 10;
                 available = 0;
                 reserved = 0;
@@ -318,8 +289,9 @@ public class StoreDataSeeder {
         return items;
     }
 
-    private List<PromoCodeEntity> buildDeterministicPromoCodes() {
+    private static List<PromoCodeEntity> buildDeterministicPromoCodes() {
         return List.of(
+                // Valid active percentage coupons (QUOTE_PROMO_APPLIED)
                 new PromoCodeEntity(
                         deterministicUuid("promo:" + SEED_VALID_PROMO_CODE),
                         SEED_VALID_PROMO_CODE,
@@ -368,6 +340,7 @@ public class StoreDataSeeder {
                         ACTIVE_PROMO_EXPIRY,
                         50_000,
                         19),
+                // Valid flat-amount coupons & high-minimum spend coupon (exercises under-minimum QUOTE_PROMO_REJECTED)
                 new PromoCodeEntity(
                         deterministicUuid("promo:SAVE20"),
                         "SAVE20",
@@ -392,6 +365,7 @@ public class StoreDataSeeder {
                         ACTIVE_PROMO_EXPIRY,
                         10_000,
                         3),
+                // Expired & deactivated coupons (QUOTE_PROMO_REJECTED)
                 new PromoCodeEntity(
                         deterministicUuid("promo:" + SEED_EXPIRED_PROMO_CODE),
                         SEED_EXPIRED_PROMO_CODE,
@@ -430,53 +404,101 @@ public class StoreDataSeeder {
                         0));
     }
 
-    private List<OrderEntity> buildDeterministicSeedOrders(Map<String, ProductEntity> productsBySku) {
-        List<OrderEntity> orders = new ArrayList<>(10);
-        CustomerTier[] tiers = {
+    private static List<OrderEntity> buildDeterministicSeedOrders(Map<String, ProductEntity> productsBySku) {
+        var orders = new ArrayList<OrderEntity>(SEED_ORDER_COUNT);
+        var tiers = new CustomerTier[] {
             CustomerTier.STANDARD,
             CustomerTier.VIP,
             CustomerTier.PLATINUM
         };
 
-        for (int i = 1; i <= 10; i++) {
-            String orderId = String.format("ord-seed-%03d", i);
-            String customerId = (i == 1) ? "cust-ord-replay" : String.format("CUST-%04d", i);
-            CustomerTier tier = (i == 1) ? CustomerTier.STANDARD : tiers[(i - 1) % tiers.length];
-            boolean expedited = tier.isVipOrHigher();
-            OrderStatus status = expedited ? OrderStatus.EXPEDITED_VIP : OrderStatus.CONFIRMED;
-            String idempotencyKey = (i == 1) ? SEED_REPLAY_IDEMPOTENCY_KEY : String.format("seed-idem-%04d", i);
-            String promoCode = (i % 3 == 0) ? SEED_VALID_PROMO_CODE : null;
+        for (var i = 1; i <= SEED_ORDER_COUNT; i++) {
+            // Order #1 ("ord-seed-001") uses SEED_REPLAY_IDEMPOTENCY_KEY ("idem-seed-replay-001")
+            // with a pre-serialized OrderResponse payload to exercise ORDER_FOUND and ORDER_IDEMPOTENT_REPLAY
+            var orderId = String.format("ord-seed-%03d", i);
+            var customerId = (i == 1) ? "cust-ord-replay" : String.format("CUST-%04d", i);
+            var tier = (i == 1) ? CustomerTier.STANDARD : tiers[(i - 1) % tiers.length];
+            var expedited = tier.isVipOrHigher();
+            var status = expedited ? OrderStatus.EXPEDITED_VIP : OrderStatus.CONFIRMED;
+            var idempotencyKey = (i == 1)
+                    ? SEED_REPLAY_IDEMPOTENCY_KEY
+                    : String.format("seed-idem-%04d", i);
+            var promoCode = (i % 3 == 0) ? SEED_VALID_PROMO_CODE : null;
 
-            ProductEntity firstProduct = productsBySku.get(skuForIndex(i));
-            ProductEntity secondProduct = productsBySku.get(skuForIndex(i + 10));
+            var firstProduct = productsBySku.get(skuForIndex(i));
+            var secondProduct = productsBySku.get(skuForIndex(i + 10));
 
-            int firstQty = (i == 1) ? 1 : ((i % 3) + 1);
-            int secondQty = 1;
+            var firstQty = (i == 1) ? 1 : ((i % 3) + 1);
+            var secondQty = 1;
 
-            BigDecimal firstLineTotal = firstProduct.getUnitPrice()
+            var firstLineTotal = firstProduct.getUnitPrice()
                     .multiply(BigDecimal.valueOf(firstQty))
                     .setScale(2, RoundingMode.HALF_UP);
-            BigDecimal secondLineTotal = secondProduct.getUnitPrice()
+            var secondLineTotal = secondProduct.getUnitPrice()
                     .multiply(BigDecimal.valueOf(secondQty))
                     .setScale(2, RoundingMode.HALF_UP);
 
-            BigDecimal subtotal = (i == 1) ? firstLineTotal : firstLineTotal.add(secondLineTotal);
-            BigDecimal discountTotal = promoCode != null
+            var subtotal = (i == 1) ? firstLineTotal : firstLineTotal.add(secondLineTotal);
+            var discountTotal = promoCode != null
                     ? subtotal.multiply(new BigDecimal("0.10")).setScale(2, RoundingMode.HALF_UP)
                     : new BigDecimal("0.00");
-            BigDecimal discountedSubtotal = subtotal.subtract(discountTotal);
-            BigDecimal taxAmount = discountedSubtotal
+            var discountedSubtotal = subtotal.subtract(discountTotal);
+            var taxAmount = discountedSubtotal
                     .multiply(new BigDecimal("0.08"))
                     .setScale(2, RoundingMode.HALF_UP);
-            BigDecimal shippingFee = expedited ? new BigDecimal("0.00") : new BigDecimal("7.99");
-            BigDecimal grandTotal = discountedSubtotal.add(taxAmount).add(shippingFee);
-            int loyaltyPoints = expedited
+            var shippingFee = expedited ? new BigDecimal("0.00") : new BigDecimal("7.99");
+            var grandTotal = discountedSubtotal.add(taxAmount).add(shippingFee);
+            var loyaltyPoints = expedited
                     ? discountedSubtotal.setScale(0, RoundingMode.DOWN).intValue() * 2
                     : discountedSubtotal.setScale(0, RoundingMode.DOWN).intValue();
 
-            Instant createdAt = SEED_BASE_TIMESTAMP.plusSeconds(3_600L + (i * 120L));
+            var createdAt = SEED_BASE_TIMESTAMP.plusSeconds(3_600L + (i * 120L));
 
-            OrderEntity order = new OrderEntity(
+            var items = new ArrayList<OrderItemEntity>(2);
+            items.add(new OrderItemEntity(
+                    deterministicUuid("order-item:" + orderId + ":1"),
+                    firstProduct.getSku(),
+                    firstProduct.getName(),
+                    firstQty,
+                    firstProduct.getUnitPrice(),
+                    firstLineTotal));
+            if (i > 1) {
+                items.add(new OrderItemEntity(
+                        deterministicUuid("order-item:" + orderId + ":2"),
+                        secondProduct.getSku(),
+                        secondProduct.getName(),
+                        secondQty,
+                        secondProduct.getUnitPrice(),
+                        secondLineTotal));
+            }
+
+            var responseLines = items.stream()
+                    .sorted(Comparator.comparing(OrderItemEntity::getSku))
+                    .map(item -> new OrderLineResponse(
+                            item.getSku(),
+                            item.getProductName(),
+                            item.getQuantity(),
+                            item.getUnitPrice(),
+                            item.getLineTotal()))
+                    .toList();
+            var cachedResponsePayload = serializeOrderReplayPayload(new OrderResponse(
+                    orderId,
+                    idempotencyKey,
+                    true,
+                    customerId,
+                    tier,
+                    status,
+                    expedited,
+                    loyaltyPoints,
+                    responseLines,
+                    subtotal,
+                    discountTotal,
+                    shippingFee,
+                    taxAmount,
+                    grandTotal,
+                    createdAt));
+
+            var order = new OrderEntity(
                     orderId,
                     customerId,
                     tier,
@@ -490,28 +512,21 @@ public class StoreDataSeeder {
                     shippingFee,
                     grandTotal,
                     loyaltyPoints,
-                    null,
+                    cachedResponsePayload,
                     createdAt);
-
-            order.addItem(new OrderItemEntity(
-                    deterministicUuid("order-item:" + orderId + ":1"),
-                    firstProduct.getSku(),
-                    firstProduct.getName(),
-                    firstQty,
-                    firstProduct.getUnitPrice(),
-                    firstLineTotal));
-            if (i > 1) {
-                order.addItem(new OrderItemEntity(
-                        deterministicUuid("order-item:" + orderId + ":2"),
-                        secondProduct.getSku(),
-                        secondProduct.getName(),
-                        secondQty,
-                        secondProduct.getUnitPrice(),
-                        secondLineTotal));
+            for (var item : items) {
+                order.addItem(item);
             }
-
             orders.add(order);
         }
         return orders;
+    }
+
+    private static String serializeOrderReplayPayload(OrderResponse response) {
+        try {
+            return ContractJson.mapper().writeValueAsString(response);
+        } catch (JsonProcessingException ex) {
+            throw new IllegalStateException("Failed to serialize seed order replay payload for " + response.orderId(), ex);
+        }
     }
 }

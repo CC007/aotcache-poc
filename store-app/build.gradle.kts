@@ -21,6 +21,7 @@ dependencies {
     testImplementation(platform(libs.spring.boot.dependencies))
 
     implementation(project(":api-contract"))
+    implementation(project(":store-persistence"))
 
     implementation(libs.spring.boot.starter.web)
     implementation(libs.spring.boot.starter.validation)
@@ -45,21 +46,9 @@ artifacts {
     add(bootJarArtifact.name, bootJarTask)
 }
 
-val defaultStoreDbDir = layout.buildDirectory.dir("data/store-db")
-
-val prepareStoreDb = tasks.register<JavaExec>("prepareStoreDb") {
-    group = "application"
-    description = "Wipes and deterministically seeds the file-backed store database prior to running store-app."
-    classpath = sourceSets.main.get().runtimeClasspath
-    mainClass = "com.example.aotcache.store.seed.StoreDatabasePreparer"
-    javaLauncher = javaToolchains.launcherFor(java.toolchain)
-    argumentProviders.add(CommandLineArgumentProvider {
-        listOf("--store.db.dir=${defaultStoreDbDir.get().asFile.absolutePath}")
-    })
-}
+val defaultStoreDbDir = rootProject.layout.buildDirectory.dir("data/store-db")
 
 tasks.named<BootRun>("bootRun") {
-    dependsOn(prepareStoreDb)
     argumentProviders.add(CommandLineArgumentProvider {
         listOf("--store.db.dir=${defaultStoreDbDir.get().asFile.absolutePath}")
     })
