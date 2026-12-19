@@ -444,7 +444,11 @@ public class OrderService {
         }
 
         if (tier.isVipOrHigher()) {
+<<<<<<< HEAD
             var tierRate = tier == PLATINUM
+=======
+            var tierRate = tier == CustomerTier.PLATINUM
+>>>>>>> dc85212 (Use targeted static imports for endpoint, header, and pricing constants in Orders web and service classes)
                     ? PLATINUM_DISCOUNT_RATE
                     : VIP_DISCOUNT_RATE;
             return scaleMoney(subtotal.multiply(tierRate));
