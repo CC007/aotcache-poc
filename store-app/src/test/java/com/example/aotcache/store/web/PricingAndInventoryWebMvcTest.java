@@ -40,6 +40,7 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
@@ -227,7 +228,7 @@ class PricingAndInventoryWebMvcTest {
     private static PriceQuoteResponse sampleQuote(
             ExecutionBranch branch,
             CustomerTier tier,
-            String promoCode) {
+            @Nullable String promoCode) {
         return new PriceQuoteResponse(
                 "cust-1",
                 tier,
