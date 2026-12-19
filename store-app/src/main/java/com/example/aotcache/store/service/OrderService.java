@@ -93,14 +93,15 @@ public class OrderService {
             OrderRepository orderRepository,
             ProductRepository productRepository,
             InventoryRepository inventoryRepository,
-            PromoCodeRepository promoCodeRepository) {
+            PromoCodeRepository promoCodeRepository,
+            Clock clock) {
         this(
                 orderRepository,
                 productRepository,
                 inventoryRepository,
                 promoCodeRepository,
                 ContractJson.mapper(),
-                Clock.systemUTC());
+                clock);
     }
 
     public OrderService(
