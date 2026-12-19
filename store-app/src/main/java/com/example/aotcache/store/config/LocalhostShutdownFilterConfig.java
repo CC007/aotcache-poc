@@ -26,14 +26,14 @@ public class LocalhostShutdownFilterConfig {
 
     @Bean
     public FilterRegistrationBean<OncePerRequestFilter> localhostActuatorShutdownFilter() {
-        FilterRegistrationBean<OncePerRequestFilter> registration = new FilterRegistrationBean<>();
+        var registration = new FilterRegistrationBean<OncePerRequestFilter>();
         registration.setFilter(new OncePerRequestFilter() {
             @Override
             protected void doFilterInternal(
                     HttpServletRequest request,
                     HttpServletResponse response,
                     FilterChain filterChain) throws ServletException, IOException {
-                String path = request.getRequestURI();
+                var path = request.getRequestURI();
                 if (path != null
                         && (path.equals(ApiPaths.ACTUATOR_SHUTDOWN)
                                 || path.endsWith(ApiPaths.ACTUATOR_SHUTDOWN))) {
