@@ -6,6 +6,7 @@ import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.context.annotation.Configuration;
 
+import static com.example.aotcache.store.config.StoreDatabaseProperties.DEFAULT_DIR;
 import static org.assertj.core.api.Assertions.assertThat;
 
 class StoreDatabasePropertiesTest {
@@ -19,16 +20,16 @@ class StoreDatabasePropertiesTest {
 
         contextRunner.run(context -> {
             var props = context.getBean(StoreDatabaseProperties.class);
-            assertThat(props.dir()).isEqualTo(StoreDatabaseProperties.DEFAULT_DIR);
+            assertThat(props.dir()).isEqualTo(DEFAULT_DIR);
             assertThat(props.resolveDirectory())
-                    .isEqualTo(Path.of(StoreDatabaseProperties.DEFAULT_DIR).toAbsolutePath().normalize());
+                    .isEqualTo(Path.of(DEFAULT_DIR).toAbsolutePath().normalize());
         });
 
         contextRunner
                 .withPropertyValues("store.db.dir=   ")
                 .run(context -> {
                     var props = context.getBean(StoreDatabaseProperties.class);
-                    assertThat(props.dir()).isEqualTo(StoreDatabaseProperties.DEFAULT_DIR);
+                    assertThat(props.dir()).isEqualTo(DEFAULT_DIR);
                 });
     }
 

@@ -73,13 +73,13 @@ class StoreJpaRepositoriesSliceTest {
         assertThat(OrderTotals.class.isAnnotationPresent(Embeddable.class)).isTrue();
         assertThat(ProductCatalogProjection.class.isRecord()).isTrue();
 
-        for (Class<?> entityType : List.of(
+        for (var entityType : List.of(
                 ProductEntity.class,
                 InventoryItemEntity.class,
                 PromoCodeEntity.class,
                 OrderEntity.class,
                 OrderItemEntity.class)) {
-            List<String> publicSetters = Arrays.stream(entityType.getMethods())
+            var publicSetters = Arrays.stream(entityType.getMethods())
                     .map(Method::getName)
                     .filter(name -> name.startsWith("set"))
                     .toList();
@@ -91,9 +91,9 @@ class StoreJpaRepositoriesSliceTest {
 
     @Test
     void persistsAndQueriesProductInventoryPromoOrderTotalsAndRecordProjections() {
-        Instant now = Instant.parse("2026-01-10T10:00:00Z");
+        var now = Instant.parse("2026-01-10T10:00:00Z");
 
-        ProductEntity activeProduct = new ProductEntity(
+        var activeProduct = new ProductEntity(
                 UUID.randomUUID().toString(),
                 "SKU-SLICE-001",
                 "Slice Test Keyboard",
@@ -106,7 +106,7 @@ class StoreJpaRepositoriesSliceTest {
                 ProductStatus.ACTIVE,
                 List.of(),
                 now);
-        ProductEntity secondaryFeatured = new ProductEntity(
+        var secondaryFeatured = new ProductEntity(
                 UUID.randomUUID().toString(),
                 "SKU-SLICE-002",
                 "Slice Test Mouse",
@@ -119,7 +119,7 @@ class StoreJpaRepositoriesSliceTest {
                 ProductStatus.ACTIVE,
                 List.of(),
                 now);
-        ProductEntity discontinuedProduct = new ProductEntity(
+        var discontinuedProduct = new ProductEntity(
                 UUID.randomUUID().toString(),
                 "SKU-SLICE-DISC",
                 "Legacy Keyboard",
@@ -134,7 +134,7 @@ class StoreJpaRepositoriesSliceTest {
                 now);
         productRepository.saveAllAndFlush(List.of(activeProduct, secondaryFeatured, discontinuedProduct));
 
-        InventoryItemEntity stockItem = new InventoryItemEntity(
+        var stockItem = new InventoryItemEntity(
                 UUID.randomUUID().toString(),
                 "SKU-SLICE-001",
                 42,
@@ -144,7 +144,7 @@ class StoreJpaRepositoriesSliceTest {
                 now);
         inventoryRepository.saveAndFlush(stockItem);
 
-        PromoCodeEntity promo = new PromoCodeEntity(
+        var promo = new PromoCodeEntity(
                 UUID.randomUUID().toString(),
                 "SLICE15",
                 "15% slice test coupon",
@@ -158,13 +158,13 @@ class StoreJpaRepositoriesSliceTest {
                 0);
         promoCodeRepository.saveAndFlush(promo);
 
-        OrderTotals totals = new OrderTotals(
+        var totals = new OrderTotals(
                 new BigDecimal("149.99"),
                 new BigDecimal("22.50"),
                 new BigDecimal("10.20"),
                 new BigDecimal("0.00"),
                 new BigDecimal("137.69"));
-        OrderEntity order = new OrderEntity(
+        var order = new OrderEntity(
                 "ORD-SLICE-001",
                 "CUST-SLICE-01",
                 CustomerTier.VIP,
@@ -187,8 +187,7 @@ class StoreJpaRepositoriesSliceTest {
 
         entityManager.clear();
 
-        List<ProductCatalogProjection> featuredProjections =
-                productRepository.findFeaturedCatalogProjections(ProductStatus.ACTIVE);
+        var featuredProjections = productRepository.findFeaturedCatalogProjections(ProductStatus.ACTIVE);
         assertThat(featuredProjections).hasSize(2);
         assertThat(featuredProjections.getFirst().sku()).isEqualTo("SKU-SLICE-001");
         assertThat(featuredProjections.getFirst().availableQuantity()).isEqualTo(42);
@@ -196,11 +195,11 @@ class StoreJpaRepositoriesSliceTest {
         assertThat(featuredProjections.get(1).sku()).isEqualTo("SKU-SLICE-002");
         assertThat(featuredProjections.get(1).availableQuantity()).isZero();
 
-        ProductEntity loadedDiscontinued = productRepository.findBySku("SKU-SLICE-DISC").orElseThrow();
+        var loadedDiscontinued = productRepository.findBySku("SKU-SLICE-DISC").orElseThrow();
         assertThat(loadedDiscontinued.getReplacementSkus()).containsExactly("SKU-SLICE-001");
         assertThat(promoCodeRepository.findByCodeIgnoreCase("slice15")).isPresent();
 
-        OrderEntity loadedOrder = orderRepository.findWithItemsById("ORD-SLICE-001").orElseThrow();
+        var loadedOrder = orderRepository.findWithItemsById("ORD-SLICE-001").orElseThrow();
         assertThat(loadedOrder.getTotals()).isEqualTo(totals);
         assertThat(loadedOrder.getGrandTotal()).isEqualByComparingTo("137.69");
         assertThat(loadedOrder.getItems()).hasSize(1);
@@ -210,8 +209,8 @@ class StoreJpaRepositoriesSliceTest {
 
     @Test
     void enforcesVersionOptimisticLockingOnInventoryItemEntity() {
-        Instant now = Instant.parse("2026-01-10T10:00:00Z");
-        InventoryItemEntity initial = new InventoryItemEntity(
+        var now = Instant.parse("2026-01-10T10:00:00Z");
+        var initial = new InventoryItemEntity(
                 UUID.randomUUID().toString(),
                 "SKU-LOCK-001",
                 20,
@@ -222,14 +221,14 @@ class StoreJpaRepositoriesSliceTest {
         inventoryRepository.saveAndFlush(initial);
         entityManager.clear();
 
-        InventoryItemEntity readerOne = inventoryRepository.findBySku("SKU-LOCK-001").orElseThrow();
+        var readerOne = inventoryRepository.findBySku("SKU-LOCK-001").orElseThrow();
         entityManager.detach(readerOne);
 
-        InventoryItemEntity readerTwo = inventoryRepository.findBySku("SKU-LOCK-001").orElseThrow();
+        var readerTwo = inventoryRepository.findBySku("SKU-LOCK-001").orElseThrow();
         entityManager.detach(readerTwo);
 
         readerOne.reserveUpTo(4, false, now.plusSeconds(5));
-        InventoryItemEntity committed = inventoryRepository.saveAndFlush(readerOne);
+        var committed = inventoryRepository.saveAndFlush(readerOne);
         assertThat(committed.getVersion()).isGreaterThan(readerTwo.getVersion());
 
         readerTwo.reserveUpTo(3, false, now.plusSeconds(10));
