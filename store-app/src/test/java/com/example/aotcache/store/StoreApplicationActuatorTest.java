@@ -1,5 +1,6 @@
 package com.example.aotcache.store;
 
+import com.example.aotcache.store.repository.ProductRepository;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.actuate.context.ShutdownEndpoint;
@@ -25,8 +26,12 @@ class StoreApplicationActuatorTest {
     @Autowired
     private ApplicationContext applicationContext;
 
+    @Autowired
+    private ProductRepository productRepository;
+
     @Test
     void exposesActuatorHealthAndConfiguresShutdownEndpoint() {
+        assertThat(productRepository.count()).isZero();
         ResponseEntity<String> healthResponse = restTemplate.getForEntity("/actuator/health", String.class);
         assertThat(healthResponse.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(healthResponse.getBody()).contains("\"status\":\"UP\"");
