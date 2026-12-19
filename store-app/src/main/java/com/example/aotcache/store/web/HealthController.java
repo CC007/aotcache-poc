@@ -23,8 +23,8 @@ public class HealthController {
 
     @GetMapping(ApiPaths.HEALTH)
     public ResponseEntity<HealthMetadataResponse> health() {
-        HealthMetadataResponse metadata = healthService.checkHealth();
-        HttpStatus status = "UP".equals(metadata.status()) ? HttpStatus.OK : HttpStatus.SERVICE_UNAVAILABLE;
+        var metadata = healthService.checkHealth();
+        var status = "UP".equals(metadata.status()) ? HttpStatus.OK : HttpStatus.SERVICE_UNAVAILABLE;
         return ResponseEntity.status(status).body(metadata);
     }
 }
