@@ -30,6 +30,8 @@ import static com.example.aotcache.store.support.StoreTestFixtures.SEED_SCARCE_R
 import static com.example.aotcache.store.support.StoreTestFixtures.SEED_SECONDARY_ACTIVE_SKU;
 import static com.example.aotcache.store.support.StoreTestFixtures.SEED_VALID_PROMO_CODE;
 import static com.example.aotcache.store.support.StoreTestFixtures.seedAllStoreFixtures;
+import static com.example.aotcache.store.web.OrderController.ORDER_FOUND_BRANCH;
+import static com.example.aotcache.store.web.OrderController.ORDER_NOT_FOUND_BRANCH;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.example.aotcache.contract.ApiErrorResponse;
@@ -139,11 +141,11 @@ class OrderControllerIntegrationTest {
         var afterStdInv = inventoryRepository.findBySku(stdSku).orElseThrow();
         assertThat(afterStdInv.getAvailableQuantity()).isEqualTo(initialStdAvailable - 2);
 
-        // GET /api/orders/{orderId} -> 200 OK found
+        // GET /api/orders/{orderId} -> 200 OK (ORDER_FOUND)
         var fetchedStd = restTemplate.getForEntity(orderById(stdBody.orderId()), OrderResponse.class);
         assertThat(fetchedStd.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(fetchedStd.getHeaders().getFirst(EXECUTION_BRANCH))
-                .isEqualTo(ORDER_CREATED_STANDARD.headerValue());
+                .isEqualTo(ORDER_FOUND_BRANCH);
         assertThat(fetchedStd.getBody()).isNotNull();
         assertThat(fetchedStd.getBody().orderId()).isEqualTo(stdBody.orderId());
         assertThat(fetchedStd.getBody().grandTotal()).isEqualByComparingTo(stdBody.grandTotal());
@@ -176,16 +178,16 @@ class OrderControllerIntegrationTest {
         assertThat(inventoryRepository.findBySku(vipSku).orElseThrow().getAvailableQuantity())
                 .isEqualTo(initialVipAvailable - 3);
 
-        // GET /api/orders/{orderId} on expedited order and seeded orders
+        // GET /api/orders/{orderId} on expedited order and seeded orders -> 200 OK (ORDER_FOUND)
         var fetchedVip = restTemplate.getForEntity(orderById(vipBody.orderId()), OrderResponse.class);
         assertThat(fetchedVip.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(fetchedVip.getHeaders().getFirst(EXECUTION_BRANCH))
-                .isEqualTo(ORDER_CREATED_EXPEDITED_VIP.headerValue());
+                .isEqualTo(ORDER_FOUND_BRANCH);
 
         var seedOrderOneResp = restTemplate.getForEntity(orderById(SEED_ORDER_ID), OrderResponse.class);
         assertThat(seedOrderOneResp.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(seedOrderOneResp.getHeaders().getFirst(EXECUTION_BRANCH))
-                .isEqualTo(ORDER_CREATED_STANDARD.headerValue());
+                .isEqualTo(ORDER_FOUND_BRANCH);
         assertThat(seedOrderOneResp.getBody()).isNotNull();
         assertThat(seedOrderOneResp.getBody().orderId()).isEqualTo(SEED_ORDER_ID);
         assertThat(seedOrderOneResp.getBody().lines()).hasSize(1);
@@ -194,20 +196,22 @@ class OrderControllerIntegrationTest {
             var seedOrderId = String.format("ord-seed-%03d", i);
             var seededResp = restTemplate.getForEntity(orderById(seedOrderId), OrderResponse.class);
             assertThat(seededResp.getStatusCode()).isEqualTo(HttpStatus.OK);
-            assertThat(seededResp.getHeaders().getFirst(EXECUTION_BRANCH)).isNotBlank();
+            assertThat(seededResp.getHeaders().getFirst(EXECUTION_BRANCH))
+                    .isEqualTo(ORDER_FOUND_BRANCH);
             assertThat(seededResp.getBody()).isNotNull();
             assertThat(seededResp.getBody().orderId()).isEqualTo(seedOrderId);
             assertThat(seededResp.getBody().lines()).hasSize(2);
         }
 
-        // GET /api/orders/{orderId} -> 404 Not Found
+        // GET /api/orders/{orderId} -> 404 Not Found (ORDER_NOT_FOUND)
         var missingResp = restTemplate.getForEntity(orderById(SEED_MISSING_ORDER_ID), ApiErrorResponse.class);
         assertThat(missingResp.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
         assertThat(missingResp.getHeaders().getFirst(EXECUTION_BRANCH))
-                .isEqualTo(ORDER_VALIDATION_ERROR.headerValue());
+                .isEqualTo(ORDER_NOT_FOUND_BRANCH);
         assertThat(missingResp.getBody()).isNotNull();
         assertThat(missingResp.getBody().status()).isEqualTo(404);
-        assertThat(missingResp.getBody().errorCode()).isEqualTo("ORDER_NOT_FOUND");
+        assertThat(missingResp.getBody().errorCode()).isEqualTo(ORDER_NOT_FOUND_BRANCH);
+        assertThat(missingResp.getBody().branch()).isNull();
         assertThat(missingResp.getBody().details())
                 .containsEntry("orderId", SEED_MISSING_ORDER_ID);
     }
@@ -359,7 +363,63 @@ class OrderControllerIntegrationTest {
         assertThat(badTokenResp.getBody().errorCode()).isEqualTo("INVALID_PAYMENT_TOKEN");
         assertThat(badTokenResp.getBody().branch()).isEqualTo(ORDER_VALIDATION_ERROR);
 
-        // 3. Malformed JSON -> HttpMessageNotReadableException -> 400 ORDER_VALIDATION_ERROR
+        // 3. Blank or oversized Idempotency-Key header -> 400 ORDER_VALIDATION_ERROR
+        var validOrderPayload = new CreateOrderRequest(
+                "cust-val-idem",
+                STANDARD,
+                null,
+                "tok_valid_idem_1",
+                false,
+                List.of(new OrderItemRequest(SEED_ACTIVE_SKU, 1)));
+        var blankIdemResp = postOrder(validOrderPayload, "   ", ApiErrorResponse.class);
+        assertThat(blankIdemResp.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(blankIdemResp.getHeaders().getFirst(EXECUTION_BRANCH))
+                .isEqualTo(ORDER_VALIDATION_ERROR.headerValue());
+        assertThat(blankIdemResp.getBody()).isNotNull();
+        assertThat(blankIdemResp.getBody().errorCode()).isEqualTo("INVALID_IDEMPOTENCY_KEY");
+        assertThat(blankIdemResp.getBody().branch()).isEqualTo(ORDER_VALIDATION_ERROR);
+
+        var oversizedIdemResp = postOrder(validOrderPayload, "k".repeat(129), ApiErrorResponse.class);
+        assertThat(oversizedIdemResp.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(oversizedIdemResp.getHeaders().getFirst(EXECUTION_BRANCH))
+                .isEqualTo(ORDER_VALIDATION_ERROR.headerValue());
+        assertThat(oversizedIdemResp.getBody()).isNotNull();
+        assertThat(oversizedIdemResp.getBody().errorCode()).isEqualTo("INVALID_IDEMPOTENCY_KEY");
+
+        // 4. Unknown or discontinued SKU -> 400 ORDER_VALIDATION_ERROR
+        var unknownSkuResp = postOrder(
+                new CreateOrderRequest(
+                        "cust-val-sku",
+                        STANDARD,
+                        null,
+                        "tok_valid_sku_1",
+                        false,
+                        List.of(new OrderItemRequest("SKU-UNKNOWN-999", 1))),
+                "idem-unknown-sku-1",
+                ApiErrorResponse.class);
+        assertThat(unknownSkuResp.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(unknownSkuResp.getHeaders().getFirst(EXECUTION_BRANCH))
+                .isEqualTo(ORDER_VALIDATION_ERROR.headerValue());
+        assertThat(unknownSkuResp.getBody()).isNotNull();
+        assertThat(unknownSkuResp.getBody().errorCode()).isEqualTo("INVALID_SKU");
+
+        var discontinuedSkuResp = postOrder(
+                new CreateOrderRequest(
+                        "cust-val-disc",
+                        STANDARD,
+                        null,
+                        "tok_valid_disc_1",
+                        false,
+                        List.of(new OrderItemRequest(SEED_DISCONTINUED_SKU, 1))),
+                "idem-disc-sku-1",
+                ApiErrorResponse.class);
+        assertThat(discontinuedSkuResp.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(discontinuedSkuResp.getHeaders().getFirst(EXECUTION_BRANCH))
+                .isEqualTo(ORDER_VALIDATION_ERROR.headerValue());
+        assertThat(discontinuedSkuResp.getBody()).isNotNull();
+        assertThat(discontinuedSkuResp.getBody().errorCode()).isEqualTo("DISCONTINUED_SKU");
+
+        // 5. Malformed JSON -> HttpMessageNotReadableException -> 400 ORDER_VALIDATION_ERROR
         var rawHeaders = new HttpHeaders();
         rawHeaders.setContentType(MediaType.APPLICATION_JSON);
         var malformedJsonResp = restTemplate.exchange(
