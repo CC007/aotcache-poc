@@ -104,10 +104,9 @@ class OrderControllerIntegrationTest {
     }
 
     @Test
-    void postOrdersStandardAndExpeditedVipPersistOrdersDeductInventoryAndSupportGetLookup() {
+    void postOrdersStandardBranchPersistsOrderDeductsInventoryAndSupportsOrderLookup() {
         var stdSku = "SKU-0226";
-        var beforeStdInv = inventoryRepository.findBySku(stdSku).orElseThrow();
-        var initialStdAvailable = beforeStdInv.getAvailableQuantity();
+        var initialStdAvailable = inventoryRepository.findBySku(stdSku).orElseThrow().getAvailableQuantity();
         var stdProduct = productRepository.findBySku(stdSku).orElseThrow();
 
         var stdRequest = new CreateOrderRequest(
@@ -137,11 +136,9 @@ class OrderControllerIntegrationTest {
                 .multiply(BigDecimal.valueOf(2))
                 .setScale(2, RoundingMode.HALF_UP);
         assertThat(stdBody.subtotal()).isEqualByComparingTo(expectedStdSubtotal);
+        assertThat(inventoryRepository.findBySku(stdSku).orElseThrow().getAvailableQuantity())
+                .isEqualTo(initialStdAvailable - 2);
 
-        var afterStdInv = inventoryRepository.findBySku(stdSku).orElseThrow();
-        assertThat(afterStdInv.getAvailableQuantity()).isEqualTo(initialStdAvailable - 2);
-
-        // GET /api/orders/{orderId} -> 200 OK (ORDER_FOUND)
         var fetchedStd = restTemplate.getForEntity(orderById(stdBody.orderId()), OrderResponse.class);
         assertThat(fetchedStd.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(fetchedStd.getHeaders().getFirst(EXECUTION_BRANCH))
@@ -150,8 +147,10 @@ class OrderControllerIntegrationTest {
         assertThat(fetchedStd.getBody().orderId()).isEqualTo(stdBody.orderId());
         assertThat(fetchedStd.getBody().grandTotal()).isEqualByComparingTo(stdBody.grandTotal());
         assertThat(fetchedStd.getBody().lines()).hasSize(1);
+    }
 
-        // Expedited VIP order -> 201 Created with ORDER_CREATED_EXPEDITED_VIP and loyalty points
+    @Test
+    void postOrdersExpeditedVipBranchPersistsPriorityOrderWithFreeShippingAndLoyaltyPoints() {
         var vipSku = "SKU-0227";
         var initialVipAvailable = inventoryRepository.findBySku(vipSku).orElseThrow().getAvailableQuantity();
         var vipRequest = new CreateOrderRequest(
@@ -178,12 +177,14 @@ class OrderControllerIntegrationTest {
         assertThat(inventoryRepository.findBySku(vipSku).orElseThrow().getAvailableQuantity())
                 .isEqualTo(initialVipAvailable - 3);
 
-        // GET /api/orders/{orderId} on expedited order and seeded orders -> 200 OK (ORDER_FOUND)
         var fetchedVip = restTemplate.getForEntity(orderById(vipBody.orderId()), OrderResponse.class);
         assertThat(fetchedVip.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(fetchedVip.getHeaders().getFirst(EXECUTION_BRANCH))
                 .isEqualTo(ORDER_FOUND_BRANCH);
+    }
 
+    @Test
+    void getOrderByIdEmitsOrderFoundForSeededOrdersAndOrderNotFoundForUnknownOrderId() {
         var seedOrderOneResp = restTemplate.getForEntity(orderById(SEED_ORDER_ID), OrderResponse.class);
         assertThat(seedOrderOneResp.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(seedOrderOneResp.getHeaders().getFirst(EXECUTION_BRANCH))
@@ -203,7 +204,6 @@ class OrderControllerIntegrationTest {
             assertThat(seededResp.getBody().lines()).hasSize(2);
         }
 
-        // GET /api/orders/{orderId} -> 404 Not Found (ORDER_NOT_FOUND)
         var missingResp = restTemplate.getForEntity(orderById(SEED_MISSING_ORDER_ID), ApiErrorResponse.class);
         assertThat(missingResp.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
         assertThat(missingResp.getHeaders().getFirst(EXECUTION_BRANCH))
@@ -230,7 +230,6 @@ class OrderControllerIntegrationTest {
                 false,
                 List.of(new OrderItemRequest(sku, 4)));
 
-        // First call -> 201 Created (ORDER_CREATED_STANDARD)
         var initialResp = postOrder(request, "idem-dedup-key-777", OrderResponse.class);
         assertThat(initialResp.getStatusCode()).isEqualTo(HttpStatus.CREATED);
         assertThat(initialResp.getHeaders().getFirst(EXECUTION_BRANCH))
@@ -242,7 +241,6 @@ class OrderControllerIntegrationTest {
         assertThat(stockAfterFirst).isEqualTo(stockBeforeFirst - 4);
         assertThat(orderRepository.count()).isEqualTo(orderCountBeforeFirst + 1);
 
-        // Second call with identical Idempotency-Key -> 200 OK (ORDER_IDEMPOTENT_REPLAY)
         var replayResp = postOrder(request, "idem-dedup-key-777", OrderResponse.class);
         assertThat(replayResp.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(replayResp.getHeaders().getFirst(EXECUTION_BRANCH))
@@ -252,12 +250,10 @@ class OrderControllerIntegrationTest {
         assertThat(replayResp.getBody().idempotentReplay()).isTrue();
         assertThat(replayResp.getBody().grandTotal()).isEqualByComparingTo(initialResp.getBody().grandTotal());
 
-        // Verify inventory was NOT double-deducted and no extra order row was inserted
         var stockAfterReplay = inventoryRepository.findBySku(sku).orElseThrow().getAvailableQuantity();
         assertThat(stockAfterReplay).isEqualTo(stockAfterFirst);
         assertThat(orderRepository.count()).isEqualTo(orderCountBeforeFirst + 1);
 
-        // Even if retry carries empty/invalid payload fields, stored Idempotency-Key snapshot replays cleanly
         var replayEvenWithInvalidPayload = postOrder(
                 new CreateOrderRequest("", STANDARD, null, "", false, List.of()),
                 "idem-dedup-key-777",
@@ -268,8 +264,10 @@ class OrderControllerIntegrationTest {
         assertThat(replayEvenWithInvalidPayload.getBody()).isNotNull();
         assertThat(replayEvenWithInvalidPayload.getBody().orderId()).isEqualTo(initialResp.getBody().orderId());
         assertThat(replayEvenWithInvalidPayload.getBody().idempotentReplay()).isTrue();
+    }
 
-        // Also verify pre-seeded canonical replay key (SEED_REPLAY_IDEMPOTENCY_KEY)
+    @Test
+    void preSeededIdempotencyKeyReturnsCachedSnapshotWithoutMutatingInventory() {
         var seedActiveStockBefore = inventoryRepository.findBySku(SEED_ACTIVE_SKU)
                 .orElseThrow()
                 .getAvailableQuantity();
@@ -283,6 +281,7 @@ class OrderControllerIntegrationTest {
                         List.of(new OrderItemRequest(SEED_ACTIVE_SKU, 1))),
                 SEED_REPLAY_IDEMPOTENCY_KEY,
                 OrderResponse.class);
+
         assertThat(seededReplayResp.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(seededReplayResp.getHeaders().getFirst(EXECUTION_BRANCH))
                 .isEqualTo(ORDER_IDEMPOTENT_REPLAY.headerValue());
@@ -327,7 +326,6 @@ class OrderControllerIntegrationTest {
         assertThat(conflictResp.getBody().branch()).isEqualTo(ORDER_REJECTED_INSUFFICIENT_STOCK);
         assertThat(conflictResp.getBody().details()).containsEntry("sku", exhaustedSecondSku);
 
-        // Assert transaction rolled back: earlier item stock & version untouched, and no order/idempotency record saved
         var firstAfter = inventoryRepository.findBySku(stockedFirstSku).orElseThrow();
         assertThat(firstAfter.getAvailableQuantity())
                 .as("Earlier item stock deduction must be rolled back when subsequent item fails stock check")
@@ -338,8 +336,7 @@ class OrderControllerIntegrationTest {
     }
 
     @Test
-    void postOrdersValidationErrorsViaBeanValidationMalformedJsonAndServiceInvariantsEmit400AndBranchHeader() {
-        // 1. Spring @Valid MethodArgumentNotValidException (blank customerId, blank paymentToken, non-positive quantity)
+    void postOrdersBeanValidationAndMalformedJsonEmit400OrderValidationErrorBranch() {
         var invalidBeanValRequest = new CreateOrderRequest(
                 "   ",
                 STANDARD,
@@ -358,7 +355,22 @@ class OrderControllerIntegrationTest {
         assertThat(beanValResp.getBody().details())
                 .containsKeys("customerId", "paymentToken", "items[0].quantity");
 
-        // 2. Service-level payment token invariant check -> 400 ORDER_VALIDATION_ERROR
+        var rawHeaders = new HttpHeaders();
+        rawHeaders.setContentType(MediaType.APPLICATION_JSON);
+        var malformedJsonResp = restTemplate.exchange(
+                ORDERS,
+                HttpMethod.POST,
+                new HttpEntity<>("{\"customerId\": \"cust-1\", \"items\": [BROKEN_JSON", rawHeaders),
+                ApiErrorResponse.class);
+        assertThat(malformedJsonResp.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(malformedJsonResp.getHeaders().getFirst(EXECUTION_BRANCH))
+                .isEqualTo(ORDER_VALIDATION_ERROR.headerValue());
+        assertThat(malformedJsonResp.getBody()).isNotNull();
+        assertThat(malformedJsonResp.getBody().branch()).isEqualTo(ORDER_VALIDATION_ERROR);
+    }
+
+    @Test
+    void postOrdersInvalidIdempotencyHeaderPaymentTokenOrSkuEmit400OrderValidationErrorBranch() {
         var badTokenRequest = new CreateOrderRequest(
                 "cust-val-2",
                 STANDARD,
@@ -375,7 +387,6 @@ class OrderControllerIntegrationTest {
         assertThat(badTokenResp.getBody().errorCode()).isEqualTo("INVALID_PAYMENT_TOKEN");
         assertThat(badTokenResp.getBody().branch()).isEqualTo(ORDER_VALIDATION_ERROR);
 
-        // 3. Blank or oversized Idempotency-Key header -> 400 ORDER_VALIDATION_ERROR
         var validOrderPayload = new CreateOrderRequest(
                 "cust-val-idem",
                 STANDARD,
@@ -398,7 +409,6 @@ class OrderControllerIntegrationTest {
         assertThat(oversizedIdemResp.getBody()).isNotNull();
         assertThat(oversizedIdemResp.getBody().errorCode()).isEqualTo("INVALID_IDEMPOTENCY_KEY");
 
-        // 4. Unknown or discontinued SKU -> 400 ORDER_VALIDATION_ERROR
         var unknownSkuResp = postOrder(
                 new CreateOrderRequest(
                         "cust-val-sku",
@@ -430,27 +440,12 @@ class OrderControllerIntegrationTest {
                 .isEqualTo(ORDER_VALIDATION_ERROR.headerValue());
         assertThat(discontinuedSkuResp.getBody()).isNotNull();
         assertThat(discontinuedSkuResp.getBody().errorCode()).isEqualTo("DISCONTINUED_SKU");
-
-        // 5. Malformed JSON -> HttpMessageNotReadableException -> 400 ORDER_VALIDATION_ERROR
-        var rawHeaders = new HttpHeaders();
-        rawHeaders.setContentType(MediaType.APPLICATION_JSON);
-        var malformedJsonResp = restTemplate.exchange(
-                ORDERS,
-                HttpMethod.POST,
-                new HttpEntity<>("{\"customerId\": \"cust-1\", \"items\": [BROKEN_JSON", rawHeaders),
-                ApiErrorResponse.class);
-        assertThat(malformedJsonResp.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
-        assertThat(malformedJsonResp.getHeaders().getFirst(EXECUTION_BRANCH))
-                .isEqualTo(ORDER_VALIDATION_ERROR.headerValue());
-        assertThat(malformedJsonResp.getBody()).isNotNull();
-        assertThat(malformedJsonResp.getBody().branch()).isEqualTo(ORDER_VALIDATION_ERROR);
     }
 
     @Test
     void storeAppExercisesAll20ArchitecturalExecutionBranchesEndToEnd() {
         var observedBranches = EnumSet.noneOf(ExecutionBranch.class);
 
-        // --- Catalog (5) ---
         recordBranch(observedBranches, restTemplate.getForEntity(PRODUCTS, CatalogPageResponse.class));
         recordBranch(observedBranches, restTemplate.getForEntity(
                 PRODUCTS + "?category=ELECTRONICS&minPrice=25.00&maxPrice=500.00&sort=PRICE_ASC",
@@ -462,7 +457,6 @@ class OrderControllerIntegrationTest {
         recordBranch(observedBranches, restTemplate.getForEntity(
                 productBySku("SKU-MISSING-999"), ApiErrorResponse.class));
 
-        // --- Pricing (5) ---
         recordBranch(observedBranches, restTemplate.postForEntity(
                 PRICING_QUOTE,
                 new PriceQuoteRequest(
@@ -504,7 +498,6 @@ class OrderControllerIntegrationTest {
                         List.of(new QuoteItemRequest(SEED_ACTIVE_SKU, 1))),
                 ApiErrorResponse.class));
 
-        // --- Inventory (5) ---
         recordBranch(observedBranches, restTemplate.getForEntity(
                 inventoryBySku(SEED_ACTIVE_SKU), InventoryStatusResponse.class));
         recordBranch(observedBranches, restTemplate.getForEntity(
@@ -522,7 +515,6 @@ class OrderControllerIntegrationTest {
                 new InventoryReserveRequest(SEED_OUT_OF_STOCK_SKU, 2, false, "cust-oos-0"),
                 ApiErrorResponse.class));
 
-        // --- Orders (5) ---
         recordBranch(observedBranches, postOrder(
                 new CreateOrderRequest(
                         "cust-ord-std-0",

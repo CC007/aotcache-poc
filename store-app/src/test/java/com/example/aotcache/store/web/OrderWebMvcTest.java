@@ -54,6 +54,16 @@ class OrderWebMvcTest {
 
     private static final Instant FIXED_INSTANT = Instant.parse("2026-06-15T12:00:00Z");
 
+    private static final String VALID_STANDARD_ORDER_JSON = """
+            {
+              "customerId": "cust-1",
+              "customerTier": "STANDARD",
+              "paymentToken": "tok_valid_1",
+              "expeditedShipping": false,
+              "items": [{"sku": "SKU-HOT-001", "quantity": 1}]
+            }
+            """;
+
     @Autowired
     private MockMvc mockMvc;
 
@@ -61,47 +71,31 @@ class OrderWebMvcTest {
     private OrderService orderService;
 
     @Test
-    void postOrdersControllerEmitsAllFiveBranchesAndValidatesPayloads() throws Exception {
-        when(orderService.findIdempotentReplay(any())).thenReturn(Optional.empty());
-        when(orderService.findIdempotentReplay("idem-replay-1"))
-                .thenReturn(Optional.of(
-                        sampleOrder("ORD-STD-1", "idem-replay-1", true, STANDARD, CONFIRMED, false)));
+    void postOrdersStandardBranchReturns201CreatedWithExecutionBranchHeader() throws Exception {
+        when(orderService.findIdempotentReplay("idem-std-1")).thenReturn(Optional.empty());
         when(orderService.createOrder(any(), eq("idem-std-1")))
                 .thenReturn(BranchResult.of(
                         ORDER_CREATED_STANDARD,
                         sampleOrder("ORD-STD-1", "idem-std-1", false, STANDARD, CONFIRMED, false)));
-        when(orderService.createOrder(any(), eq("idem-vip-1")))
-                .thenReturn(BranchResult.of(
-                        ORDER_CREATED_EXPEDITED_VIP,
-                        sampleOrder("ORD-VIP-1", "idem-vip-1", false, VIP, EXPEDITED_VIP, true)));
-        when(orderService.createOrder(any(), eq("idem-oos-1")))
-                .thenThrow(new BranchBusinessException(
-                        ORDER_REJECTED_INSUFFICIENT_STOCK,
-                        "INSUFFICIENT_STOCK",
-                        "Insufficient stock for SKU 'SKU-OOS-001'",
-                        Map.of("sku", "SKU-OOS-001")));
 
-        var validPayload = """
-                {
-                  "customerId": "cust-1",
-                  "customerTier": "STANDARD",
-                  "paymentToken": "tok_valid_1",
-                  "expeditedShipping": false,
-                  "items": [{"sku": "SKU-HOT-001", "quantity": 1}]
-                }
-                """;
-
-        // 1. ORDER_CREATED_STANDARD (201)
         mockMvc.perform(post(ORDERS)
                         .contentType(APPLICATION_JSON)
                         .header(IDEMPOTENCY_KEY, "idem-std-1")
-                        .content(validPayload))
+                        .content(VALID_STANDARD_ORDER_JSON))
                 .andExpect(status().isCreated())
                 .andExpect(header().string(EXECUTION_BRANCH, ORDER_CREATED_STANDARD.headerValue()))
                 .andExpect(jsonPath("$.orderId").value("ORD-STD-1"))
                 .andExpect(jsonPath("$.idempotentReplay").value(false));
+    }
 
-        // 2. ORDER_CREATED_EXPEDITED_VIP (201)
+    @Test
+    void postOrdersExpeditedVipBranchReturns201CreatedWithExecutionBranchHeader() throws Exception {
+        when(orderService.findIdempotentReplay("idem-vip-1")).thenReturn(Optional.empty());
+        when(orderService.createOrder(any(), eq("idem-vip-1")))
+                .thenReturn(BranchResult.of(
+                        ORDER_CREATED_EXPEDITED_VIP,
+                        sampleOrder("ORD-VIP-1", "idem-vip-1", false, VIP, EXPEDITED_VIP, true)));
+
         mockMvc.perform(post(ORDERS)
                         .contentType(APPLICATION_JSON)
                         .header(IDEMPOTENCY_KEY, "idem-vip-1")
@@ -118,8 +112,14 @@ class OrderWebMvcTest {
                 .andExpect(header().string(EXECUTION_BRANCH, ORDER_CREATED_EXPEDITED_VIP.headerValue()))
                 .andExpect(jsonPath("$.orderId").value("ORD-VIP-1"))
                 .andExpect(jsonPath("$.expedited").value(true));
+    }
 
-        // 3. ORDER_IDEMPOTENT_REPLAY (200) — checked before Bean Validation / stock mutation
+    @Test
+    void postOrdersIdempotentReplayShortCircuitsBeforeValidationOrOrderCreation() throws Exception {
+        when(orderService.findIdempotentReplay("idem-replay-1"))
+                .thenReturn(Optional.of(
+                        sampleOrder("ORD-STD-1", "idem-replay-1", true, STANDARD, CONFIRMED, false)));
+
         mockMvc.perform(post(ORDERS)
                         .contentType(APPLICATION_JSON)
                         .header(IDEMPOTENCY_KEY, "idem-replay-1")
@@ -135,19 +135,34 @@ class OrderWebMvcTest {
                 .andExpect(status().isOk())
                 .andExpect(header().string(EXECUTION_BRANCH, ORDER_IDEMPOTENT_REPLAY.headerValue()))
                 .andExpect(jsonPath("$.idempotentReplay").value(true));
-        verify(orderService, never()).createOrder(any(), eq("idem-replay-1"));
 
-        // 4. ORDER_REJECTED_INSUFFICIENT_STOCK (409)
+        verify(orderService, never()).createOrder(any(), eq("idem-replay-1"));
+    }
+
+    @Test
+    void postOrdersInsufficientStockExceptionEmits409ConflictAndBranchHeader() throws Exception {
+        when(orderService.findIdempotentReplay("idem-oos-1")).thenReturn(Optional.empty());
+        when(orderService.createOrder(any(), eq("idem-oos-1")))
+                .thenThrow(new BranchBusinessException(
+                        ORDER_REJECTED_INSUFFICIENT_STOCK,
+                        "INSUFFICIENT_STOCK",
+                        "Insufficient stock for SKU 'SKU-OOS-001'",
+                        Map.of("sku", "SKU-OOS-001")));
+
         mockMvc.perform(post(ORDERS)
                         .contentType(APPLICATION_JSON)
                         .header(IDEMPOTENCY_KEY, "idem-oos-1")
-                        .content(validPayload))
+                        .content(VALID_STANDARD_ORDER_JSON))
                 .andExpect(status().isConflict())
                 .andExpect(header().string(EXECUTION_BRANCH, ORDER_REJECTED_INSUFFICIENT_STOCK.headerValue()))
                 .andExpect(jsonPath("$.errorCode").value("INSUFFICIENT_STOCK"))
                 .andExpect(jsonPath("$.branch").value(ORDER_REJECTED_INSUFFICIENT_STOCK.name()));
+    }
 
-        // 5. ORDER_VALIDATION_ERROR (400) via Jakarta Bean Validation before invoking OrderService.createOrder
+    @Test
+    void postOrdersBeanValidationFailureEmits400OrderValidationErrorBranch() throws Exception {
+        when(orderService.findIdempotentReplay("idem-invalid-1")).thenReturn(Optional.empty());
+
         mockMvc.perform(post(ORDERS)
                         .contentType(APPLICATION_JSON)
                         .header(IDEMPOTENCY_KEY, "idem-invalid-1")
@@ -171,17 +186,21 @@ class OrderWebMvcTest {
     }
 
     @Test
-    void getOrderByIdEmitsOrderFoundAndOrderNotFoundBranches() throws Exception {
+    void getOrderByIdReturns200WithOrderFoundHeaderWhenOrderExists() throws Exception {
         when(orderService.findOrderById("ord-seed-001"))
                 .thenReturn(Optional.of(
                         sampleOrder("ord-seed-001", "idem-seed-replay-001", false, STANDARD, CONFIRMED, false)));
-        when(orderService.findOrderById("ord-missing-999"))
-                .thenReturn(Optional.empty());
 
         mockMvc.perform(get(orderById("ord-seed-001")))
                 .andExpect(status().isOk())
                 .andExpect(header().string(EXECUTION_BRANCH, ORDER_FOUND_BRANCH))
                 .andExpect(jsonPath("$.orderId").value("ord-seed-001"));
+    }
+
+    @Test
+    void getOrderByIdReturns404WithOrderNotFoundHeaderWhenOrderMissing() throws Exception {
+        when(orderService.findOrderById("ord-missing-999"))
+                .thenReturn(Optional.empty());
 
         mockMvc.perform(get(orderById("ord-missing-999")))
                 .andExpect(status().isNotFound())
