@@ -1,5 +1,8 @@
 package com.example.aotcache.dbsetup;
 
+import static java.util.Objects.requireNonNull;
+import static java.util.function.Predicate.not;
+
 import com.example.aotcache.store.domain.ProductEntity;
 import com.example.aotcache.store.repository.ProductRepository;
 import java.io.IOException;
@@ -13,9 +16,6 @@ import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.boot.autoconfigure.domain.EntityScan;
 import org.springframework.boot.builder.SpringApplicationBuilder;
 import org.springframework.data.jpa.repository.config.EnableJpaRepositories;
-
-import static java.util.Objects.requireNonNull;
-import static java.util.function.Predicate.not;
 
 /**
  * Standalone non-web Spring Boot application ({@code store-db-setup.jar} / {@code :store-db-setup:bootRun})
