@@ -16,11 +16,6 @@ val aotCache = configurations.create("aotCache") {
     isCanBeResolved = true
 }
 
-val dbSetupRuntime = configurations.create("dbSetupRuntime") {
-    isCanBeConsumed = false
-    isCanBeResolved = true
-}
-
 dependencies {
     implementation(platform(libs.spring.boot.dependencies))
     testImplementation(platform(libs.spring.boot.dependencies))
@@ -36,9 +31,6 @@ dependencies {
     runtimeOnly(libs.h2)
     runtimeOnly(libs.sqlite.jdbc)
 
-    dbSetupRuntime(project(":store-db-setup"))
-
-    testImplementation(project(":store-db-setup"))
     testRuntimeOnly(libs.byte.buddy.agent)
     testImplementation(libs.spring.boot.starter.test)
 
@@ -53,21 +45,9 @@ artifacts {
     add(bootJarArtifact.name, bootJarTask)
 }
 
-val defaultStoreDbDir = layout.buildDirectory.dir("data/store-db")
-
-val prepareStoreDb = tasks.register<JavaExec>("prepareStoreDb") {
-    group = "application"
-    description = "Wipes and deterministically seeds the file-backed store database prior to running store-app."
-    classpath = dbSetupRuntime
-    mainClass = "com.example.aotcache.dbsetup.StoreDatabasePreparerMain"
-    javaLauncher = javaToolchains.launcherFor(java.toolchain)
-    argumentProviders.add(CommandLineArgumentProvider {
-        listOf("--store.db.dir=${defaultStoreDbDir.get().asFile.absolutePath}")
-    })
-}
+val defaultStoreDbDir = rootProject.layout.buildDirectory.dir("data/store-db")
 
 tasks.named<BootRun>("bootRun") {
-    dependsOn(prepareStoreDb)
     argumentProviders.add(CommandLineArgumentProvider {
         listOf("--store.db.dir=${defaultStoreDbDir.get().asFile.absolutePath}")
     })
