@@ -1,13 +1,13 @@
 package com.example.aotcache.store.config;
 
+import static com.example.aotcache.store.config.StoreDatabaseProperties.DEFAULT_DIR;
+import static org.assertj.core.api.Assertions.assertThat;
+
 import java.nio.file.Path;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.context.annotation.Configuration;
-
-import static com.example.aotcache.store.config.StoreDatabaseProperties.DEFAULT_DIR;
-import static org.assertj.core.api.Assertions.assertThat;
 
 class StoreDatabasePropertiesTest {
 
@@ -15,7 +15,7 @@ class StoreDatabasePropertiesTest {
             .withUserConfiguration(PropertiesTestConfig.class);
 
     @Test
-    void bindsDefaultDirectoryWhenUnsetOrBlank() {
+    void bindsDefaultDirectoryWhenUnset() {
         assertThat(StoreDatabaseProperties.class.isRecord()).isTrue();
 
         contextRunner.run(context -> {
@@ -24,7 +24,10 @@ class StoreDatabasePropertiesTest {
             assertThat(props.resolveDirectory())
                     .isEqualTo(Path.of(DEFAULT_DIR).toAbsolutePath().normalize());
         });
+    }
 
+    @Test
+    void fallsBackToDefaultDirectoryWhenBlank() {
         contextRunner
                 .withPropertyValues("store.db.dir=   ")
                 .run(context -> {

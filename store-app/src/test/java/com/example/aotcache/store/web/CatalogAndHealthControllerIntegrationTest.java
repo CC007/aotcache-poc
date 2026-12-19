@@ -160,7 +160,7 @@ class CatalogAndHealthControllerIntegrationTest {
     }
 
     @Test
-    void getApiHealthReturns200WithStartupEpochAndRuntimeMetadata() throws Exception {
+    void getApiHealthReturns200WithStartupEpochNanosDatabaseMetadataAndAotArguments() throws Exception {
         var response = restTemplate.getForEntity(HEALTH, HealthMetadataResponse.class);
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
@@ -174,15 +174,14 @@ class CatalogAndHealthControllerIntegrationTest {
         assertThat(body.databaseDriver()).isEqualTo("org.h2.Driver");
         assertThat(body.databaseUrl()).startsWith("jdbc:h2:mem:catalog_health_it");
         assertThat(body.jvmAotArguments()).isNotNull();
-
-        assertThat(healthService.getConfiguredDriverClassName()).isEqualTo("org.h2.Driver");
-        assertThat(healthService.getConfiguredJdbcUrl()).startsWith("jdbc:h2:mem:catalog_health_it");
+        assertThat(healthService.getDatabaseProperties()).isNotNull();
 
         mockMvc.perform(get(HEALTH))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("UP"))
                 .andExpect(jsonPath("$.databaseDriver").value("org.h2.Driver"))
                 .andExpect(jsonPath("$.startupEpochMillis").isNumber())
+                .andExpect(jsonPath("$.startupNanoTime").isNumber())
                 .andExpect(jsonPath("$.readyEpochMillis").isNumber())
                 .andExpect(jsonPath("$.jvmAotArguments").isArray());
     }
@@ -281,8 +280,9 @@ class CatalogAndHealthControllerIntegrationTest {
     }
 
     @Test
-    void getProductsWithNonDefaultSortOrFeaturedOnlyFalseEmitsCatalogFilteredSortedBranch() {
+    void getProductsWithPriceDescSortEmitsCatalogFilteredSortedBranch() {
         var descResponse = restTemplate.getForEntity(PRODUCTS + "?sort=PRICE_DESC", CatalogPageResponse.class);
+
         assertThat(descResponse.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(descResponse.getHeaders().getFirst(EXECUTION_BRANCH))
                 .isEqualTo(CATALOG_FILTERED_SORTED.headerValue());
@@ -292,10 +292,14 @@ class CatalogAndHealthControllerIntegrationTest {
         assertThat(descResponse.getBody().items())
                 .isSortedAccordingTo(Comparator.comparing(ProductSummaryResponse::unitPrice).reversed()
                         .thenComparing(ProductSummaryResponse::sku));
+    }
 
+    @Test
+    void getProductsWithFeaturedOnlyFalseEmitsCatalogFilteredSortedBranch() {
         var featuredFalseResponse = restTemplate.getForEntity(
                 PRODUCTS + "?featuredOnly=false&page=0&size=15",
                 CatalogPageResponse.class);
+
         assertThat(featuredFalseResponse.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(featuredFalseResponse.getHeaders().getFirst(EXECUTION_BRANCH))
                 .isEqualTo(CATALOG_FILTERED_SORTED.headerValue());
@@ -389,7 +393,7 @@ class CatalogAndHealthControllerIntegrationTest {
     }
 
     @Test
-    void invalidPriceRangePaginationAndSortReturn400BadRequest() {
+    void getProductsWithInvertedPriceBoundsReturns400BadRequest() {
         var priceError = restTemplate.getForEntity(
                 PRODUCTS + "?minPrice=200.00&maxPrice=50.00",
                 ApiErrorResponse.class);
@@ -398,17 +402,25 @@ class CatalogAndHealthControllerIntegrationTest {
         assertThat(priceError.getBody()).isNotNull();
         assertThat(priceError.getBody().status()).isEqualTo(400);
         assertThat(priceError.getBody().errorCode()).isEqualTo("BAD_REQUEST");
+    }
 
+    @Test
+    void getProductsWithNegativePageReturns400BadRequest() {
         var pageError = restTemplate.getForEntity(
                 PRODUCTS + "?page=-1&size=20",
                 ApiErrorResponse.class);
+
         assertThat(pageError.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
         assertThat(pageError.getBody()).isNotNull();
         assertThat(pageError.getBody().status()).isEqualTo(400);
+    }
 
+    @Test
+    void getProductsWithUnknownSortReturns400BadRequest() {
         var sortError = restTemplate.getForEntity(
                 PRODUCTS + "?sort=UNKNOWN_SORT",
                 ApiErrorResponse.class);
+
         assertThat(sortError.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
         assertThat(sortError.getBody()).isNotNull();
         assertThat(sortError.getBody().status()).isEqualTo(400);

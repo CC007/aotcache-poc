@@ -28,26 +28,31 @@ class BranchResponseAndExceptionHandlerTest {
     private final GlobalApiExceptionHandler handler = new GlobalApiExceptionHandler();
 
     @Test
-    void branchResponseUtilityEnumPopulatesExpectedHttpStatusAndExecutionBranchHeader() {
+    void branchResponseZeroInstanceEnumBuildsOkResponseWithExecutionBranchHeader() {
         assertThat(BranchResponse.values()).isEmpty();
 
         var okResponse = BranchResponse.of(
                 BranchResult.of(CATALOG_FAST_HOT_LIST, Map.of("mode", "hot")));
+
         assertThat(okResponse.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(okResponse.getHeaders().getFirst(EXECUTION_BRANCH))
                 .isEqualTo("CATALOG_FAST_HOT_LIST");
         assertThat(okResponse.getBody()).containsEntry("mode", "hot");
+    }
 
+    @Test
+    void branchResponseBuildsCreatedResponseUsingBranchExpectedHttpStatus() {
         var createdResponse = BranchResponse.of(
                 ORDER_CREATED_STANDARD,
                 Map.of("orderId", "ORD-1"));
+
         assertThat(createdResponse.getStatusCode()).isEqualTo(HttpStatus.CREATED);
         assertThat(createdResponse.getHeaders().getFirst(EXECUTION_BRANCH))
                 .isEqualTo("ORDER_CREATED_STANDARD");
     }
 
     @Test
-    void exceptionHandlerEmitsExecutionBranchHeaderForAll4xxBusinessBranches() {
+    void exceptionHandlerEmits404ProductNotFoundBranch() {
         assertBranchExceptionResponse(
                 PRODUCT_NOT_FOUND,
                 "PRODUCT_NOT_FOUND",
@@ -55,7 +60,10 @@ class BranchResponseAndExceptionHandlerTest {
                 productBySku("SKU-9999"),
                 HttpStatus.NOT_FOUND,
                 Map.of("sku", "SKU-9999"));
+    }
 
+    @Test
+    void exceptionHandlerEmits422QuotePromoRejectedBranch() {
         assertBranchExceptionResponse(
                 QUOTE_PROMO_REJECTED,
                 "PROMO_EXPIRED",
@@ -63,7 +71,10 @@ class BranchResponseAndExceptionHandlerTest {
                 PRICING_QUOTE,
                 HttpStatus.UNPROCESSABLE_ENTITY,
                 Map.of("promoCode", "EXPIRED99"));
+    }
 
+    @Test
+    void exceptionHandlerEmits409ReserveOutOfStockBranch() {
         assertBranchExceptionResponse(
                 RESERVE_OUT_OF_STOCK,
                 "OUT_OF_STOCK",
@@ -71,7 +82,10 @@ class BranchResponseAndExceptionHandlerTest {
                 INVENTORY_RESERVE,
                 HttpStatus.CONFLICT,
                 Map.of("sku", "SKU-OOS-001"));
+    }
 
+    @Test
+    void exceptionHandlerEmits409OrderRejectedInsufficientStockBranch() {
         assertBranchExceptionResponse(
                 ORDER_REJECTED_INSUFFICIENT_STOCK,
                 "INSUFFICIENT_STOCK",
@@ -79,7 +93,10 @@ class BranchResponseAndExceptionHandlerTest {
                 ORDERS,
                 HttpStatus.CONFLICT,
                 Map.of("sku", "SKU-OOS-001"));
+    }
 
+    @Test
+    void exceptionHandlerEmits400OrderValidationErrorBranch() {
         assertBranchExceptionResponse(
                 ORDER_VALIDATION_ERROR,
                 "INVALID_PAYMENT_TOKEN",
@@ -92,6 +109,7 @@ class BranchResponseAndExceptionHandlerTest {
     @Test
     void badRequestOnOrdersEndpointAutomaticallyEmitsOrderValidationErrorBranch() {
         var ordersRequest = new MockHttpServletRequest("POST", ORDERS);
+
         var orderError = handler.handleBadRequestException(
                 new IllegalArgumentException("Quantity must be positive"),
                 ordersRequest);
@@ -102,11 +120,16 @@ class BranchResponseAndExceptionHandlerTest {
         assertThat(orderError.getBody()).isNotNull();
         assertThat(orderError.getBody().branch()).isEqualTo(ORDER_VALIDATION_ERROR);
         assertThat(orderError.getBody().path()).isEqualTo(ORDERS);
+    }
 
+    @Test
+    void badRequestOnCatalogEndpointOmitsExecutionBranchHeader() {
         var catalogRequest = new MockHttpServletRequest("GET", PRODUCTS);
+
         var catalogError = handler.handleBadRequestException(
                 new IllegalArgumentException("minPrice must be less than or equal to maxPrice"),
                 catalogRequest);
+
         assertThat(catalogError.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
         assertThat(catalogError.getHeaders().getFirst(EXECUTION_BRANCH)).isNull();
         assertThat(catalogError.getBody()).isNotNull();
@@ -116,6 +139,7 @@ class BranchResponseAndExceptionHandlerTest {
     @Test
     void noResourceFoundUnderProductsPathEmitsProductNotFoundBranch() {
         var productMissRequest = new MockHttpServletRequest("GET", "/api/products/");
+
         var productMiss = handler.handleNoResourceFound(
                 new NoResourceFoundException(HttpMethod.GET, "api/products/"),
                 productMissRequest);
