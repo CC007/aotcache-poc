@@ -227,7 +227,7 @@ class CatalogAndHealthControllerIntegrationTest {
     }
 
     @Test
-    void getProductsWithoutFilterEmitsCatalogFastHotListBranch() {
+    void getProductsWithoutFilterOrWithDefaultPopularitySortEmitsCatalogFastHotListBranch() {
         var response = restTemplate.getForEntity(PRODUCTS, CatalogPageResponse.class);
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
@@ -252,6 +252,18 @@ class CatalogAndHealthControllerIntegrationTest {
         assertThat(page.items())
                 .isSortedAccordingTo(Comparator.comparingInt(ProductSummaryResponse::popularityScore).reversed()
                         .thenComparing(ProductSummaryResponse::sku));
+
+        // Explicit default sort=POPULARITY with no filters also exercises CATALOG_FAST_HOT_LIST
+        var explicitPopularityResponse = restTemplate.getForEntity(
+                PRODUCTS + "?sort=POPULARITY",
+                CatalogPageResponse.class);
+        assertThat(explicitPopularityResponse.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(explicitPopularityResponse.getHeaders().getFirst(EXECUTION_BRANCH))
+                .isEqualTo(CATALOG_FAST_HOT_LIST.headerValue());
+        assertThat(explicitPopularityResponse.getBody()).isNotNull();
+        assertThat(explicitPopularityResponse.getBody().hotList()).isTrue();
+        assertThat(explicitPopularityResponse.getBody().sort()).isEqualTo(POPULARITY);
+        assertThat(explicitPopularityResponse.getBody().items()).hasSize(FEATURED_PRODUCT_COUNT);
     }
 
     @Test
@@ -374,7 +386,7 @@ class CatalogAndHealthControllerIntegrationTest {
     }
 
     @Test
-    void invalidPriceRangeAndPaginationReturn400BadRequest() {
+    void invalidPriceRangePaginationAndSortReturn400BadRequest() {
         var priceError = restTemplate.getForEntity(
                 PRODUCTS + "?minPrice=200.00&maxPrice=50.00",
                 ApiErrorResponse.class);
@@ -390,5 +402,13 @@ class CatalogAndHealthControllerIntegrationTest {
         assertThat(pageError.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
         assertThat(pageError.getBody()).isNotNull();
         assertThat(pageError.getBody().status()).isEqualTo(400);
+
+        var sortError = restTemplate.getForEntity(
+                PRODUCTS + "?sort=UNKNOWN_SORT",
+                ApiErrorResponse.class);
+        assertThat(sortError.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(sortError.getBody()).isNotNull();
+        assertThat(sortError.getBody().status()).isEqualTo(400);
+        assertThat(sortError.getBody().errorCode()).isEqualTo("BAD_REQUEST");
     }
 }
