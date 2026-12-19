@@ -1,16 +1,14 @@
 package com.example.aotcache.contract;
 
-import org.junit.jupiter.api.Test;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
 import java.util.Arrays;
 import java.util.EnumSet;
-import java.util.List;
-import java.util.Set;
-
-import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import java.util.Locale;
+import org.junit.jupiter.api.Test;
 
 class ExecutionBranchAndHeadersTest {
 
@@ -26,7 +24,7 @@ class ExecutionBranchAndHeadersTest {
         assertThat(ApiHeaders.EXECUTION_BRANCH).isEqualTo("X-Execution-Branch");
         assertThat(ApiHeaders.IDEMPOTENCY_KEY).isEqualTo("Idempotency-Key");
 
-        List<String> headerConstantNames = Arrays.stream(ApiHeaders.class.getDeclaredFields())
+        var headerConstantNames = Arrays.stream(ApiHeaders.class.getDeclaredFields())
                 .filter(field -> !field.isSynthetic()
                         && Modifier.isPublic(field.getModifiers())
                         && Modifier.isStatic(field.getModifiers()))
@@ -90,7 +88,7 @@ class ExecutionBranchAndHeadersTest {
 
     @Test
     void executionBranchCoversAll20ArchitecturalBranchesGroupedFivePerCategory() {
-        Set<ExecutionBranch> allBranches = EnumSet.allOf(ExecutionBranch.class);
+        var allBranches = EnumSet.allOf(ExecutionBranch.class);
         assertThat(allBranches).hasSize(20).containsExactlyInAnyOrder(
                 // Catalog (5)
                 ExecutionBranch.CATALOG_FAST_HOT_LIST,
@@ -134,9 +132,9 @@ class ExecutionBranchAndHeadersTest {
 
     @Test
     void executionBranchOptionalHeaderLookupFindsKnownBranchesAndReturnsEmptyForBlankOrUnknown() {
-        for (ExecutionBranch branch : ExecutionBranch.values()) {
+        for (var branch : ExecutionBranch.values()) {
             assertThat(ExecutionBranch.findByHeaderValue(branch.headerValue())).contains(branch);
-            assertThat(ExecutionBranch.findByHeaderValue(" " + branch.name().toLowerCase() + " ")).contains(branch);
+            assertThat(ExecutionBranch.findByHeaderValue(" " + branch.name().toLowerCase(Locale.ROOT) + " ")).contains(branch);
             assertThat(branch.endpointTemplate()).startsWith("/api/");
         }
         assertThat(ExecutionBranch.findByHeaderValue(null)).isEmpty();
