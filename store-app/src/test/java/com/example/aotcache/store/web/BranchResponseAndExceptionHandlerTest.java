@@ -2,7 +2,6 @@ package com.example.aotcache.store.web;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.example.aotcache.contract.ApiErrorResponse;
 import com.example.aotcache.contract.ApiHeaders;
 import com.example.aotcache.contract.ApiPaths;
 import com.example.aotcache.contract.ExecutionBranch;
@@ -10,7 +9,6 @@ import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
-import org.springframework.http.ResponseEntity;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 
@@ -22,14 +20,14 @@ class BranchResponseAndExceptionHandlerTest {
     void branchResponseUtilityEnumPopulatesExpectedHttpStatusAndExecutionBranchHeader() {
         assertThat(BranchResponse.values()).isEmpty();
 
-        ResponseEntity<Map<String, String>> okResponse = BranchResponse.of(
+        var okResponse = BranchResponse.of(
                 BranchResult.of(ExecutionBranch.CATALOG_FAST_HOT_LIST, Map.of("mode", "hot")));
         assertThat(okResponse.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(okResponse.getHeaders().getFirst(ApiHeaders.EXECUTION_BRANCH))
                 .isEqualTo("CATALOG_FAST_HOT_LIST");
         assertThat(okResponse.getBody()).containsEntry("mode", "hot");
 
-        ResponseEntity<Map<String, String>> createdResponse = BranchResponse.of(
+        var createdResponse = BranchResponse.of(
                 ExecutionBranch.ORDER_CREATED_STANDARD,
                 Map.of("orderId", "ORD-1"));
         assertThat(createdResponse.getStatusCode()).isEqualTo(HttpStatus.CREATED);
@@ -82,8 +80,8 @@ class BranchResponseAndExceptionHandlerTest {
 
     @Test
     void badRequestOnOrdersEndpointAutomaticallyEmitsOrderValidationErrorBranch() {
-        MockHttpServletRequest ordersRequest = new MockHttpServletRequest("POST", ApiPaths.ORDERS);
-        ResponseEntity<ApiErrorResponse> orderError = handler.handleBadRequestException(
+        var ordersRequest = new MockHttpServletRequest("POST", ApiPaths.ORDERS);
+        var orderError = handler.handleBadRequestException(
                 new IllegalArgumentException("Quantity must be positive"),
                 ordersRequest);
 
@@ -94,8 +92,8 @@ class BranchResponseAndExceptionHandlerTest {
         assertThat(orderError.getBody().branch()).isEqualTo(ExecutionBranch.ORDER_VALIDATION_ERROR);
         assertThat(orderError.getBody().path()).isEqualTo(ApiPaths.ORDERS);
 
-        MockHttpServletRequest catalogRequest = new MockHttpServletRequest("GET", ApiPaths.PRODUCTS);
-        ResponseEntity<ApiErrorResponse> catalogError = handler.handleBadRequestException(
+        var catalogRequest = new MockHttpServletRequest("GET", ApiPaths.PRODUCTS);
+        var catalogError = handler.handleBadRequestException(
                 new IllegalArgumentException("minPrice must be less than or equal to maxPrice"),
                 catalogRequest);
         assertThat(catalogError.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
@@ -106,8 +104,8 @@ class BranchResponseAndExceptionHandlerTest {
 
     @Test
     void noResourceFoundUnderProductsPathEmitsProductNotFoundBranch() {
-        MockHttpServletRequest productMissRequest = new MockHttpServletRequest("GET", "/api/products/");
-        ResponseEntity<ApiErrorResponse> productMiss = handler.handleNoResourceFound(
+        var productMissRequest = new MockHttpServletRequest("GET", "/api/products/");
+        var productMiss = handler.handleNoResourceFound(
                 new NoResourceFoundException(HttpMethod.GET, "api/products/"),
                 productMissRequest);
 
@@ -125,16 +123,16 @@ class BranchResponseAndExceptionHandlerTest {
             String path,
             HttpStatus expectedStatus,
             Map<String, String> details) {
-        MockHttpServletRequest request = new MockHttpServletRequest(branch.httpMethod(), path);
-        BranchBusinessException exception = new BranchBusinessException(branch, errorCode, message, details);
+        var request = new MockHttpServletRequest(branch.httpMethod(), path);
+        var exception = new BranchBusinessException(branch, errorCode, message, details);
 
-        ResponseEntity<ApiErrorResponse> response = handler.handleBranchBusinessException(exception, request);
+        var response = handler.handleBranchBusinessException(exception, request);
 
         assertThat(response.getStatusCode()).isEqualTo(expectedStatus);
         assertThat(response.getHeaders().getFirst(ApiHeaders.EXECUTION_BRANCH))
                 .isEqualTo(branch.headerValue());
 
-        ApiErrorResponse body = response.getBody();
+        var body = response.getBody();
         assertThat(body).isNotNull();
         assertThat(body.errorCode()).isEqualTo(errorCode);
         assertThat(body.message()).isEqualTo(message);
