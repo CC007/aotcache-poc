@@ -1,5 +1,15 @@
 package com.example.aotcache.store.service;
 
+import static com.example.aotcache.store.service.PricingService.BULK_TIER_ONE_QUANTITY;
+import static com.example.aotcache.store.service.PricingService.BULK_TIER_ONE_RATE;
+import static com.example.aotcache.store.service.PricingService.BULK_TIER_TWO_QUANTITY;
+import static com.example.aotcache.store.service.PricingService.BULK_TIER_TWO_RATE;
+import static com.example.aotcache.store.service.PricingService.FREE_SHIPPING_THRESHOLD;
+import static com.example.aotcache.store.service.PricingService.PLATINUM_DISCOUNT_RATE;
+import static com.example.aotcache.store.service.PricingService.STANDARD_SHIPPING_FEE;
+import static com.example.aotcache.store.service.PricingService.TAX_RATE;
+import static com.example.aotcache.store.service.PricingService.VIP_DISCOUNT_RATE;
+import static com.example.aotcache.store.service.PricingService.ZERO;
 import static java.util.Objects.requireNonNull;
 
 import com.example.aotcache.contract.ContractJson;
@@ -143,7 +153,7 @@ public class OrderService {
 
         // Compute merchandise subtotal across all requested lines
         var lineResponses = new ArrayList<OrderLineResponse>(validated.lines().size());
-        var subtotal = PricingService.ZERO;
+        var subtotal = ZERO;
         var totalQuantity = 0;
 
         for (var line : validated.lines()) {
@@ -188,7 +198,7 @@ public class OrderService {
         var discountTotal = computeOrderDiscount(appliedPromo, customerTier, subtotal, totalQuantity);
         var discountedSubtotal = scaleMoney(subtotal.subtract(discountTotal));
         var shippingFee = computeOrderShippingFee(customerTier, validated.expeditedShipping(), discountedSubtotal);
-        var taxAmount = scaleMoney(discountedSubtotal.multiply(PricingService.TAX_RATE));
+        var taxAmount = scaleMoney(discountedSubtotal.multiply(TAX_RATE));
         var grandTotal = scaleMoney(discountedSubtotal.add(shippingFee).add(taxAmount));
         var loyaltyPointsEarned = computeLoyaltyPoints(customerTier, expedited, discountedSubtotal);
 
@@ -406,33 +416,33 @@ public class OrderService {
             BigDecimal subtotal,
             int totalQuantity) {
         if (promo != null) {
-            var percentDiscount = PricingService.ZERO;
+            var percentDiscount = ZERO;
             if (promo.getDiscountPercent() != null && promo.getDiscountPercent().signum() > 0) {
                 percentDiscount = scaleMoney(
                         subtotal.multiply(promo.getDiscountPercent()).divide(ONE_HUNDRED, 6, RoundingMode.HALF_UP));
             }
             var flatDiscount = promo.getFlatDiscountAmount() != null
                     ? scaleMoney(promo.getFlatDiscountAmount())
-                    : PricingService.ZERO;
+                    : ZERO;
             var combined = scaleMoney(percentDiscount.add(flatDiscount));
             return combined.compareTo(subtotal) > 0 ? subtotal : combined;
         }
 
-        if (totalQuantity >= PricingService.BULK_TIER_ONE_QUANTITY) {
-            var bulkRate = totalQuantity >= PricingService.BULK_TIER_TWO_QUANTITY
-                    ? PricingService.BULK_TIER_TWO_RATE
-                    : PricingService.BULK_TIER_ONE_RATE;
+        if (totalQuantity >= BULK_TIER_ONE_QUANTITY) {
+            var bulkRate = totalQuantity >= BULK_TIER_TWO_QUANTITY
+                    ? BULK_TIER_TWO_RATE
+                    : BULK_TIER_ONE_RATE;
             return scaleMoney(subtotal.multiply(bulkRate));
         }
 
         if (tier.isVipOrHigher()) {
             var tierRate = tier == CustomerTier.PLATINUM
-                    ? PricingService.PLATINUM_DISCOUNT_RATE
-                    : PricingService.VIP_DISCOUNT_RATE;
+                    ? PLATINUM_DISCOUNT_RATE
+                    : VIP_DISCOUNT_RATE;
             return scaleMoney(subtotal.multiply(tierRate));
         }
 
-        return PricingService.ZERO;
+        return ZERO;
     }
 
     private static BigDecimal computeOrderShippingFee(
@@ -440,15 +450,15 @@ public class OrderService {
             boolean expeditedShipping,
             BigDecimal discountedSubtotal) {
         if (tier.isVipOrHigher()) {
-            return PricingService.ZERO;
+            return ZERO;
         }
         if (expeditedShipping) {
             return EXPEDITED_SHIPPING_FEE;
         }
-        if (discountedSubtotal.compareTo(PricingService.FREE_SHIPPING_THRESHOLD) >= 0) {
-            return PricingService.ZERO;
+        if (discountedSubtotal.compareTo(FREE_SHIPPING_THRESHOLD) >= 0) {
+            return ZERO;
         }
-        return PricingService.STANDARD_SHIPPING_FEE;
+        return STANDARD_SHIPPING_FEE;
     }
 
     private static int computeLoyaltyPoints(
