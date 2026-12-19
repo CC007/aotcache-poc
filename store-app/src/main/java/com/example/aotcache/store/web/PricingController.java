@@ -1,5 +1,7 @@
 package com.example.aotcache.store.web;
 
+import static java.util.Objects.requireNonNull;
+
 import com.example.aotcache.contract.ApiHeaders;
 import com.example.aotcache.contract.ApiPaths;
 import com.example.aotcache.contract.PriceQuoteRequest;
@@ -20,7 +22,7 @@ public class PricingController {
     private final PricingService pricingService;
 
     public PricingController(PricingService pricingService) {
-        this.pricingService = pricingService;
+        this.pricingService = requireNonNull(pricingService, "pricingService");
     }
 
     @PostMapping(ApiPaths.PRICING_QUOTE)
