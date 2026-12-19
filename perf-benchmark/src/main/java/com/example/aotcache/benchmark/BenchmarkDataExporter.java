@@ -1,17 +1,16 @@
 package com.example.aotcache.benchmark;
 
+import static java.util.Objects.requireNonNull;
+
 import com.example.aotcache.contract.ContractJson;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.ObjectWriter;
-
-import java.io.BufferedWriter;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Locale;
-
-import static java.util.Objects.requireNonNull;
+import org.jspecify.annotations.Nullable;
 
 /**
  * Exports benchmark raw latency series ({@code metrics.csv}) and Jackson-serialized aggregate statistics
@@ -66,8 +65,8 @@ public final class BenchmarkDataExporter {
         requireNonNull(reportDir, "reportDir");
 
         Files.createDirectories(reportDir);
-        Path csvPath = reportDir.resolve(METRICS_CSV_FILENAME);
-        Path jsonPath = reportDir.resolve(SUMMARY_JSON_FILENAME);
+        var csvPath = reportDir.resolve(METRICS_CSV_FILENAME);
+        var jsonPath = reportDir.resolve(SUMMARY_JSON_FILENAME);
 
         writeMetricsCsv(suiteResult, csvPath);
         writeSummaryJson(suiteResult, jsonPath);
@@ -78,18 +77,19 @@ public final class BenchmarkDataExporter {
     public void writeMetricsCsv(BenchmarkSuiteResult suiteResult, Path csvFile) throws IOException {
         requireNonNull(suiteResult, "suiteResult");
         requireNonNull(csvFile, "csvFile");
-        if (csvFile.getParent() != null) {
-            Files.createDirectories(csvFile.getParent());
+        var parent = csvFile.getParent();
+        if (parent != null) {
+            Files.createDirectories(parent);
         }
 
-        try (BufferedWriter writer = Files.newBufferedWriter(csvFile, StandardCharsets.UTF_8)) {
+        try (var writer = Files.newBufferedWriter(csvFile, StandardCharsets.UTF_8)) {
             writer.write(CSV_HEADER);
             writer.write('\n');
 
-            for (BenchmarkRunResult run : suiteResult.runs()) {
-                for (RequestSample sample : run.samples()) {
-                    String observedBranch = sample.observedBranch() != null ? sample.observedBranch().name() : "";
-                    String row = String.join(",",
+            for (var run : suiteResult.runs()) {
+                for (var sample : run.samples()) {
+                    var observedBranch = sample.observedBranch() != null ? sample.observedBranch().name() : "";
+                    var row = String.join(",",
                             escapeCsv(run.runLabel()),
                             Boolean.toString(run.aotCacheEnabled()),
                             Long.toString(run.ttfrNanos()),
@@ -117,18 +117,19 @@ public final class BenchmarkDataExporter {
     public void writeSummaryJson(BenchmarkSuiteResult suiteResult, Path jsonFile) throws IOException {
         requireNonNull(suiteResult, "suiteResult");
         requireNonNull(jsonFile, "jsonFile");
-        if (jsonFile.getParent() != null) {
-            Files.createDirectories(jsonFile.getParent());
+        var parent = jsonFile.getParent();
+        if (parent != null) {
+            Files.createDirectories(parent);
         }
-        byte[] payload = jsonWriter.writeValueAsBytes(suiteResult);
+        var payload = jsonWriter.writeValueAsBytes(suiteResult);
         Files.write(jsonFile, payload);
     }
 
-    static String escapeCsv(String value) {
+    static String escapeCsv(@Nullable String value) {
         if (value == null) {
             return "";
         }
-        boolean needsQuoting = value.indexOf(',') >= 0
+        var needsQuoting = value.indexOf(',') >= 0
                 || value.indexOf('"') >= 0
                 || value.indexOf('\n') >= 0
                 || value.indexOf('\r') >= 0;

@@ -1,10 +1,11 @@
 package com.example.aotcache.benchmark;
 
+import static java.util.Objects.requireNonNull;
+
 import com.example.aotcache.contract.BranchCategory;
 import com.example.aotcache.contract.ExecutionBranch;
 import com.fasterxml.jackson.annotation.JsonProperty;
-
-import static java.util.Objects.requireNonNull;
+import org.jspecify.annotations.Nullable;
 
 /**
  * Per-call post-startup request latency measurement recorded immediately after cold-start readiness.
@@ -12,7 +13,7 @@ import static java.util.Objects.requireNonNull;
 public record RequestSample(
         @JsonProperty("sequenceIndex") int sequenceIndex,
         @JsonProperty("expectedBranch") ExecutionBranch expectedBranch,
-        @JsonProperty("observedBranch") ExecutionBranch observedBranch,
+        @JsonProperty("observedBranch") @Nullable ExecutionBranch observedBranch,
         @JsonProperty("category") BranchCategory category,
         @JsonProperty("httpMethod") String httpMethod,
         @JsonProperty("requestPath") String requestPath,
