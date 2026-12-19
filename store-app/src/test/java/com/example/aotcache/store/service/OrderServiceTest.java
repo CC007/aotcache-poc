@@ -424,11 +424,19 @@ class OrderServiceTest {
     }
 
     @Test
-    void findOrderByIdReturnsEmptyForMissingOrBlankOrderId() {
+    void findOrderByIdReturnsEmptyForUnknownOrderId() {
         when(orderRepository.findWithItemsById("ORD-MISSING")).thenReturn(Optional.empty());
 
         assertThat(orderService.findOrderById("ORD-MISSING")).isEmpty();
+    }
+
+    @Test
+    void findOrderByIdReturnsEmptyForBlankOrderId() {
         assertThat(orderService.findOrderById("   ")).isEmpty();
+    }
+
+    @Test
+    void findOrderByIdReturnsEmptyForNullOrderId() {
         assertThat(orderService.findOrderById(null)).isEmpty();
     }
 

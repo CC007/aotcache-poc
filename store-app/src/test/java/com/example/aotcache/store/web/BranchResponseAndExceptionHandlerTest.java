@@ -36,7 +36,7 @@ class BranchResponseAndExceptionHandlerTest {
     private final GlobalApiExceptionHandler handler = new GlobalApiExceptionHandler();
 
     @Test
-    void branchResponseZeroInstanceEnumBuildsOkResponseWithExecutionBranchHeader() {
+    void branchResponseOfBranchResultPopulates200AndHeader() {
         assertThat(BranchResponse.values()).isEmpty();
 
         var okResponse = BranchResponse.of(
@@ -49,7 +49,7 @@ class BranchResponseAndExceptionHandlerTest {
     }
 
     @Test
-    void branchResponseBuildsCreatedResponseUsingBranchExpectedHttpStatus() {
+    void branchResponseOfExecutionBranchPopulates201CreatedAndHeader() {
         var createdResponse = BranchResponse.of(
                 ORDER_CREATED_STANDARD,
                 Map.of("orderId", "ORD-1"));
@@ -57,7 +57,10 @@ class BranchResponseAndExceptionHandlerTest {
         assertThat(createdResponse.getStatusCode()).isEqualTo(HttpStatus.CREATED);
         assertThat(createdResponse.getHeaders().getFirst(EXECUTION_BRANCH))
                 .isEqualTo("ORDER_CREATED_STANDARD");
+    }
 
+    @Test
+    void branchResponseStatusStringHeaderPopulatesOrderFoundHeader() {
         var foundOrderResponse = BranchResponse.status(
                 HttpStatus.OK,
                 ORDER_FOUND_BRANCH,
@@ -68,7 +71,7 @@ class BranchResponseAndExceptionHandlerTest {
     }
 
     @Test
-    void exceptionHandlerEmits404ProductNotFoundBranch() {
+    void exceptionHandlerEmitsProductNotFoundBranchHeader() {
         assertBranchExceptionResponse(
                 PRODUCT_NOT_FOUND,
                 "PRODUCT_NOT_FOUND",
@@ -79,7 +82,7 @@ class BranchResponseAndExceptionHandlerTest {
     }
 
     @Test
-    void exceptionHandlerEmits422QuotePromoRejectedBranch() {
+    void exceptionHandlerEmitsQuotePromoRejectedBranchHeader() {
         assertBranchExceptionResponse(
                 QUOTE_PROMO_REJECTED,
                 "PROMO_EXPIRED",
@@ -90,7 +93,7 @@ class BranchResponseAndExceptionHandlerTest {
     }
 
     @Test
-    void exceptionHandlerEmits409ReserveOutOfStockBranch() {
+    void exceptionHandlerEmitsReserveOutOfStockBranchHeader() {
         assertBranchExceptionResponse(
                 RESERVE_OUT_OF_STOCK,
                 "OUT_OF_STOCK",
@@ -101,7 +104,7 @@ class BranchResponseAndExceptionHandlerTest {
     }
 
     @Test
-    void exceptionHandlerEmits409OrderRejectedInsufficientStockBranch() {
+    void exceptionHandlerEmitsOrderRejectedInsufficientStockBranchHeader() {
         assertBranchExceptionResponse(
                 ORDER_REJECTED_INSUFFICIENT_STOCK,
                 "INSUFFICIENT_STOCK",
@@ -112,7 +115,7 @@ class BranchResponseAndExceptionHandlerTest {
     }
 
     @Test
-    void exceptionHandlerEmits400OrderValidationErrorBranch() {
+    void exceptionHandlerEmitsOrderValidationErrorBranchHeader() {
         assertBranchExceptionResponse(
                 ORDER_VALIDATION_ERROR,
                 "INVALID_PAYMENT_TOKEN",
@@ -139,19 +142,9 @@ class BranchResponseAndExceptionHandlerTest {
     }
 
     @Test
-    void methodArgumentNotValidAndBindExceptionsOnOrdersEndpointEmitOrderValidationErrorBranch() throws Exception {
+    void methodArgumentNotValidExceptionOnOrdersEndpointEmitsOrderValidationErrorBranch() throws Exception {
         var ordersRequest = new MockHttpServletRequest("POST", ORDERS);
-        var invalidPayload = new OrderController.ValidatedOrderPayload(
-                "",
-                null,
-                null,
-                "",
-                false,
-                List.of());
-        var bindingResult = new BeanPropertyBindingResult(invalidPayload, "payload");
-        bindingResult.addError(new FieldError("payload", "customerId", "customerId must not be blank"));
-        bindingResult.addError(new FieldError("payload", "items", "items must contain at least one order line"));
-
+        var bindingResult = sampleInvalidOrderBindingResult();
         var controllerMethod = OrderController.class.getMethod(
                 "createOrder", String.class, OrderController.ValidatedOrderPayload.class);
         var parameter = new MethodParameter(controllerMethod, 1);
@@ -165,12 +158,33 @@ class BranchResponseAndExceptionHandlerTest {
         assertThat(manveResp.getBody().errorCode()).isEqualTo("VALIDATION_ERROR");
         assertThat(manveResp.getBody().branch()).isEqualTo(ORDER_VALIDATION_ERROR);
         assertThat(manveResp.getBody().details()).containsKeys("customerId", "items");
+    }
 
-        var bindEx = new BindException(bindingResult);
+    @Test
+    void bindExceptionOnOrdersEndpointEmitsOrderValidationErrorBranch() {
+        var ordersRequest = new MockHttpServletRequest("POST", ORDERS);
+        var bindEx = new BindException(sampleInvalidOrderBindingResult());
+
         var bindResp = handler.handleBindAndMethodArgumentNotValid(bindEx, ordersRequest);
         assertThat(bindResp.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
         assertThat(bindResp.getHeaders().getFirst(EXECUTION_BRANCH))
                 .isEqualTo(ORDER_VALIDATION_ERROR.headerValue());
+        assertThat(bindResp.getBody()).isNotNull();
+        assertThat(bindResp.getBody().branch()).isEqualTo(ORDER_VALIDATION_ERROR);
+    }
+
+    private static BeanPropertyBindingResult sampleInvalidOrderBindingResult() {
+        var invalidPayload = new OrderController.ValidatedOrderPayload(
+                "",
+                null,
+                null,
+                "",
+                false,
+                List.of());
+        var bindingResult = new BeanPropertyBindingResult(invalidPayload, "payload");
+        bindingResult.addError(new FieldError("payload", "customerId", "customerId must not be blank"));
+        bindingResult.addError(new FieldError("payload", "items", "items must contain at least one order line"));
+        return bindingResult;
     }
 
     @Test
