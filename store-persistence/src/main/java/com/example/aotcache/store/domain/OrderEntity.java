@@ -20,6 +20,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import org.jspecify.annotations.Nullable;
 
 /**
  * Portable JPA entity representing a persisted customer order and its line items with
@@ -57,10 +58,10 @@ public class OrderEntity {
     private boolean expedited;
 
     @Column(name = "idempotency_key", length = 128, unique = true, updatable = false)
-    private String idempotencyKey;
+    private @Nullable String idempotencyKey;
 
     @Column(name = "promo_code", length = 64, updatable = false)
-    private String promoCode;
+    private @Nullable String promoCode;
 
     @Embedded
     private OrderTotals totals;
@@ -69,19 +70,20 @@ public class OrderEntity {
     private int loyaltyPointsEarned;
 
     @Column(name = "cached_response_payload", length = 4096)
-    private String cachedResponsePayload;
+    private @Nullable String cachedResponsePayload;
 
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 
     @Version
     @Column(name = "version", nullable = false)
-    private Long version;
+    private @Nullable Long version;
 
     @OneToMany(mappedBy = "order", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.LAZY)
     @OrderBy("sku ASC")
     private List<OrderItemEntity> items = new ArrayList<>();
 
+    @SuppressWarnings("NullAway.Init")
     protected OrderEntity() {
     }
 
@@ -91,11 +93,11 @@ public class OrderEntity {
             CustomerTier customerTier,
             OrderStatus status,
             boolean expedited,
-            String idempotencyKey,
-            String promoCode,
+            @Nullable String idempotencyKey,
+            @Nullable String promoCode,
             OrderTotals totals,
             int loyaltyPointsEarned,
-            String cachedResponsePayload,
+            @Nullable String cachedResponsePayload,
             Instant createdAt) {
         this.id = requireNonNull(id, "id");
         this.customerId = requireNonNull(customerId, "customerId");
@@ -147,11 +149,11 @@ public class OrderEntity {
         return expedited;
     }
 
-    public String getIdempotencyKey() {
+    public @Nullable String getIdempotencyKey() {
         return idempotencyKey;
     }
 
-    public String getPromoCode() {
+    public @Nullable String getPromoCode() {
         return promoCode;
     }
 
@@ -183,7 +185,7 @@ public class OrderEntity {
         return loyaltyPointsEarned;
     }
 
-    public String getCachedResponsePayload() {
+    public @Nullable String getCachedResponsePayload() {
         return cachedResponsePayload;
     }
 
@@ -191,7 +193,7 @@ public class OrderEntity {
         return createdAt;
     }
 
-    public Long getVersion() {
+    public @Nullable Long getVersion() {
         return version;
     }
 

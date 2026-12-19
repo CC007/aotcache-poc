@@ -1,5 +1,7 @@
 package com.example.aotcache.store.domain;
 
+import static java.util.Objects.requireNonNull;
+
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
@@ -7,8 +9,7 @@ import jakarta.persistence.Index;
 import jakarta.persistence.Table;
 import jakarta.persistence.Version;
 import java.time.Instant;
-
-import static java.util.Objects.requireNonNull;
+import org.jspecify.annotations.Nullable;
 
 /**
  * Portable JPA entity tracking warehouse stock for a single SKU with {@code @Version} optimistic
@@ -51,8 +52,9 @@ public class InventoryItemEntity {
 
     @Version
     @Column(name = "version", nullable = false)
-    private Long version;
+    private @Nullable Long version;
 
+    @SuppressWarnings("NullAway.Init")
     protected InventoryItemEntity() {
     }
 
@@ -110,11 +112,9 @@ public class InventoryItemEntity {
         return updatedAt;
     }
 
-    public Long getVersion() {
+    public @Nullable Long getVersion() {
         return version;
     }
-
-    public static final int MAX_PARTIAL_RESERVATION_UNITS = 1;
 
     public boolean isLowStock() {
         return availableQuantity <= lowStockThreshold;
