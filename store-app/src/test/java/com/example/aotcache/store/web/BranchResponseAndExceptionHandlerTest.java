@@ -1,9 +1,20 @@
 package com.example.aotcache.store.web;
 
+import static com.example.aotcache.contract.ApiHeaders.EXECUTION_BRANCH;
+import static com.example.aotcache.contract.ApiPaths.INVENTORY_RESERVE;
+import static com.example.aotcache.contract.ApiPaths.ORDERS;
+import static com.example.aotcache.contract.ApiPaths.PRICING_QUOTE;
+import static com.example.aotcache.contract.ApiPaths.PRODUCTS;
+import static com.example.aotcache.contract.ApiPaths.productBySku;
+import static com.example.aotcache.contract.ExecutionBranch.CATALOG_FAST_HOT_LIST;
+import static com.example.aotcache.contract.ExecutionBranch.ORDER_CREATED_STANDARD;
+import static com.example.aotcache.contract.ExecutionBranch.ORDER_REJECTED_INSUFFICIENT_STOCK;
+import static com.example.aotcache.contract.ExecutionBranch.ORDER_VALIDATION_ERROR;
+import static com.example.aotcache.contract.ExecutionBranch.PRODUCT_NOT_FOUND;
+import static com.example.aotcache.contract.ExecutionBranch.QUOTE_PROMO_REJECTED;
+import static com.example.aotcache.contract.ExecutionBranch.RESERVE_OUT_OF_STOCK;
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.example.aotcache.contract.ApiHeaders;
-import com.example.aotcache.contract.ApiPaths;
 import com.example.aotcache.contract.ExecutionBranch;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
@@ -21,83 +32,83 @@ class BranchResponseAndExceptionHandlerTest {
         assertThat(BranchResponse.values()).isEmpty();
 
         var okResponse = BranchResponse.of(
-                BranchResult.of(ExecutionBranch.CATALOG_FAST_HOT_LIST, Map.of("mode", "hot")));
+                BranchResult.of(CATALOG_FAST_HOT_LIST, Map.of("mode", "hot")));
         assertThat(okResponse.getStatusCode()).isEqualTo(HttpStatus.OK);
-        assertThat(okResponse.getHeaders().getFirst(ApiHeaders.EXECUTION_BRANCH))
+        assertThat(okResponse.getHeaders().getFirst(EXECUTION_BRANCH))
                 .isEqualTo("CATALOG_FAST_HOT_LIST");
         assertThat(okResponse.getBody()).containsEntry("mode", "hot");
 
         var createdResponse = BranchResponse.of(
-                ExecutionBranch.ORDER_CREATED_STANDARD,
+                ORDER_CREATED_STANDARD,
                 Map.of("orderId", "ORD-1"));
         assertThat(createdResponse.getStatusCode()).isEqualTo(HttpStatus.CREATED);
-        assertThat(createdResponse.getHeaders().getFirst(ApiHeaders.EXECUTION_BRANCH))
+        assertThat(createdResponse.getHeaders().getFirst(EXECUTION_BRANCH))
                 .isEqualTo("ORDER_CREATED_STANDARD");
     }
 
     @Test
     void exceptionHandlerEmitsExecutionBranchHeaderForAll4xxBusinessBranches() {
         assertBranchExceptionResponse(
-                ExecutionBranch.PRODUCT_NOT_FOUND,
+                PRODUCT_NOT_FOUND,
                 "PRODUCT_NOT_FOUND",
                 "Product SKU-9999 not found",
-                ApiPaths.productBySku("SKU-9999"),
+                productBySku("SKU-9999"),
                 HttpStatus.NOT_FOUND,
                 Map.of("sku", "SKU-9999"));
 
         assertBranchExceptionResponse(
-                ExecutionBranch.QUOTE_PROMO_REJECTED,
+                QUOTE_PROMO_REJECTED,
                 "PROMO_EXPIRED",
                 "Promo code EXPIRED99 is expired",
-                ApiPaths.PRICING_QUOTE,
+                PRICING_QUOTE,
                 HttpStatus.UNPROCESSABLE_ENTITY,
                 Map.of("promoCode", "EXPIRED99"));
 
         assertBranchExceptionResponse(
-                ExecutionBranch.RESERVE_OUT_OF_STOCK,
+                RESERVE_OUT_OF_STOCK,
                 "OUT_OF_STOCK",
                 "Insufficient stock to reserve SKU-OOS-001",
-                ApiPaths.INVENTORY_RESERVE,
+                INVENTORY_RESERVE,
                 HttpStatus.CONFLICT,
                 Map.of("sku", "SKU-OOS-001"));
 
         assertBranchExceptionResponse(
-                ExecutionBranch.ORDER_REJECTED_INSUFFICIENT_STOCK,
+                ORDER_REJECTED_INSUFFICIENT_STOCK,
                 "INSUFFICIENT_STOCK",
                 "Order rejected due to stock exhaustion",
-                ApiPaths.ORDERS,
+                ORDERS,
                 HttpStatus.CONFLICT,
                 Map.of("sku", "SKU-OOS-001"));
 
         assertBranchExceptionResponse(
-                ExecutionBranch.ORDER_VALIDATION_ERROR,
+                ORDER_VALIDATION_ERROR,
                 "INVALID_PAYMENT_TOKEN",
                 "Payment token must start with tok_",
-                ApiPaths.ORDERS,
+                ORDERS,
                 HttpStatus.BAD_REQUEST,
                 Map.of("paymentToken", "bad"));
     }
 
     @Test
     void badRequestOnOrdersEndpointAutomaticallyEmitsOrderValidationErrorBranch() {
-        var ordersRequest = new MockHttpServletRequest("POST", ApiPaths.ORDERS);
+        var ordersRequest = new MockHttpServletRequest("POST", ORDERS);
         var orderError = handler.handleBadRequestException(
                 new IllegalArgumentException("Quantity must be positive"),
                 ordersRequest);
 
         assertThat(orderError.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
-        assertThat(orderError.getHeaders().getFirst(ApiHeaders.EXECUTION_BRANCH))
-                .isEqualTo(ExecutionBranch.ORDER_VALIDATION_ERROR.headerValue());
+        assertThat(orderError.getHeaders().getFirst(EXECUTION_BRANCH))
+                .isEqualTo(ORDER_VALIDATION_ERROR.headerValue());
         assertThat(orderError.getBody()).isNotNull();
-        assertThat(orderError.getBody().branch()).isEqualTo(ExecutionBranch.ORDER_VALIDATION_ERROR);
-        assertThat(orderError.getBody().path()).isEqualTo(ApiPaths.ORDERS);
+        assertThat(orderError.getBody().branch()).isEqualTo(ORDER_VALIDATION_ERROR);
+        assertThat(orderError.getBody().path()).isEqualTo(ORDERS);
 
-        var catalogRequest = new MockHttpServletRequest("GET", ApiPaths.PRODUCTS);
+        var catalogRequest = new MockHttpServletRequest("GET", PRODUCTS);
         var catalogError = handler.handleBadRequestException(
                 new IllegalArgumentException("minPrice must be less than or equal to maxPrice"),
                 catalogRequest);
         assertThat(catalogError.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
-        assertThat(catalogError.getHeaders().getFirst(ApiHeaders.EXECUTION_BRANCH)).isNull();
+        assertThat(catalogError.getHeaders().getFirst(EXECUTION_BRANCH)).isNull();
         assertThat(catalogError.getBody()).isNotNull();
         assertThat(catalogError.getBody().branch()).isNull();
     }
@@ -110,10 +121,10 @@ class BranchResponseAndExceptionHandlerTest {
                 productMissRequest);
 
         assertThat(productMiss.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
-        assertThat(productMiss.getHeaders().getFirst(ApiHeaders.EXECUTION_BRANCH))
-                .isEqualTo(ExecutionBranch.PRODUCT_NOT_FOUND.headerValue());
+        assertThat(productMiss.getHeaders().getFirst(EXECUTION_BRANCH))
+                .isEqualTo(PRODUCT_NOT_FOUND.headerValue());
         assertThat(productMiss.getBody()).isNotNull();
-        assertThat(productMiss.getBody().branch()).isEqualTo(ExecutionBranch.PRODUCT_NOT_FOUND);
+        assertThat(productMiss.getBody().branch()).isEqualTo(PRODUCT_NOT_FOUND);
     }
 
     private void assertBranchExceptionResponse(
@@ -129,7 +140,7 @@ class BranchResponseAndExceptionHandlerTest {
         var response = handler.handleBranchBusinessException(exception, request);
 
         assertThat(response.getStatusCode()).isEqualTo(expectedStatus);
-        assertThat(response.getHeaders().getFirst(ApiHeaders.EXECUTION_BRANCH))
+        assertThat(response.getHeaders().getFirst(EXECUTION_BRANCH))
                 .isEqualTo(branch.headerValue());
 
         var body = response.getBody();
