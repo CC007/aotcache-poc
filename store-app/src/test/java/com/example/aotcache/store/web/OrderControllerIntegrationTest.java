@@ -6,6 +6,7 @@ import com.example.aotcache.contract.ApiErrorResponse;
 import com.example.aotcache.contract.ApiHeaders;
 import com.example.aotcache.contract.ApiPaths;
 import com.example.aotcache.contract.CatalogPageResponse;
+import com.example.aotcache.contract.ContractJson;
 import com.example.aotcache.contract.CreateOrderRequest;
 import com.example.aotcache.contract.CustomerTier;
 import com.example.aotcache.contract.ExecutionBranch;
@@ -13,26 +14,36 @@ import com.example.aotcache.contract.InventoryReserveRequest;
 import com.example.aotcache.contract.InventoryReserveResponse;
 import com.example.aotcache.contract.InventoryStatusResponse;
 import com.example.aotcache.contract.OrderItemRequest;
+import com.example.aotcache.contract.OrderLineResponse;
 import com.example.aotcache.contract.OrderResponse;
 import com.example.aotcache.contract.OrderStatus;
 import com.example.aotcache.contract.PriceQuoteRequest;
 import com.example.aotcache.contract.PriceQuoteResponse;
 import com.example.aotcache.contract.ProductDetailResponse;
+import com.example.aotcache.contract.ProductStatus;
 import com.example.aotcache.contract.QuoteItemRequest;
-import com.example.aotcache.dbsetup.StoreDatabasePreparer;
 import com.example.aotcache.store.domain.InventoryItemEntity;
+import com.example.aotcache.store.domain.OrderEntity;
+import com.example.aotcache.store.domain.OrderItemEntity;
+import com.example.aotcache.store.domain.OrderTotals;
 import com.example.aotcache.store.domain.ProductEntity;
+import com.example.aotcache.store.domain.PromoCodeEntity;
 import com.example.aotcache.store.repository.InventoryRepository;
 import com.example.aotcache.store.repository.OrderRepository;
 import com.example.aotcache.store.repository.ProductRepository;
+import com.example.aotcache.store.repository.PromoCodeRepository;
+import com.fasterxml.jackson.core.JsonProcessingException;
+import java.io.UncheckedIOException;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
-import java.nio.file.Path;
+import java.time.Instant;
+import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Set;
+import java.util.UUID;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.io.TempDir;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.client.TestRestTemplate;
@@ -42,20 +53,32 @@ import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
-import org.springframework.test.context.DynamicPropertyRegistry;
-import org.springframework.test.context.DynamicPropertySource;
 
-@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+@SpringBootTest(
+        webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
+        properties = {
+            "spring.datasource.url=jdbc:h2:mem:orders_controller_test;DB_CLOSE_DELAY=-1;DB_CLOSE_ON_EXIT=FALSE",
+            "spring.datasource.driver-class-name=org.h2.Driver",
+            "spring.datasource.username=sa",
+            "spring.datasource.password=",
+            "spring.jpa.hibernate.ddl-auto=create-drop"
+        })
 class OrderControllerIntegrationTest {
 
-    @TempDir
-    static Path tempDbDir;
+    // Canonical BranchScenarioTemplate fixture identifiers verified without depending on :store-db-setup
+    private static final String SEED_ACTIVE_SKU = "SKU-HOT-001";
+    private static final String SEED_SECONDARY_ACTIVE_SKU = "SKU-HOT-002";
+    private static final String SEED_DISCONTINUED_SKU = "SKU-DISC-001";
+    private static final String SEED_LOW_STOCK_SKU = "SKU-LOW-001";
+    private static final String SEED_SCARCE_RESERVE_SKU = "SKU-SCARCE-001";
+    private static final String SEED_OUT_OF_STOCK_SKU = "SKU-OOS-001";
+    private static final String SEED_VALID_PROMO_CODE = "FLASH10";
+    private static final String SEED_EXPIRED_PROMO_CODE = "EXPIRED99";
+    private static final String SEED_REPLAY_IDEMPOTENCY_KEY = "idem-seed-replay-001";
+    private static final String SEED_ORDER_ID = "ord-seed-001";
+    private static final String SEED_MISSING_ORDER_ID = "ord-missing-999";
 
-    @DynamicPropertySource
-    static void registerProperties(DynamicPropertyRegistry registry) {
-        StoreDatabasePreparer.prepare(tempDbDir);
-        registry.add("store.db.dir", () -> tempDbDir.toAbsolutePath().toString());
-    }
+    private static final Instant SEED_NOW = Instant.parse("2025-01-15T12:00:00Z");
 
     @Autowired
     private TestRestTemplate restTemplate;
@@ -67,7 +90,90 @@ class OrderControllerIntegrationTest {
     private InventoryRepository inventoryRepository;
 
     @Autowired
+    private PromoCodeRepository promoCodeRepository;
+
+    @Autowired
     private OrderRepository orderRepository;
+
+    @BeforeEach
+    void resetAndSeedInMemoryFixtures() {
+        orderRepository.deleteAll();
+        inventoryRepository.deleteAll();
+        promoCodeRepository.deleteAll();
+        productRepository.deleteAll();
+        orderRepository.flush();
+
+        List<ProductEntity> products = List.of(
+                activeProduct(SEED_ACTIVE_SKU, "Apex Noise-Canceling Headphones #1", "ELECTRONICS", "79.99", 980, true),
+                activeProduct(SEED_SECONDARY_ACTIVE_SKU, "Nova 4K Monitor #2", "ELECTRONICS", "129.99", 950, true),
+                activeProduct("SKU-0226", "Precision Wireless Keyboard", "GAMING", "89.50", 820, false),
+                activeProduct("SKU-0227", "Titanium Standing Desk", "HOME_OFFICE", "249.00", 810, false),
+                activeProduct("SKU-0228", "Insulated Trail Bottle", "OUTDOORS", "34.99", 740, false),
+                activeProduct("SKU-0229", "Braided Thunderbolt Cable", "ACCESSORIES", "29.99", 730, false),
+                activeProduct(SEED_LOW_STOCK_SKU, "Limited Flash-Sale Hoodie", "APPAREL", "64.00", 790, false),
+                activeProduct(SEED_SCARCE_RESERVE_SKU, "Collector Mechanical Keycap Set", "GAMING", "45.00", 770, false),
+                activeProduct(SEED_OUT_OF_STOCK_SKU, "Sold-Out Smart Speaker", "ELECTRONICS", "99.00", 760, false),
+                new ProductEntity(
+                        UUID.randomUUID().toString(),
+                        SEED_DISCONTINUED_SKU,
+                        "Legacy USB-C Dock Gen1",
+                        "ELECTRONICS",
+                        "Discontinued first-generation dock",
+                        new BigDecimal("119.99"),
+                        new BigDecimal("0.450"),
+                        300,
+                        false,
+                        ProductStatus.DISCONTINUED,
+                        List.of(SEED_ACTIVE_SKU, SEED_SECONDARY_ACTIVE_SKU),
+                        SEED_NOW));
+        productRepository.saveAllAndFlush(products);
+
+        List<InventoryItemEntity> inventory = List.of(
+                inventoryItem(SEED_ACTIVE_SKU, 100_000, 10),
+                inventoryItem(SEED_SECONDARY_ACTIVE_SKU, 100_000, 10),
+                inventoryItem("SKU-0226", 500, 10),
+                inventoryItem("SKU-0227", 500, 10),
+                inventoryItem("SKU-0228", 500, 10),
+                inventoryItem("SKU-0229", 500, 10),
+                inventoryItem(SEED_LOW_STOCK_SKU, 3, 10),
+                inventoryItem(SEED_SCARCE_RESERVE_SKU, 25, 30),
+                inventoryItem(SEED_OUT_OF_STOCK_SKU, 0, 10));
+        inventoryRepository.saveAllAndFlush(inventory);
+
+        List<PromoCodeEntity> promos = List.of(
+                new PromoCodeEntity(
+                        UUID.randomUUID().toString(),
+                        SEED_VALID_PROMO_CODE,
+                        "10% flash-sale discount on orders >= $50",
+                        new BigDecimal("10.00"),
+                        new BigDecimal("0.00"),
+                        new BigDecimal("50.00"),
+                        true,
+                        Instant.parse("2024-01-01T00:00:00Z"),
+                        Instant.parse("2035-12-31T23:59:59Z"),
+                        null,
+                        0),
+                new PromoCodeEntity(
+                        UUID.randomUUID().toString(),
+                        SEED_EXPIRED_PROMO_CODE,
+                        "Expired promo code fixture",
+                        new BigDecimal("15.00"),
+                        new BigDecimal("0.00"),
+                        new BigDecimal("25.00"),
+                        true,
+                        Instant.parse("2023-01-01T00:00:00Z"),
+                        Instant.parse("2023-12-31T23:59:59Z"),
+                        100,
+                        5));
+        promoCodeRepository.saveAllAndFlush(promos);
+
+        List<OrderEntity> seedOrders = new ArrayList<>();
+        seedOrders.add(buildCanonicalReplaySeedOrder());
+        for (int i = 2; i <= 5; i++) {
+            seedOrders.add(buildMultiLineSeedOrder(String.format("ord-seed-%03d", i), i % 2 == 0));
+        }
+        orderRepository.saveAllAndFlush(seedOrders);
+    }
 
     @Test
     void postOrdersStandardAndExpeditedVipPersistOrdersDeductInventoryAndSupportGetLookup() {
@@ -125,7 +231,7 @@ class OrderControllerIntegrationTest {
         CreateOrderRequest vipRequest = new CreateOrderRequest(
                 "cust-ord-vip-1",
                 CustomerTier.VIP,
-                StoreDatabasePreparer.SEED_VALID_PROMO_CODE,
+                SEED_VALID_PROMO_CODE,
                 "tok_valid_vip_0",
                 true,
                 List.of(new OrderItemRequest(vipSku, 3)));
@@ -155,12 +261,12 @@ class OrderControllerIntegrationTest {
                 .isEqualTo(ExecutionBranch.ORDER_CREATED_EXPEDITED_VIP.headerValue());
 
         ResponseEntity<OrderResponse> seedOrderOneResp =
-                restTemplate.getForEntity(ApiPaths.orderById(StoreDatabasePreparer.SEED_ORDER_ID), OrderResponse.class);
+                restTemplate.getForEntity(ApiPaths.orderById(SEED_ORDER_ID), OrderResponse.class);
         assertThat(seedOrderOneResp.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(seedOrderOneResp.getHeaders().getFirst(ApiHeaders.EXECUTION_BRANCH))
                 .isEqualTo(ExecutionBranch.ORDER_CREATED_STANDARD.headerValue());
         assertThat(seedOrderOneResp.getBody()).isNotNull();
-        assertThat(seedOrderOneResp.getBody().orderId()).isEqualTo(StoreDatabasePreparer.SEED_ORDER_ID);
+        assertThat(seedOrderOneResp.getBody().orderId()).isEqualTo(SEED_ORDER_ID);
         assertThat(seedOrderOneResp.getBody().lines()).hasSize(1);
 
         for (int i = 2; i <= 5; i++) {
@@ -176,7 +282,7 @@ class OrderControllerIntegrationTest {
 
         // GET /api/orders/{orderId} -> 404 Not Found
         ResponseEntity<ApiErrorResponse> missingResp = restTemplate.getForEntity(
-                ApiPaths.orderById(StoreDatabasePreparer.SEED_MISSING_ORDER_ID), ApiErrorResponse.class);
+                ApiPaths.orderById(SEED_MISSING_ORDER_ID), ApiErrorResponse.class);
         assertThat(missingResp.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
         assertThat(missingResp.getHeaders().getFirst(ApiHeaders.EXECUTION_BRANCH))
                 .isEqualTo(ExecutionBranch.ORDER_VALIDATION_ERROR.headerValue());
@@ -184,7 +290,7 @@ class OrderControllerIntegrationTest {
         assertThat(missingResp.getBody().status()).isEqualTo(404);
         assertThat(missingResp.getBody().errorCode()).isEqualTo("ORDER_NOT_FOUND");
         assertThat(missingResp.getBody().details())
-                .containsEntry("orderId", StoreDatabasePreparer.SEED_MISSING_ORDER_ID);
+                .containsEntry("orderId", SEED_MISSING_ORDER_ID);
     }
 
     @Test
@@ -230,8 +336,8 @@ class OrderControllerIntegrationTest {
         assertThat(stockAfterReplay).isEqualTo(stockAfterFirst);
         assertThat(orderRepository.count()).isEqualTo(orderCountBeforeFirst + 1);
 
-        // Also verify startup-seeded canonical replay key (StoreDatabasePreparer.SEED_REPLAY_IDEMPOTENCY_KEY)
-        int seedActiveStockBefore = inventoryRepository.findBySku(StoreDatabasePreparer.SEED_ACTIVE_SKU)
+        // Also verify pre-seeded canonical replay key (SEED_REPLAY_IDEMPOTENCY_KEY)
+        int seedActiveStockBefore = inventoryRepository.findBySku(SEED_ACTIVE_SKU)
                 .orElseThrow()
                 .getAvailableQuantity();
         ResponseEntity<OrderResponse> seededReplayResp = postOrder(
@@ -241,23 +347,23 @@ class OrderControllerIntegrationTest {
                         null,
                         "tok_valid_replay_001",
                         false,
-                        List.of(new OrderItemRequest(StoreDatabasePreparer.SEED_ACTIVE_SKU, 1))),
-                StoreDatabasePreparer.SEED_REPLAY_IDEMPOTENCY_KEY,
+                        List.of(new OrderItemRequest(SEED_ACTIVE_SKU, 1))),
+                SEED_REPLAY_IDEMPOTENCY_KEY,
                 OrderResponse.class);
         assertThat(seededReplayResp.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(seededReplayResp.getHeaders().getFirst(ApiHeaders.EXECUTION_BRANCH))
                 .isEqualTo(ExecutionBranch.ORDER_IDEMPOTENT_REPLAY.headerValue());
         assertThat(seededReplayResp.getBody()).isNotNull();
-        assertThat(seededReplayResp.getBody().orderId()).isEqualTo(StoreDatabasePreparer.SEED_ORDER_ID);
+        assertThat(seededReplayResp.getBody().orderId()).isEqualTo(SEED_ORDER_ID);
         assertThat(seededReplayResp.getBody().idempotentReplay()).isTrue();
-        assertThat(inventoryRepository.findBySku(StoreDatabasePreparer.SEED_ACTIVE_SKU).orElseThrow().getAvailableQuantity())
+        assertThat(inventoryRepository.findBySku(SEED_ACTIVE_SKU).orElseThrow().getAvailableQuantity())
                 .isEqualTo(seedActiveStockBefore);
     }
 
     @Test
     void multiItemOrderInsufficientStockReturns409AndRollsBackEarlierItemStockDeductions() {
         String stockedFirstSku = "SKU-0229";
-        String exhaustedSecondSku = StoreDatabasePreparer.SEED_OUT_OF_STOCK_SKU;
+        String exhaustedSecondSku = SEED_OUT_OF_STOCK_SKU;
 
         InventoryItemEntity firstBefore = inventoryRepository.findBySku(stockedFirstSku).orElseThrow();
         int initialFirstAvailable = firstBefore.getAvailableQuantity();
@@ -308,7 +414,7 @@ class OrderControllerIntegrationTest {
                 null,
                 "",
                 false,
-                List.of(new OrderItemRequest(StoreDatabasePreparer.SEED_ACTIVE_SKU, 0)));
+                List.of(new OrderItemRequest(SEED_ACTIVE_SKU, 0)));
 
         ResponseEntity<ApiErrorResponse> beanValResp =
                 postOrder(invalidBeanValRequest, "idem-invalid-0", ApiErrorResponse.class);
@@ -328,7 +434,7 @@ class OrderControllerIntegrationTest {
                 null,
                 "tok_declined_card",
                 false,
-                List.of(new OrderItemRequest(StoreDatabasePreparer.SEED_ACTIVE_SKU, 1)));
+                List.of(new OrderItemRequest(SEED_ACTIVE_SKU, 1)));
 
         ResponseEntity<ApiErrorResponse> badTokenResp =
                 postOrder(badTokenRequest, null, ApiErrorResponse.class);
@@ -361,11 +467,12 @@ class OrderControllerIntegrationTest {
         // --- Catalog (5) ---
         recordBranch(observedBranches, restTemplate.getForEntity(ApiPaths.PRODUCTS, CatalogPageResponse.class));
         recordBranch(observedBranches, restTemplate.getForEntity(
-                ApiPaths.PRODUCTS + "?category=ELECTRONICS&sort=PRICE_ASC", CatalogPageResponse.class));
+                ApiPaths.PRODUCTS + "?category=ELECTRONICS&minPrice=25.00&maxPrice=500.00&sort=PRICE_ASC",
+                CatalogPageResponse.class));
         recordBranch(observedBranches, restTemplate.getForEntity(
-                ApiPaths.productBySku(StoreDatabasePreparer.SEED_ACTIVE_SKU), ProductDetailResponse.class));
+                ApiPaths.productBySku(SEED_ACTIVE_SKU), ProductDetailResponse.class));
         recordBranch(observedBranches, restTemplate.getForEntity(
-                ApiPaths.productBySku(StoreDatabasePreparer.SEED_DISCONTINUED_SKU), ProductDetailResponse.class));
+                ApiPaths.productBySku(SEED_DISCONTINUED_SKU), ProductDetailResponse.class));
         recordBranch(observedBranches, restTemplate.getForEntity(
                 ApiPaths.productBySku("SKU-MISSING-999"), ApiErrorResponse.class));
 
@@ -373,112 +480,112 @@ class OrderControllerIntegrationTest {
         recordBranch(observedBranches, restTemplate.postForEntity(
                 ApiPaths.PRICING_QUOTE,
                 new PriceQuoteRequest(
-                        "cust-all-1",
+                        "cust-std-101",
                         CustomerTier.STANDARD,
                         null,
-                        List.of(new QuoteItemRequest(StoreDatabasePreparer.SEED_ACTIVE_SKU, 1))),
+                        List.of(new QuoteItemRequest(SEED_ACTIVE_SKU, 1))),
                 PriceQuoteResponse.class));
         recordBranch(observedBranches, restTemplate.postForEntity(
                 ApiPaths.PRICING_QUOTE,
                 new PriceQuoteRequest(
-                        "cust-all-2",
+                        "cust-vip-202",
                         CustomerTier.VIP,
                         null,
-                        List.of(new QuoteItemRequest(StoreDatabasePreparer.SEED_ACTIVE_SKU, 1))),
+                        List.of(new QuoteItemRequest(SEED_ACTIVE_SKU, 2))),
                 PriceQuoteResponse.class));
         recordBranch(observedBranches, restTemplate.postForEntity(
                 ApiPaths.PRICING_QUOTE,
                 new PriceQuoteRequest(
-                        "cust-all-3",
+                        "cust-std-103",
                         CustomerTier.STANDARD,
-                        StoreDatabasePreparer.SEED_VALID_PROMO_CODE,
-                        List.of(new QuoteItemRequest(StoreDatabasePreparer.SEED_ACTIVE_SKU, 2))),
+                        SEED_VALID_PROMO_CODE,
+                        List.of(new QuoteItemRequest(SEED_ACTIVE_SKU, 2))),
                 PriceQuoteResponse.class));
         recordBranch(observedBranches, restTemplate.postForEntity(
                 ApiPaths.PRICING_QUOTE,
                 new PriceQuoteRequest(
-                        "cust-all-4",
+                        "cust-std-104",
                         CustomerTier.STANDARD,
                         null,
-                        List.of(new QuoteItemRequest(StoreDatabasePreparer.SEED_SECONDARY_ACTIVE_SKU, 6))),
+                        List.of(new QuoteItemRequest(SEED_SECONDARY_ACTIVE_SKU, 6))),
                 PriceQuoteResponse.class));
         recordBranch(observedBranches, restTemplate.postForEntity(
                 ApiPaths.PRICING_QUOTE,
                 new PriceQuoteRequest(
-                        "cust-all-5",
+                        "cust-std-105",
                         CustomerTier.STANDARD,
-                        StoreDatabasePreparer.SEED_EXPIRED_PROMO_CODE,
-                        List.of(new QuoteItemRequest(StoreDatabasePreparer.SEED_ACTIVE_SKU, 1))),
+                        SEED_EXPIRED_PROMO_CODE,
+                        List.of(new QuoteItemRequest(SEED_ACTIVE_SKU, 1))),
                 ApiErrorResponse.class));
 
         // --- Inventory (5) ---
         recordBranch(observedBranches, restTemplate.getForEntity(
-                ApiPaths.inventoryBySku(StoreDatabasePreparer.SEED_ACTIVE_SKU), InventoryStatusResponse.class));
+                ApiPaths.inventoryBySku(SEED_ACTIVE_SKU), InventoryStatusResponse.class));
         recordBranch(observedBranches, restTemplate.getForEntity(
-                ApiPaths.inventoryBySku(StoreDatabasePreparer.SEED_LOW_STOCK_SKU), InventoryStatusResponse.class));
+                ApiPaths.inventoryBySku(SEED_LOW_STOCK_SKU), InventoryStatusResponse.class));
         recordBranch(observedBranches, restTemplate.postForEntity(
                 ApiPaths.INVENTORY_RESERVE,
-                new InventoryReserveRequest(StoreDatabasePreparer.SEED_ACTIVE_SKU, 1, false, "cust-all-res-1"),
+                new InventoryReserveRequest(SEED_ACTIVE_SKU, 1, false, "cust-res-0"),
                 InventoryReserveResponse.class));
         recordBranch(observedBranches, restTemplate.postForEntity(
                 ApiPaths.INVENTORY_RESERVE,
-                new InventoryReserveRequest(StoreDatabasePreparer.SEED_SCARCE_RESERVE_SKU, 50, true, "cust-all-res-2"),
+                new InventoryReserveRequest(SEED_SCARCE_RESERVE_SKU, 50, true, "cust-part-0"),
                 InventoryReserveResponse.class));
         recordBranch(observedBranches, restTemplate.postForEntity(
                 ApiPaths.INVENTORY_RESERVE,
-                new InventoryReserveRequest(StoreDatabasePreparer.SEED_OUT_OF_STOCK_SKU, 1, false, "cust-all-res-3"),
+                new InventoryReserveRequest(SEED_OUT_OF_STOCK_SKU, 2, false, "cust-oos-0"),
                 ApiErrorResponse.class));
 
         // --- Orders (5) ---
         recordBranch(observedBranches, postOrder(
                 new CreateOrderRequest(
-                        "cust-all-ord-1",
+                        "cust-ord-std-0",
                         CustomerTier.STANDARD,
                         null,
                         "tok_valid_std_0",
                         false,
-                        List.of(new OrderItemRequest(StoreDatabasePreparer.SEED_ACTIVE_SKU, 1))),
-                "idem-all20-std",
+                        List.of(new OrderItemRequest(SEED_ACTIVE_SKU, 1))),
+                "idem-std-0",
                 OrderResponse.class));
         recordBranch(observedBranches, postOrder(
                 new CreateOrderRequest(
-                        "cust-all-ord-2",
+                        "cust-ord-vip-0",
                         CustomerTier.VIP,
-                        StoreDatabasePreparer.SEED_VALID_PROMO_CODE,
+                        SEED_VALID_PROMO_CODE,
                         "tok_valid_vip_0",
                         true,
-                        List.of(new OrderItemRequest(StoreDatabasePreparer.SEED_SECONDARY_ACTIVE_SKU, 1))),
-                "idem-all20-vip",
+                        List.of(new OrderItemRequest(SEED_SECONDARY_ACTIVE_SKU, 1))),
+                "idem-vip-0",
                 OrderResponse.class));
         recordBranch(observedBranches, postOrder(
                 new CreateOrderRequest(
-                        "cust-all-ord-1",
+                        "cust-ord-replay",
                         CustomerTier.STANDARD,
                         null,
-                        "tok_valid_std_0",
+                        "tok_valid_replay_001",
                         false,
-                        List.of(new OrderItemRequest(StoreDatabasePreparer.SEED_ACTIVE_SKU, 1))),
-                "idem-all20-std",
+                        List.of(new OrderItemRequest(SEED_ACTIVE_SKU, 1))),
+                SEED_REPLAY_IDEMPOTENCY_KEY,
                 OrderResponse.class));
         recordBranch(observedBranches, postOrder(
                 new CreateOrderRequest(
-                        "cust-all-ord-4",
+                        "cust-ord-oos-0",
                         CustomerTier.STANDARD,
                         null,
                         "tok_valid_oos_0",
                         false,
-                        List.of(new OrderItemRequest(StoreDatabasePreparer.SEED_OUT_OF_STOCK_SKU, 5))),
-                "idem-all20-oos",
+                        List.of(new OrderItemRequest(SEED_OUT_OF_STOCK_SKU, 5))),
+                "idem-oos-0",
                 ApiErrorResponse.class));
         recordBranch(observedBranches, postOrder(
                 new CreateOrderRequest(
-                        "cust-all-ord-5",
+                        "cust-ord-invalid-0",
                         CustomerTier.STANDARD,
                         null,
                         "",
                         false,
-                        List.of(new OrderItemRequest(StoreDatabasePreparer.SEED_ACTIVE_SKU, 0))),
-                "idem-all20-invalid",
+                        List.of(new OrderItemRequest(SEED_ACTIVE_SKU, 0))),
+                "idem-invalid-0",
                 ApiErrorResponse.class));
 
         assertThat(observedBranches)
@@ -510,5 +617,132 @@ class OrderControllerIntegrationTest {
         ExecutionBranch branch = ExecutionBranch.findByHeaderValue(branchHeader).orElseThrow();
         assertThat(response.getStatusCode().value()).isEqualTo(branch.expectedHttpStatus());
         observed.add(branch);
+    }
+
+    private static ProductEntity activeProduct(
+            String sku,
+            String name,
+            String category,
+            String unitPrice,
+            int popularityScore,
+            boolean featured) {
+        return new ProductEntity(
+                UUID.randomUUID().toString(),
+                sku,
+                name,
+                category,
+                name + " description",
+                new BigDecimal(unitPrice),
+                new BigDecimal("0.350"),
+                popularityScore,
+                featured,
+                ProductStatus.ACTIVE,
+                List.of(),
+                SEED_NOW);
+    }
+
+    private static InventoryItemEntity inventoryItem(String sku, int availableQuantity, int lowStockThreshold) {
+        return new InventoryItemEntity(
+                UUID.randomUUID().toString(),
+                sku,
+                availableQuantity,
+                0,
+                lowStockThreshold,
+                "WH-EAST",
+                SEED_NOW);
+    }
+
+    private static OrderEntity buildCanonicalReplaySeedOrder() {
+        OrderLineResponse line = new OrderLineResponse(
+                SEED_ACTIVE_SKU,
+                "Apex Noise-Canceling Headphones #1",
+                1,
+                new BigDecimal("79.99"),
+                new BigDecimal("79.99"));
+        BigDecimal subtotal = new BigDecimal("79.99");
+        BigDecimal discount = new BigDecimal("0.00");
+        BigDecimal shipping = new BigDecimal("7.99");
+        BigDecimal tax = new BigDecimal("6.40");
+        BigDecimal grandTotal = new BigDecimal("94.38");
+
+        OrderResponse cachedPayloadDto = new OrderResponse(
+                SEED_ORDER_ID,
+                SEED_REPLAY_IDEMPOTENCY_KEY,
+                true,
+                "cust-ord-replay",
+                CustomerTier.STANDARD,
+                OrderStatus.CONFIRMED,
+                false,
+                79,
+                List.of(line),
+                subtotal,
+                discount,
+                shipping,
+                tax,
+                grandTotal,
+                SEED_NOW);
+
+        String cachedPayload;
+        try {
+            cachedPayload = ContractJson.mapper().writeValueAsString(cachedPayloadDto);
+        } catch (JsonProcessingException ex) {
+            throw new UncheckedIOException(ex);
+        }
+
+        OrderEntity order = new OrderEntity(
+                SEED_ORDER_ID,
+                "cust-ord-replay",
+                CustomerTier.STANDARD,
+                OrderStatus.CONFIRMED,
+                false,
+                SEED_REPLAY_IDEMPOTENCY_KEY,
+                null,
+                new OrderTotals(subtotal, discount, tax, shipping, grandTotal),
+                79,
+                cachedPayload,
+                SEED_NOW);
+        order.addItem(new OrderItemEntity(
+                UUID.randomUUID().toString(),
+                line.sku(),
+                line.productName(),
+                line.quantity(),
+                line.unitPrice(),
+                line.lineTotal()));
+        return order;
+    }
+
+    private static OrderEntity buildMultiLineSeedOrder(String orderId, boolean vipExpedited) {
+        OrderEntity order = new OrderEntity(
+                orderId,
+                "cust-" + orderId,
+                vipExpedited ? CustomerTier.VIP : CustomerTier.STANDARD,
+                vipExpedited ? OrderStatus.EXPEDITED_VIP : OrderStatus.CONFIRMED,
+                vipExpedited,
+                "idem-" + orderId,
+                null,
+                new OrderTotals(
+                        new BigDecimal("209.98"),
+                        vipExpedited ? new BigDecimal("21.00") : new BigDecimal("0.00"),
+                        vipExpedited ? new BigDecimal("15.12") : new BigDecimal("16.80"),
+                        new BigDecimal("0.00"),
+                        vipExpedited ? new BigDecimal("204.10") : new BigDecimal("226.78")),
+                vipExpedited ? 376 : 209,
+                null,
+                SEED_NOW);
+        order.addItem(new OrderItemEntity(
+                UUID.randomUUID().toString(),
+                SEED_ACTIVE_SKU,
+                "Apex Noise-Canceling Headphones #1",
+                1,
+                new BigDecimal("79.99"),
+                new BigDecimal("79.99")));
+        order.addItem(new OrderItemEntity(
+                UUID.randomUUID().toString(),
+                SEED_SECONDARY_ACTIVE_SKU,
+                "Nova 4K Monitor #2",
+                1,
+                new BigDecimal("129.99"),
+                new BigDecimal("129.99")));
+        return order;
     }
 }
