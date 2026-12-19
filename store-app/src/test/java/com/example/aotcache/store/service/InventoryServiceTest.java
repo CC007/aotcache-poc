@@ -25,6 +25,7 @@ import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
+@SuppressWarnings("NullAway.Init")
 class InventoryServiceTest {
 
     private static final Instant FIXED_NOW = Instant.parse("2026-06-15T14:30:00Z");

@@ -1,5 +1,8 @@
 package com.example.aotcache.store;
 
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
 import com.example.aotcache.store.repository.ProductRepository;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -17,15 +20,13 @@ import org.springframework.boot.test.web.client.TestRestTemplate;
 import org.springframework.context.ApplicationContext;
 import org.springframework.http.HttpStatus;
 
-import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
-
 @SpringBootTest(
         webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
         properties = {
             "spring.datasource.url=jdbc:h2:mem:storeappsmoke;DB_CLOSE_DELAY=-1",
             "spring.jpa.hibernate.ddl-auto=create-drop"
         })
+@SuppressWarnings("NullAway.Init")
 class StoreApplicationActuatorTest {
 
     @Autowired

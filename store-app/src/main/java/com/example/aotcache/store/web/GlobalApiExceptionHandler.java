@@ -12,6 +12,7 @@ import jakarta.validation.ConstraintViolationException;
 import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import org.jspecify.annotations.Nullable;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
@@ -34,12 +35,13 @@ public class GlobalApiExceptionHandler {
     @ExceptionHandler(BranchBusinessException.class)
     public ResponseEntity<ApiErrorResponse> handleBranchBusinessException(
             BranchBusinessException ex,
-            HttpServletRequest request) {
+            @Nullable HttpServletRequest request) {
         var branch = ex.getBranch();
         var status = ex.getHttpStatus();
+        var exMessage = ex.getMessage() != null ? ex.getMessage() : "Business error";
         var body = new ApiErrorResponse(
                 ex.getErrorCode(),
-                ex.getMessage(),
+                exMessage,
                 status.value(),
                 resolvePath(request),
                 branch,
@@ -51,12 +53,13 @@ public class GlobalApiExceptionHandler {
     @ExceptionHandler({MethodArgumentNotValidException.class, BindException.class})
     public ResponseEntity<ApiErrorResponse> handleBindAndMethodArgumentNotValid(
             BindException ex,
-            HttpServletRequest request) {
+            @Nullable HttpServletRequest request) {
         var details = new LinkedHashMap<String, String>();
         for (var fieldError : ex.getBindingResult().getFieldErrors()) {
+            var defaultMessage = fieldError.getDefaultMessage();
             details.putIfAbsent(
                     fieldError.getField(),
-                    fieldError.getDefaultMessage() != null ? fieldError.getDefaultMessage() : "Invalid value");
+                    defaultMessage != null ? defaultMessage : "Invalid value");
         }
         return buildBadRequestResponse(
                 request,
@@ -68,10 +71,13 @@ public class GlobalApiExceptionHandler {
     @ExceptionHandler(ConstraintViolationException.class)
     public ResponseEntity<ApiErrorResponse> handleConstraintViolation(
             ConstraintViolationException ex,
-            HttpServletRequest request) {
+            @Nullable HttpServletRequest request) {
         var details = new LinkedHashMap<String, String>();
         for (var violation : ex.getConstraintViolations()) {
-            details.putIfAbsent(violation.getPropertyPath().toString(), violation.getMessage());
+            var msg = violation.getMessage();
+            details.putIfAbsent(
+                    violation.getPropertyPath().toString(),
+                    msg != null ? msg : "Constraint violation");
         }
         return buildBadRequestResponse(
                 request,
@@ -89,7 +95,7 @@ public class GlobalApiExceptionHandler {
     })
     public ResponseEntity<ApiErrorResponse> handleBadRequestException(
             Exception ex,
-            HttpServletRequest request) {
+            @Nullable HttpServletRequest request) {
         var message = ex.getMessage() != null ? ex.getMessage() : "Malformed request";
         return buildBadRequestResponse(request, "BAD_REQUEST", message, Map.of());
     }
@@ -97,11 +103,10 @@ public class GlobalApiExceptionHandler {
     @ExceptionHandler(NoResourceFoundException.class)
     public ResponseEntity<ApiErrorResponse> handleNoResourceFound(
             NoResourceFoundException ex,
-            HttpServletRequest request) {
+            @Nullable HttpServletRequest request) {
         var path = resolvePath(request);
-        if (request != null
-                && "GET".equalsIgnoreCase(request.getMethod())
-                && path.startsWith(PRODUCTS + "/")) {
+        var method = request != null ? request.getMethod() : null;
+        if ("GET".equalsIgnoreCase(method) && path.startsWith(PRODUCTS + "/")) {
             var body = new ApiErrorResponse(
                     "PRODUCT_NOT_FOUND",
                     "Product was not found",
@@ -112,9 +117,7 @@ public class GlobalApiExceptionHandler {
                     Map.of("sku", ""));
             return BranchResponse.status(HttpStatus.NOT_FOUND, PRODUCT_NOT_FOUND, body);
         }
-        if (request != null
-                && "GET".equalsIgnoreCase(request.getMethod())
-                && path.startsWith(ORDERS + "/")) {
+        if ("GET".equalsIgnoreCase(method) && path.startsWith(ORDERS + "/")) {
             var body = new ApiErrorResponse(
                     "ORDER_NOT_FOUND",
                     "Order was not found",
@@ -125,9 +128,10 @@ public class GlobalApiExceptionHandler {
                     Map.of("orderId", ""));
             return BranchResponse.status(HttpStatus.NOT_FOUND, ORDER_VALIDATION_ERROR, body);
         }
+        var exMsg = ex.getMessage();
         var body = new ApiErrorResponse(
                 "NOT_FOUND",
-                ex.getMessage() != null ? ex.getMessage() : "Resource not found",
+                exMsg != null ? exMsg : "Resource not found",
                 HttpStatus.NOT_FOUND.value(),
                 path,
                 null,
@@ -137,7 +141,7 @@ public class GlobalApiExceptionHandler {
     }
 
     private ResponseEntity<ApiErrorResponse> buildBadRequestResponse(
-            HttpServletRequest request,
+            @Nullable HttpServletRequest request,
             String errorCode,
             String message,
             Map<String, String> details) {
@@ -167,7 +171,11 @@ public class GlobalApiExceptionHandler {
         return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(body);
     }
 
-    private static String resolvePath(HttpServletRequest request) {
-        return request != null && request.getRequestURI() != null ? request.getRequestURI() : "";
+    private static String resolvePath(@Nullable HttpServletRequest request) {
+        if (request == null) {
+            return "";
+        }
+        var uri = request.getRequestURI();
+        return uri != null ? uri : "";
     }
 }

@@ -1,12 +1,13 @@
 package com.example.aotcache.store.config;
 
+import static java.util.Objects.requireNonNull;
+import static org.assertj.core.api.Assertions.assertThat;
+
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;
 import org.springframework.mock.web.MockFilterChain;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
-
-import static org.assertj.core.api.Assertions.assertThat;
 
 class LocalhostShutdownFilterConfigTest {
 
@@ -15,7 +16,7 @@ class LocalhostShutdownFilterConfigTest {
     @Test
     void allowsLoopbackRequestsAndRejectsNonLocalhostShutdownRequests() throws Exception {
         var registration = config.localhostActuatorShutdownFilter();
-        var filter = registration.getFilter();
+        var filter = requireNonNull(registration.getFilter());
 
         var ipv4Local = new MockHttpServletRequest("POST", "/actuator/shutdown");
         ipv4Local.setRemoteAddr("127.0.0.1");

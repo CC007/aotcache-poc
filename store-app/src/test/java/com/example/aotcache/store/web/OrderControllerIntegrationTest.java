@@ -371,8 +371,8 @@ class OrderControllerIntegrationTest {
         assertThat(malformedJsonResp.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
         assertThat(malformedJsonResp.getHeaders().getFirst(EXECUTION_BRANCH))
                 .isEqualTo(ORDER_VALIDATION_ERROR.headerValue());
-        var malformedBody = requireNonNull(malformedJsonResp.getBody());
-        assertThat(malformedBody.branch()).isEqualTo(ORDER_VALIDATION_ERROR);
+        assertThat(requireNonNull(malformedJsonResp.getBody()).branch())
+                .isEqualTo(ORDER_VALIDATION_ERROR);
     }
 
     @Test
