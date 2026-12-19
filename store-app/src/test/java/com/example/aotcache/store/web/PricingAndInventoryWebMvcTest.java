@@ -43,12 +43,17 @@ import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
-import org.springframework.context.annotation.Import;
+import org.springframework.test.context.ContextConfiguration;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
 @WebMvcTest(controllers = {PricingController.class, InventoryController.class})
-@Import(GlobalApiExceptionHandler.class)
+@ContextConfiguration(
+        classes = {
+            PricingController.class,
+            InventoryController.class,
+            GlobalApiExceptionHandler.class
+        })
 class PricingAndInventoryWebMvcTest {
 
     private static final Instant FIXED_INSTANT = Instant.parse("2026-06-15T12:00:00Z");
