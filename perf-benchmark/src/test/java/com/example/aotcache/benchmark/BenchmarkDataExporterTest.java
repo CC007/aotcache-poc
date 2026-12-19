@@ -1,14 +1,13 @@
 package com.example.aotcache.benchmark;
 
-import com.example.aotcache.benchmark.BenchmarkDataExporter.ExportedArtifacts;
+import static java.util.Objects.requireNonNull;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.within;
+
 import com.example.aotcache.benchmark.BenchmarkSuiteResult.ComparisonSummary;
-import com.example.aotcache.benchmark.LatencyStatsCalculator.LatencySummaryStats;
 import com.example.aotcache.contract.ContractJson;
 import com.example.aotcache.contract.ExecutionBranch;
 import com.example.aotcache.contract.HealthMetadataResponse;
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.io.TempDir;
-
 import java.io.ByteArrayOutputStream;
 import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
@@ -17,24 +16,23 @@ import java.nio.file.Path;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
-
-import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.within;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 class BenchmarkDataExporterTest {
 
     @Test
     void exportsValidMetricsCsvAndRoundTrippableSummaryJson(@TempDir Path tempDir) throws Exception {
-        BenchmarkSuiteResult suite = buildSampleCompareSuite();
-        BenchmarkDataExporter exporter = new BenchmarkDataExporter();
+        var suite = buildSampleCompareSuite();
+        var exporter = new BenchmarkDataExporter();
 
-        Path reportDir = tempDir.resolve("build/reports/perf");
-        ExportedArtifacts artifacts = exporter.export(suite, reportDir);
+        var reportDir = tempDir.resolve("build/reports/perf");
+        var artifacts = exporter.export(suite, reportDir);
 
         assertThat(artifacts.metricsCsv()).isEqualTo(reportDir.resolve("metrics.csv")).exists();
         assertThat(artifacts.summaryJson()).isEqualTo(reportDir.resolve("summary.json")).exists();
 
-        List<String> csvLines = Files.readAllLines(artifacts.metricsCsv(), StandardCharsets.UTF_8);
+        var csvLines = Files.readAllLines(artifacts.metricsCsv(), StandardCharsets.UTF_8);
         // Header + 2 baseline samples + 2 aot-cache samples = 5 lines
         assertThat(csvLines).hasSize(5);
         assertThat(csvLines.getFirst()).isEqualTo(BenchmarkDataExporter.CSV_HEADER);
@@ -42,26 +40,26 @@ class BenchmarkDataExporterTest {
         assertThat(csvLines.get(3)).startsWith("aot-cache,true,250000000,250.000000,0,CATALOG_FAST_HOT_LIST,CATALOG_FAST_HOT_LIST,CATALOG,GET,");
 
         // Verify Jackson round-trip deserialization of summary.json
-        String jsonText = Files.readString(artifacts.summaryJson(), StandardCharsets.UTF_8);
+        var jsonText = Files.readString(artifacts.summaryJson(), StandardCharsets.UTF_8);
         assertThat(jsonText).contains("\"mode\" : \"compare\"");
 
-        BenchmarkSuiteResult roundTripped = ContractJson.mapper()
+        var roundTripped = ContractJson.mapper()
                 .readValue(jsonText, BenchmarkSuiteResult.class);
         assertThat(roundTripped.mode()).isEqualTo(AotMode.COMPARE);
         assertThat(roundTripped.requestCount()).isEqualTo(2);
         assertThat(roundTripped.seed()).isEqualTo(777L);
         assertThat(roundTripped.runs()).hasSize(2);
-        assertThat(roundTripped.comparison()).isNotNull();
-        assertThat(roundTripped.comparison().ttfrSpeedupFactor()).isCloseTo(850.0 / 250.0, within(1e-6));
+        var comparison = requireNonNull(roundTripped.comparison());
+        assertThat(comparison.ttfrSpeedupFactor()).isCloseTo(850.0 / 250.0, within(1e-6));
         assertThat(roundTripped.baselineRun()).isPresent();
         assertThat(roundTripped.baselineRun().orElseThrow().samples()).hasSize(2);
         assertThat(roundTripped.aotCacheRun()).isPresent();
         assertThat(roundTripped.aotCacheRun().orElseThrow().samples()).hasSize(2);
 
         // Also verify console summary formatting in PerfBenchmarkMain
-        ByteArrayOutputStream consoleBuffer = new ByteArrayOutputStream();
+        var consoleBuffer = new ByteArrayOutputStream();
         PerfBenchmarkMain.printSummary(suite, new PrintStream(consoleBuffer, true, StandardCharsets.UTF_8));
-        String consoleOutput = consoleBuffer.toString(StandardCharsets.UTF_8);
+        var consoleOutput = consoleBuffer.toString(StandardCharsets.UTF_8);
         assertThat(consoleOutput)
                 .contains("mode=compare")
                 .contains("[baseline | aotCache=false]")
@@ -78,9 +76,9 @@ class BenchmarkDataExporterTest {
     }
 
     private static BenchmarkSuiteResult buildSampleCompareSuite() {
-        Instant t = Instant.parse("2026-06-01T12:00:00Z");
+        var t = Instant.parse("2026-06-01T12:00:00Z");
 
-        List<RequestSample> baselineSamples = LatencyStatsCalculator.attachMovingAverages(List.of(
+        var baselineSamples = LatencyStatsCalculator.attachMovingAverages(List.of(
                 new RequestSample(
                         0,
                         ExecutionBranch.CATALOG_FAST_HOT_LIST,
@@ -110,8 +108,8 @@ class BenchmarkDataExporterTest {
                         870.0
                 )
         ), 2);
-        LatencySummaryStats baseStats = LatencyStatsCalculator.calculateFromSamples(baselineSamples);
-        BenchmarkRunResult baselineRun = new BenchmarkRunResult(
+        var baseStats = LatencyStatsCalculator.calculateFromSamples(baselineSamples);
+        var baselineRun = new BenchmarkRunResult(
                 "baseline",
                 false,
                 t,
@@ -135,7 +133,7 @@ class BenchmarkDataExporterTest {
                 baselineSamples
         );
 
-        List<RequestSample> aotSamples = LatencyStatsCalculator.attachMovingAverages(List.of(
+        var aotSamples = LatencyStatsCalculator.attachMovingAverages(List.of(
                 new RequestSample(
                         0,
                         ExecutionBranch.CATALOG_FAST_HOT_LIST,
@@ -165,8 +163,8 @@ class BenchmarkDataExporterTest {
                         257.0
                 )
         ), 2);
-        LatencySummaryStats aotStats = LatencyStatsCalculator.calculateFromSamples(aotSamples);
-        BenchmarkRunResult aotRun = new BenchmarkRunResult(
+        var aotStats = LatencyStatsCalculator.calculateFromSamples(aotSamples);
+        var aotRun = new BenchmarkRunResult(
                 "aot-cache",
                 true,
                 t.plusSeconds(2),

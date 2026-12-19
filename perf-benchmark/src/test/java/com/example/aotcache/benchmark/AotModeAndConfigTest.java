@@ -1,17 +1,15 @@
 package com.example.aotcache.benchmark;
 
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.io.TempDir;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
-import java.util.List;
 import java.util.Properties;
-
-import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 class AotModeAndConfigTest {
 
@@ -45,12 +43,12 @@ class AotModeAndConfigTest {
 
     @Test
     void parsesPropertiesAndBuildsStoreJarCommandWithAndWithoutAotCache(@TempDir Path tempDir) throws IOException {
-        Path jarFile = Files.writeString(tempDir.resolve("store-app.jar"), "fake-jar");
-        Path aotFile = Files.writeString(tempDir.resolve("store-app.aot"), "fake-aot");
-        Path reportDir = tempDir.resolve("reports/perf");
-        Path dataDir = tempDir.resolve("data");
+        var jarFile = Files.writeString(tempDir.resolve("store-app.jar"), "fake-jar");
+        var aotFile = Files.writeString(tempDir.resolve("store-app.aot"), "fake-aot");
+        var reportDir = tempDir.resolve("reports/perf");
+        var dataDir = tempDir.resolve("data");
 
-        Properties props = new Properties();
+        var props = new Properties();
         props.setProperty(BenchmarkConfig.PROP_STORE_APP_JAR, jarFile.toString());
         props.setProperty(BenchmarkConfig.PROP_AOT_CACHE_MODE, "compare");
         props.setProperty(BenchmarkConfig.PROP_AOT_CACHE_FILE, aotFile.toString());
@@ -60,7 +58,7 @@ class AotModeAndConfigTest {
         props.setProperty(BenchmarkConfig.PROP_MOVING_AVG_WINDOW, "5");
         props.setProperty(BenchmarkConfig.PROP_POLL_INTERVAL_MS, "2");
 
-        BenchmarkConfig config = BenchmarkConfig.fromProperties(props, true);
+        var config = BenchmarkConfig.fromProperties(props, true);
         assertThat(config.aotMode()).isEqualTo(AotMode.COMPARE);
         assertThat(config.storeAppJar()).isEqualTo(jarFile.toAbsolutePath().normalize());
         assertThat(config.aotCacheFile()).isEqualTo(aotFile.toAbsolutePath().normalize());
@@ -70,13 +68,13 @@ class AotModeAndConfigTest {
         assertThat(config.movingAverageWindow()).isEqualTo(5);
         assertThat(config.pollInterval()).isEqualTo(Duration.ofMillis(2));
 
-        List<String> baselineCmd = StoreJarProcessLauncher.buildCommand(config, false, 18080, dataDir);
+        var baselineCmd = StoreJarProcessLauncher.buildCommand(config, false, 18080, dataDir);
         assertThat(baselineCmd)
                 .doesNotContain("-XX:AOTMode=required")
                 .doesNotContain("-XX:AOTCache=" + aotFile.toAbsolutePath())
                 .contains("-jar", jarFile.toAbsolutePath().toString(), "--server.port=18080");
 
-        List<String> aotCmd = StoreJarProcessLauncher.buildCommand(config, true, 18081, dataDir);
+        var aotCmd = StoreJarProcessLauncher.buildCommand(config, true, 18081, dataDir);
         assertThat(aotCmd)
                 .contains("-XX:AOTMode=required")
                 .contains("-XX:AOTCache=" + aotFile.toAbsolutePath())
@@ -85,16 +83,16 @@ class AotModeAndConfigTest {
 
     @Test
     void requiresAotCacheFileWhenModeRunsAotCache(@TempDir Path tempDir) throws IOException {
-        Path jarFile = Files.writeString(tempDir.resolve("store-app.jar"), "fake-jar");
+        var jarFile = Files.writeString(tempDir.resolve("store-app.jar"), "fake-jar");
 
-        Properties falseModeProps = new Properties();
+        var falseModeProps = new Properties();
         falseModeProps.setProperty(BenchmarkConfig.PROP_STORE_APP_JAR, jarFile.toString());
         falseModeProps.setProperty(BenchmarkConfig.PROP_AOT_CACHE_MODE, "false");
-        BenchmarkConfig baselineOnly = BenchmarkConfig.fromProperties(falseModeProps, true);
+        var baselineOnly = BenchmarkConfig.fromProperties(falseModeProps, true);
         assertThat(baselineOnly.aotMode()).isEqualTo(AotMode.FALSE);
         assertThat(baselineOnly.aotCacheFile()).isNull();
 
-        Properties compareMissingAotProps = new Properties();
+        var compareMissingAotProps = new Properties();
         compareMissingAotProps.setProperty(BenchmarkConfig.PROP_STORE_APP_JAR, jarFile.toString());
         compareMissingAotProps.setProperty(BenchmarkConfig.PROP_AOT_CACHE_MODE, "compare");
         assertThatThrownBy(() -> BenchmarkConfig.fromProperties(compareMissingAotProps, true))

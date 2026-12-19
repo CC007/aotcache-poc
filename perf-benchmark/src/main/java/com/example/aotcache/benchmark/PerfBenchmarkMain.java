@@ -1,11 +1,9 @@
 package com.example.aotcache.benchmark;
 
 import com.example.aotcache.benchmark.BenchmarkDataExporter.ExportedArtifacts;
-import com.example.aotcache.benchmark.BenchmarkSuiteResult.ComparisonSummary;
-import com.example.aotcache.benchmark.LatencyStatsCalculator.LatencySummaryStats;
-
 import java.io.PrintStream;
 import java.util.Locale;
+import org.jspecify.annotations.Nullable;
 
 /**
  * CLI entrypoint invoked by {@code ./gradlew perfTest [-PaotCache=false|true|compare]}.
@@ -14,11 +12,11 @@ public enum PerfBenchmarkMain {
     ; // no instance
 
     public static void main(String[] args) throws Exception {
-        BenchmarkConfig config = BenchmarkConfig.fromSystemProperties();
-        ColdStartBenchmarkRunner runner = new ColdStartBenchmarkRunner();
-        BenchmarkDataExporter exporter = new BenchmarkDataExporter();
+        var config = BenchmarkConfig.fromSystemProperties();
+        var runner = new ColdStartBenchmarkRunner();
+        var exporter = new BenchmarkDataExporter();
 
-        ExportedArtifacts exported = executeAndExport(config, runner, exporter, System.out);
+        var exported = executeAndExport(config, runner, exporter, System.out);
         System.out.printf(Locale.ROOT, "Exported CSV metrics : %s%n", exported.metricsCsv());
         System.out.printf(Locale.ROOT, "Exported JSON summary: %s%n", exported.summaryJson());
     }
@@ -27,10 +25,10 @@ public enum PerfBenchmarkMain {
             BenchmarkConfig config,
             ColdStartBenchmarkRunner runner,
             BenchmarkDataExporter exporter,
-            PrintStream out
+            @Nullable PrintStream out
     ) throws Exception {
-        BenchmarkSuiteResult suiteResult = runner.runSuite(config);
-        ExportedArtifacts artifacts = exporter.export(suiteResult, config.reportDir());
+        var suiteResult = runner.runSuite(config);
+        var artifacts = exporter.export(suiteResult, config.reportDir());
         if (out != null) {
             printSummary(suiteResult, out);
         }
@@ -45,8 +43,8 @@ public enum PerfBenchmarkMain {
                 suiteResult.requestCount(),
                 suiteResult.seed()
         );
-        for (BenchmarkRunResult run : suiteResult.runs()) {
-            LatencySummaryStats stats = run.latencyStats();
+        for (var run : suiteResult.runs()) {
+            var stats = run.latencyStats();
             out.printf(
                     Locale.ROOT,
                     "  [%s | aotCache=%s] TTFR=%.3f ms (%d polls) | calls=%d | min=%.3f ms | mean=%.3f ms | p50=%.3f ms | p90=%.3f ms | p95=%.3f ms | p99=%.3f ms | max=%.3f ms%n",
@@ -64,7 +62,7 @@ public enum PerfBenchmarkMain {
                     stats.maxMillis()
             );
         }
-        ComparisonSummary comparison = suiteResult.comparison();
+        var comparison = suiteResult.comparison();
         if (comparison != null) {
             out.printf(
                     Locale.ROOT,

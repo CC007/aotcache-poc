@@ -1,5 +1,7 @@
 package com.example.aotcache.benchmark;
 
+import static java.util.Objects.requireNonNull;
+
 import java.io.IOException;
 import java.net.ServerSocket;
 import java.net.URI;
@@ -10,9 +12,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
-import java.util.stream.Stream;
-
-import static java.util.Objects.requireNonNull;
+import org.jspecify.annotations.Nullable;
 
 /**
  * Default {@link TargetProcessLauncher} spawning a cold standalone {@code store-app.jar} JVM via
@@ -33,16 +33,16 @@ public final class StoreJarProcessLauncher implements TargetProcessLauncher {
             throw new IllegalArgumentException("BenchmarkConfig.aotCacheFile must not be null when aotCacheEnabled=true");
         }
 
-        int port = allocateEphemeralPort();
-        Path workDir = Files.createTempDirectory("aotcache-perf-run-");
-        Path dataDir = workDir.resolve("data");
+        var port = allocateEphemeralPort();
+        var workDir = Files.createTempDirectory("aotcache-perf-run-");
+        var dataDir = workDir.resolve("data");
         Files.createDirectories(dataDir);
-        Path logFile = workDir.resolve("store-app.log");
+        var logFile = workDir.resolve("store-app.log");
 
-        List<String> command = buildCommand(config, aotCacheEnabled, port, dataDir);
-        URI baseUri = URI.create("http://127.0.0.1:" + port);
+        var command = buildCommand(config, aotCacheEnabled, port, dataDir);
+        var baseUri = URI.create("http://127.0.0.1:" + port);
 
-        ProcessBuilder processBuilder = new ProcessBuilder(command)
+        var processBuilder = new ProcessBuilder(command)
                 .directory(workDir.toFile())
                 .redirectErrorStream(true)
                 .redirectOutput(ProcessBuilder.Redirect.to(logFile.toFile()));
@@ -56,7 +56,7 @@ public final class StoreJarProcessLauncher implements TargetProcessLauncher {
             @Override
             public TargetProcessHandle start() throws IOException {
                 try {
-                    Process process = processBuilder.start();
+                    var process = processBuilder.start();
                     return new OsProcessHandle(baseUri, process, logFile, workDir);
                 } catch (IOException | RuntimeException ex) {
                     deleteRecursivelyQuietly(workDir);
@@ -74,20 +74,25 @@ public final class StoreJarProcessLauncher implements TargetProcessLauncher {
     ) {
         requireNonNull(config, "config");
         requireNonNull(dataDir, "dataDir");
+        var storeAppJar = config.storeAppJar();
+        if (storeAppJar == null) {
+            throw new IllegalArgumentException("storeAppJar is required");
+        }
 
-        List<String> cmd = new ArrayList<>();
+        var cmd = new ArrayList<String>();
         cmd.add(config.javaExecutable().toAbsolutePath().toString());
         cmd.add("-Djava.awt.headless=true");
         if (aotCacheEnabled) {
-            if (config.aotCacheFile() == null) {
+            var aotCacheFile = config.aotCacheFile();
+            if (aotCacheFile == null) {
                 throw new IllegalArgumentException("aotCacheFile is required when aotCacheEnabled=true");
             }
             cmd.add("-XX:AOTMode=required");
-            cmd.add("-XX:AOTCache=" + config.aotCacheFile().toAbsolutePath());
+            cmd.add("-XX:AOTCache=" + aotCacheFile.toAbsolutePath());
         }
         cmd.addAll(config.extraJvmArgs());
         cmd.add("-jar");
-        cmd.add(config.storeAppJar().toAbsolutePath().toString());
+        cmd.add(storeAppJar.toAbsolutePath().toString());
         cmd.add("--server.address=127.0.0.1");
         cmd.add("--server.port=" + port);
         cmd.add("--store.data.dir=" + dataDir.toAbsolutePath());
@@ -98,7 +103,7 @@ public final class StoreJarProcessLauncher implements TargetProcessLauncher {
     }
 
     public static int allocateEphemeralPort() throws IOException {
-        try (ServerSocket socket = new ServerSocket(0)) {
+        try (var socket = new ServerSocket(0)) {
             socket.setReuseAddress(true);
             return socket.getLocalPort();
         }
@@ -134,8 +139,8 @@ public final class StoreJarProcessLauncher implements TargetProcessLauncher {
                 return "";
             }
             try {
-                String content = Files.readString(logFile, StandardCharsets.UTF_8);
-                int maxTailChars = 4_000;
+                var content = Files.readString(logFile, StandardCharsets.UTF_8);
+                var maxTailChars = 4_000;
                 if (content.length() <= maxTailChars) {
                     return content;
                 }
@@ -149,12 +154,7 @@ public final class StoreJarProcessLauncher implements TargetProcessLauncher {
         public void close() {
             try {
                 if (process.isAlive()) {
-                    boolean exitedGracefully = false;
-                    try {
-                        exitedGracefully = process.waitFor(GRACEFUL_EXIT_WAIT_MILLIS, TimeUnit.MILLISECONDS);
-                    } catch (InterruptedException ie) {
-                        Thread.currentThread().interrupt();
-                    }
+                    var exitedGracefully = awaitGracefulExit(process);
                     if (!exitedGracefully && process.isAlive()) {
                         process.destroy();
                         try {
@@ -175,6 +175,15 @@ public final class StoreJarProcessLauncher implements TargetProcessLauncher {
             }
         }
 
+        private static boolean awaitGracefulExit(Process target) {
+            try {
+                return target.waitFor(GRACEFUL_EXIT_WAIT_MILLIS, TimeUnit.MILLISECONDS);
+            } catch (InterruptedException ie) {
+                Thread.currentThread().interrupt();
+                return false;
+            }
+        }
+
         private static void destroyTreeForcibly(Process root) {
             root.descendants().forEach(ProcessHandle::destroyForcibly);
             root.destroyForcibly();
@@ -186,11 +195,11 @@ public final class StoreJarProcessLauncher implements TargetProcessLauncher {
         }
     }
 
-    private static void deleteRecursivelyQuietly(Path root) {
+    private static void deleteRecursivelyQuietly(@Nullable Path root) {
         if (root == null || !Files.exists(root)) {
             return;
         }
-        try (Stream<Path> walk = Files.walk(root)) {
+        try (var walk = Files.walk(root)) {
             walk.sorted(Comparator.reverseOrder())
                     .forEach(path -> {
                         try {
