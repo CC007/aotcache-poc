@@ -377,8 +377,8 @@ class OrderControllerIntegrationTest {
         assertThat(conflictResp.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
         assertThat(conflictResp.getHeaders().getFirst(EXECUTION_BRANCH))
                 .isEqualTo(ORDER_REJECTED_INSUFFICIENT_STOCK.headerValue());
-        assertThat(conflictResp.getBody()).isNotNull();
-        assertThat(conflictResp.getBody().details())
+        var conflictBody = requireNonNull(conflictResp.getBody());
+        assertThat(conflictBody.details())
                 .containsEntry("sku", scarceSku)
                 .containsEntry("requestedQuantity", "8")
                 .containsEntry("availableQuantity", "6");
