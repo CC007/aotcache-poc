@@ -1,9 +1,10 @@
 package com.example.aotcache.store.web;
 
+import static com.example.aotcache.contract.ApiPaths.INVENTORY_BY_SKU_TEMPLATE;
+import static com.example.aotcache.contract.ApiPaths.INVENTORY_RESERVE;
 import static java.util.Objects.requireNonNull;
 
 import com.example.aotcache.contract.ApiHeaders;
-import com.example.aotcache.contract.ApiPaths;
 import com.example.aotcache.contract.InventoryReserveRequest;
 import com.example.aotcache.contract.InventoryReserveResponse;
 import com.example.aotcache.contract.InventoryStatusResponse;
@@ -29,12 +30,12 @@ public class InventoryController {
         this.inventoryService = requireNonNull(inventoryService, "inventoryService");
     }
 
-    @GetMapping(ApiPaths.INVENTORY_BY_SKU_TEMPLATE)
+    @GetMapping(INVENTORY_BY_SKU_TEMPLATE)
     public ResponseEntity<InventoryStatusResponse> getInventoryStatus(@PathVariable("sku") String sku) {
         return BranchResponse.of(inventoryService.getInventoryStatus(sku));
     }
 
-    @PostMapping(ApiPaths.INVENTORY_RESERVE)
+    @PostMapping(INVENTORY_RESERVE)
     public ResponseEntity<InventoryReserveResponse> reserveInventory(@RequestBody InventoryReserveRequest request) {
         return BranchResponse.of(inventoryService.reserveStock(request));
     }
