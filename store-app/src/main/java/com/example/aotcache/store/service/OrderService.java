@@ -9,7 +9,7 @@ import static com.example.aotcache.contract.ExecutionBranch.ORDER_REJECTED_INSUF
 import static com.example.aotcache.contract.ExecutionBranch.ORDER_VALIDATION_ERROR;
 import static com.example.aotcache.contract.OrderStatus.CONFIRMED;
 import static com.example.aotcache.contract.OrderStatus.EXPEDITED_VIP;
-import static com.example.aotcache.contract.ProductStatus.DISCONTINUED;
+import static com.example.aotcache.store.domain.ProductStatus.DISCONTINUED;
 import static com.example.aotcache.store.service.PricingService.BULK_TIER_ONE_QUANTITY;
 import static com.example.aotcache.store.service.PricingService.BULK_TIER_ONE_RATE;
 import static com.example.aotcache.store.service.PricingService.BULK_TIER_TWO_QUANTITY;
@@ -248,8 +248,8 @@ public class OrderService {
         var orderEntity = new OrderEntity(
                 orderId,
                 validated.customerId(),
-                customerTier,
-                orderStatus,
+                toPersistenceCustomerTier(customerTier),
+                toPersistenceOrderStatus(orderStatus),
                 expedited,
                 idempotencyKey,
                 appliedPromo != null ? appliedPromo.getCode() : null,
@@ -543,8 +543,8 @@ public class OrderService {
                 entity.getIdempotencyKey(),
                 idempotentReplay,
                 entity.getCustomerId(),
-                entity.getCustomerTier(),
-                entity.getStatus(),
+                toWireCustomerTier(entity.getCustomerTier()),
+                toWireOrderStatus(entity.getStatus()),
                 entity.isExpedited(),
                 entity.getLoyaltyPointsEarned(),
                 lines,
@@ -554,6 +554,42 @@ public class OrderService {
                 entity.getTaxAmount(),
                 entity.getGrandTotal(),
                 entity.getCreatedAt());
+    }
+
+    private static com.example.aotcache.store.domain.CustomerTier toPersistenceCustomerTier(CustomerTier tier) {
+        return switch (tier) {
+            case STANDARD -> com.example.aotcache.store.domain.CustomerTier.STANDARD;
+            case VIP -> com.example.aotcache.store.domain.CustomerTier.VIP;
+            case PLATINUM -> com.example.aotcache.store.domain.CustomerTier.PLATINUM;
+        };
+    }
+
+    private static CustomerTier toWireCustomerTier(com.example.aotcache.store.domain.CustomerTier tier) {
+        return switch (tier) {
+            case STANDARD -> CustomerTier.STANDARD;
+            case VIP -> CustomerTier.VIP;
+            case PLATINUM -> CustomerTier.PLATINUM;
+        };
+    }
+
+    private static com.example.aotcache.store.domain.OrderStatus toPersistenceOrderStatus(
+            com.example.aotcache.contract.OrderStatus status) {
+        return switch (status) {
+            case CONFIRMED -> com.example.aotcache.store.domain.OrderStatus.CONFIRMED;
+            case EXPEDITED_VIP -> com.example.aotcache.store.domain.OrderStatus.EXPEDITED_VIP;
+            case REJECTED_OUT_OF_STOCK -> com.example.aotcache.store.domain.OrderStatus.REJECTED_OUT_OF_STOCK;
+            case CANCELLED -> com.example.aotcache.store.domain.OrderStatus.CANCELLED;
+        };
+    }
+
+    private static com.example.aotcache.contract.OrderStatus toWireOrderStatus(
+            com.example.aotcache.store.domain.OrderStatus status) {
+        return switch (status) {
+            case CONFIRMED -> com.example.aotcache.contract.OrderStatus.CONFIRMED;
+            case EXPEDITED_VIP -> com.example.aotcache.contract.OrderStatus.EXPEDITED_VIP;
+            case REJECTED_OUT_OF_STOCK -> com.example.aotcache.contract.OrderStatus.REJECTED_OUT_OF_STOCK;
+            case CANCELLED -> com.example.aotcache.contract.OrderStatus.CANCELLED;
+        };
     }
 
     private static BranchBusinessException validationError(
