@@ -50,13 +50,13 @@ public class OrderController {
 
     @GetMapping(ApiPaths.ORDER_BY_ID_TEMPLATE)
     public ResponseEntity<OrderResponse> getOrder(@PathVariable("orderId") String orderId) {
-        BranchResult<OrderResponse> result = orderService.findOrderById(orderId)
+        var result = orderService.findOrderById(orderId)
                 .orElseThrow(() -> orderNotFound(orderId));
         return BranchResponse.status(HttpStatus.OK, result.branch(), result.body());
     }
 
     private static BranchBusinessException orderNotFound(String rawOrderId) {
-        String normalizedId = rawOrderId == null ? "" : rawOrderId.trim();
+        var normalizedId = rawOrderId == null ? "" : rawOrderId.trim();
         return new BranchBusinessException(
                 ExecutionBranch.ORDER_VALIDATION_ERROR,
                 HttpStatus.NOT_FOUND,
@@ -87,8 +87,8 @@ public class OrderController {
             @JsonProperty("items") List<@NotNull(message = "order item must not be null") @Valid ValidatedOrderItem> items) {
 
         public CreateOrderRequest toContractRequest() {
-            List<OrderItemRequest> contractItems = items == null
-                    ? List.of()
+            var contractItems = items == null
+                    ? List.<OrderItemRequest>of()
                     : items.stream()
                             .map(item -> item == null ? null : new OrderItemRequest(item.sku(), item.quantity()))
                             .toList();
