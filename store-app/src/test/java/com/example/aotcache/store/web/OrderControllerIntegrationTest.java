@@ -184,7 +184,7 @@ class OrderControllerIntegrationTest {
     }
 
     @Test
-    void getOrderByIdEmitsOrderFoundForSeededOrders() {
+    void getOrderByIdEmitsOrderFoundForCanonicalSeedOrder() {
         var seedOrderOneResp = restTemplate.getForEntity(orderById(SEED_ORDER_ID), OrderResponse.class);
         assertThat(seedOrderOneResp.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(seedOrderOneResp.getHeaders().getFirst(EXECUTION_BRANCH))
@@ -192,7 +192,10 @@ class OrderControllerIntegrationTest {
         assertThat(seedOrderOneResp.getBody()).isNotNull();
         assertThat(seedOrderOneResp.getBody().orderId()).isEqualTo(SEED_ORDER_ID);
         assertThat(seedOrderOneResp.getBody().lines()).hasSize(1);
+    }
 
+    @Test
+    void getOrderByIdEmitsOrderFoundForMultiLineSeedOrders() {
         for (var i = 2; i <= 5; i++) {
             var seedOrderId = String.format("ord-seed-%03d", i);
             var seededResp = restTemplate.getForEntity(orderById(seedOrderId), OrderResponse.class);
@@ -392,7 +395,7 @@ class OrderControllerIntegrationTest {
     }
 
     @Test
-    void postOrdersBlankOrOversizedIdempotencyKeyEmits400OrderValidationErrorBranch() {
+    void postOrdersBlankIdempotencyKeyEmits400OrderValidationErrorBranch() {
         var validOrderPayload = new CreateOrderRequest(
                 "cust-val-idem",
                 STANDARD,
@@ -408,6 +411,17 @@ class OrderControllerIntegrationTest {
         assertThat(blankIdemResp.getBody()).isNotNull();
         assertThat(blankIdemResp.getBody().errorCode()).isEqualTo("INVALID_IDEMPOTENCY_KEY");
         assertThat(blankIdemResp.getBody().branch()).isEqualTo(ORDER_VALIDATION_ERROR);
+    }
+
+    @Test
+    void postOrdersOversizedIdempotencyKeyEmits400OrderValidationErrorBranch() {
+        var validOrderPayload = new CreateOrderRequest(
+                "cust-val-idem",
+                STANDARD,
+                null,
+                "tok_valid_idem_1",
+                false,
+                List.of(new OrderItemRequest(SEED_ACTIVE_SKU, 1)));
 
         var oversizedIdemResp = postOrder(validOrderPayload, "k".repeat(129), ApiErrorResponse.class);
         assertThat(oversizedIdemResp.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
@@ -415,10 +429,11 @@ class OrderControllerIntegrationTest {
                 .isEqualTo(ORDER_VALIDATION_ERROR.headerValue());
         assertThat(oversizedIdemResp.getBody()).isNotNull();
         assertThat(oversizedIdemResp.getBody().errorCode()).isEqualTo("INVALID_IDEMPOTENCY_KEY");
+        assertThat(oversizedIdemResp.getBody().branch()).isEqualTo(ORDER_VALIDATION_ERROR);
     }
 
     @Test
-    void postOrdersUnknownOrDiscontinuedSkuEmits400OrderValidationErrorBranch() {
+    void postOrdersUnknownSkuEmits400OrderValidationErrorBranch() {
         var unknownSkuResp = postOrder(
                 new CreateOrderRequest(
                         "cust-val-sku",
@@ -434,7 +449,11 @@ class OrderControllerIntegrationTest {
                 .isEqualTo(ORDER_VALIDATION_ERROR.headerValue());
         assertThat(unknownSkuResp.getBody()).isNotNull();
         assertThat(unknownSkuResp.getBody().errorCode()).isEqualTo("INVALID_SKU");
+        assertThat(unknownSkuResp.getBody().branch()).isEqualTo(ORDER_VALIDATION_ERROR);
+    }
 
+    @Test
+    void postOrdersDiscontinuedSkuEmits400OrderValidationErrorBranch() {
         var discontinuedSkuResp = postOrder(
                 new CreateOrderRequest(
                         "cust-val-disc",
@@ -450,6 +469,7 @@ class OrderControllerIntegrationTest {
                 .isEqualTo(ORDER_VALIDATION_ERROR.headerValue());
         assertThat(discontinuedSkuResp.getBody()).isNotNull();
         assertThat(discontinuedSkuResp.getBody().errorCode()).isEqualTo("DISCONTINUED_SKU");
+        assertThat(discontinuedSkuResp.getBody().branch()).isEqualTo(ORDER_VALIDATION_ERROR);
     }
 
     @Test
