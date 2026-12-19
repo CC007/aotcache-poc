@@ -20,15 +20,13 @@ dependencies {
     implementation(platform(libs.spring.boot.dependencies))
     testImplementation(platform(libs.spring.boot.dependencies))
 
-    implementation(project(":api-contract"))
     implementation(project(":store-persistence"))
 
     implementation(libs.spring.boot.starter.web)
     implementation(libs.spring.boot.starter.validation)
     implementation(libs.spring.boot.starter.actuator)
-    implementation(libs.spring.boot.starter.data.jpa)
 
-    implementation(libs.hibernate.community.dialects)
+    runtimeOnly(libs.hibernate.community.dialects)
     runtimeOnly(libs.h2)
     runtimeOnly(libs.sqlite.jdbc)
 
