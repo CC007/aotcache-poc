@@ -51,6 +51,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.TreeMap;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -191,17 +192,23 @@ public class OrderService {
             appliedPromo = validatePromoForOrder(validated.promoCode(), subtotal, now);
         }
 
-        // 2. Transactional line-by-line stock deduction & flush (rolls back all prior deductions on 409)
+        // 2. Deterministic SKU-ordered stock reservation & flush (prevents deadlocks and rolls back on 409)
+        var requestedQuantitiesBySku = new TreeMap<String, Integer>();
         for (var line : validated.lines()) {
-            var inventoryItem = inventoryRepository.findBySku(line.sku())
-                    .orElseThrow(() -> insufficientStockException(line.sku(), line.quantity(), 0));
+            requestedQuantitiesBySku.merge(line.sku(), line.quantity(), Math::addExact);
+        }
+        for (var entry : requestedQuantitiesBySku.entrySet()) {
+            var sku = entry.getKey();
+            var requestedQty = entry.getValue();
+            var inventoryItem = inventoryRepository.findBySku(sku)
+                    .orElseThrow(() -> insufficientStockException(sku, requestedQty, 0));
 
             var availableBefore = inventoryItem.getAvailableQuantity();
-            if (availableBefore < line.quantity()) {
-                throw insufficientStockException(line.sku(), line.quantity(), availableBefore);
+            if (availableBefore < requestedQty) {
+                throw insufficientStockException(sku, requestedQty, availableBefore);
             }
 
-            inventoryItem.deductAvailableStock(line.quantity(), now);
+            inventoryItem.deductAvailableStock(requestedQty, now);
             inventoryRepository.saveAndFlush(inventoryItem);
         }
 
