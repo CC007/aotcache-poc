@@ -5,7 +5,6 @@ import static com.example.aotcache.contract.ApiPaths.INVENTORY_RESERVE;
 import static com.example.aotcache.contract.ApiPaths.ORDERS;
 import static com.example.aotcache.contract.ApiPaths.PRICING_QUOTE;
 import static com.example.aotcache.contract.ApiPaths.PRODUCTS;
-import static com.example.aotcache.contract.ApiPaths.orderById;
 import static com.example.aotcache.contract.ApiPaths.productBySku;
 import static com.example.aotcache.contract.ExecutionBranch.CATALOG_FAST_HOT_LIST;
 import static com.example.aotcache.contract.ExecutionBranch.ORDER_CREATED_STANDARD;
@@ -14,6 +13,8 @@ import static com.example.aotcache.contract.ExecutionBranch.ORDER_VALIDATION_ERR
 import static com.example.aotcache.contract.ExecutionBranch.PRODUCT_NOT_FOUND;
 import static com.example.aotcache.contract.ExecutionBranch.QUOTE_PROMO_REJECTED;
 import static com.example.aotcache.contract.ExecutionBranch.RESERVE_OUT_OF_STOCK;
+import static com.example.aotcache.store.web.OrderController.ORDER_FOUND_BRANCH;
+import static com.example.aotcache.store.web.OrderController.ORDER_NOT_FOUND_BRANCH;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.example.aotcache.contract.ExecutionBranch;
@@ -51,10 +52,18 @@ class BranchResponseAndExceptionHandlerTest {
         assertThat(createdResponse.getStatusCode()).isEqualTo(HttpStatus.CREATED);
         assertThat(createdResponse.getHeaders().getFirst(EXECUTION_BRANCH))
                 .isEqualTo("ORDER_CREATED_STANDARD");
+
+        var foundOrderResponse = BranchResponse.status(
+                HttpStatus.OK,
+                ORDER_FOUND_BRANCH,
+                Map.of("orderId", "ORD-1"));
+        assertThat(foundOrderResponse.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(foundOrderResponse.getHeaders().getFirst(EXECUTION_BRANCH))
+                .isEqualTo("ORDER_FOUND");
     }
 
     @Test
-    void exceptionHandlerEmitsExecutionBranchHeaderForAll4xxBusinessBranchesAndStatusOverrides() {
+    void exceptionHandlerEmitsExecutionBranchHeaderForAll4xxBusinessBranches() {
         assertBranchExceptionResponse(
                 PRODUCT_NOT_FOUND,
                 "PRODUCT_NOT_FOUND",
@@ -94,21 +103,6 @@ class BranchResponseAndExceptionHandlerTest {
                 ORDERS,
                 HttpStatus.BAD_REQUEST,
                 Map.of("paymentToken", "bad"));
-
-        var getOrderRequest = new MockHttpServletRequest("GET", orderById("ORD-MISSING"));
-        var orderNotFound = new BranchBusinessException(
-                ORDER_VALIDATION_ERROR,
-                HttpStatus.NOT_FOUND,
-                "ORDER_NOT_FOUND",
-                "Order 'ORD-MISSING' was not found",
-                Map.of("orderId", "ORD-MISSING"));
-        var notFoundResp = handler.handleBranchBusinessException(orderNotFound, getOrderRequest);
-        assertThat(notFoundResp.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
-        assertThat(notFoundResp.getHeaders().getFirst(EXECUTION_BRANCH))
-                .isEqualTo(ORDER_VALIDATION_ERROR.headerValue());
-        assertThat(notFoundResp.getBody()).isNotNull();
-        assertThat(notFoundResp.getBody().status()).isEqualTo(404);
-        assertThat(notFoundResp.getBody().errorCode()).isEqualTo("ORDER_NOT_FOUND");
     }
 
     @Test
@@ -168,7 +162,7 @@ class BranchResponseAndExceptionHandlerTest {
     }
 
     @Test
-    void noResourceFoundUnderProductsPathEmitsProductNotFoundBranch() {
+    void noResourceFoundUnderProductsAndOrdersPathsEmitsExpectedBranchHeaders() {
         var productMissRequest = new MockHttpServletRequest("GET", "/api/products/");
         var productMiss = handler.handleNoResourceFound(
                 new NoResourceFoundException(HttpMethod.GET, "api/products/"),
@@ -179,6 +173,18 @@ class BranchResponseAndExceptionHandlerTest {
                 .isEqualTo(PRODUCT_NOT_FOUND.headerValue());
         assertThat(productMiss.getBody()).isNotNull();
         assertThat(productMiss.getBody().branch()).isEqualTo(PRODUCT_NOT_FOUND);
+
+        var orderMissRequest = new MockHttpServletRequest("GET", "/api/orders/");
+        var orderMiss = handler.handleNoResourceFound(
+                new NoResourceFoundException(HttpMethod.GET, "api/orders/"),
+                orderMissRequest);
+
+        assertThat(orderMiss.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+        assertThat(orderMiss.getHeaders().getFirst(EXECUTION_BRANCH))
+                .isEqualTo(ORDER_NOT_FOUND_BRANCH);
+        assertThat(orderMiss.getBody()).isNotNull();
+        assertThat(orderMiss.getBody().errorCode()).isEqualTo(ORDER_NOT_FOUND_BRANCH);
+        assertThat(orderMiss.getBody().branch()).isNull();
     }
 
     private void assertBranchExceptionResponse(
