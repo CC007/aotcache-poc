@@ -27,11 +27,12 @@ import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 
-import static com.example.aotcache.dbsetup.StoreDatabaseConfig.SQLITE_DIALECT_CLASS_NAME;
-import static com.example.aotcache.dbsetup.StoreDatabasePreparer.SEED_ACTIVE_SKU;
-import static com.example.aotcache.dbsetup.StoreDatabasePreparer.SEED_ORDER_COUNT;
-import static com.example.aotcache.dbsetup.StoreDatabasePreparer.SEED_PROMO_CODE_COUNT;
-import static com.example.aotcache.dbsetup.StoreDatabasePreparer.TOTAL_PRODUCT_COUNT;
+import static com.example.aotcache.dbsetup.StoreDatabasePreparerMainTest.SQLITE_DIALECT_CLASS_NAME;
+import static com.example.aotcache.dbsetup.StoreDatabasePreparerMainTest.SQLITE_DRIVER_CLASS_NAME;
+import static com.example.aotcache.dbsetup.StoreSeedDataInitializer.SEED_ACTIVE_SKU;
+import static com.example.aotcache.dbsetup.StoreSeedDataInitializer.SEED_ORDER_COUNT;
+import static com.example.aotcache.dbsetup.StoreSeedDataInitializer.SEED_PROMO_CODE_COUNT;
+import static com.example.aotcache.dbsetup.StoreSeedDataInitializer.TOTAL_PRODUCT_COUNT;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -47,20 +48,27 @@ class SqlitePortabilityIntegrationTest {
 
     @DynamicPropertySource
     static void registerSqliteProperties(DynamicPropertyRegistry registry) {
-        sqliteFile = sqliteDir.resolve("retail.sqlite");
+        sqliteFile = sqliteDir.resolve("retail.sqlite").toAbsolutePath().normalize();
         try {
             Files.writeString(sqliteFile, "NOT_A_VALID_SQLITE_HEADER", StandardCharsets.UTF_8);
         } catch (IOException ex) {
             throw new UncheckedIOException(ex);
         }
 
-        var sqliteConfig = StoreDatabaseConfig.forSqliteFile(sqliteDir, sqliteFile);
-        StoreDatabasePreparer.prepare(sqliteConfig);
+        var jdbcUrl = "jdbc:sqlite:" + sqliteFile;
+        StoreDatabasePreparerMain.main(new String[] {
+            "--store.db.dir=" + sqliteDir.toAbsolutePath(),
+            "--spring.datasource.url=" + jdbcUrl,
+            "--spring.datasource.driver-class-name=" + SQLITE_DRIVER_CLASS_NAME,
+            "--spring.datasource.username=",
+            "--spring.datasource.password=",
+            "--spring.jpa.database-platform=" + SQLITE_DIALECT_CLASS_NAME
+        });
 
-        registry.add("spring.datasource.url", sqliteConfig::jdbcUrl);
-        registry.add("spring.datasource.driver-class-name", sqliteConfig::driverClassName);
-        registry.add("spring.datasource.username", sqliteConfig::username);
-        registry.add("spring.datasource.password", sqliteConfig::password);
+        registry.add("spring.datasource.url", () -> jdbcUrl);
+        registry.add("spring.datasource.driver-class-name", () -> SQLITE_DRIVER_CLASS_NAME);
+        registry.add("spring.datasource.username", () -> "");
+        registry.add("spring.datasource.password", () -> "");
         registry.add("spring.datasource.hikari.maximum-pool-size", () -> "1");
         registry.add("spring.jpa.open-in-view", () -> "false");
         registry.add("spring.jpa.hibernate.ddl-auto", () -> "validate");
