@@ -53,6 +53,9 @@ import com.example.aotcache.store.repository.ProductRepository;
 import com.example.aotcache.store.repository.PromoCodeRepository;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Set;
@@ -60,7 +63,11 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.test.web.client.TestRestTemplate;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Import;
+import org.springframework.context.annotation.Primary;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
@@ -77,7 +84,20 @@ import org.springframework.http.ResponseEntity;
             "spring.datasource.password=",
             "spring.jpa.hibernate.ddl-auto=create-drop"
         })
+@Import(OrderControllerIntegrationTest.FixedClockTestConfig.class)
 class OrderControllerIntegrationTest {
+
+    private static final Instant FIXED_TEST_INSTANT = Instant.parse("2026-06-15T12:00:00Z");
+
+    @TestConfiguration(proxyBeanMethods = false)
+    static class FixedClockTestConfig {
+
+        @Bean
+        @Primary
+        Clock testFixedClock() {
+            return Clock.fixed(FIXED_TEST_INSTANT, ZoneOffset.UTC);
+        }
+    }
 
     @Autowired
     private TestRestTemplate restTemplate;
