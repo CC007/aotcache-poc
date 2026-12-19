@@ -161,13 +161,15 @@ class StoreSeedDataInitializer implements ApplicationRunner {
             // Indices 1..30 (30 SKUs, including SKU-HOT-001 and SKU-HOT-002) are featured hot-list items
             var featured = !discontinued && idx <= FEATURED_PRODUCT_COUNT;
 
-            var replacementSkus = List.<String>of();
+            List<String> replacementSkus;
             if (discontinued) {
                 var primaryReplacementIdx = ((idx - DISCONTINUED_START_INDEX) % FEATURED_PRODUCT_COUNT) + 1;
                 var secondaryReplacementIdx = ((idx - DISCONTINUED_START_INDEX + 8) % FEATURED_PRODUCT_COUNT) + 1;
                 replacementSkus = List.of(
                         skuForIndex(primaryReplacementIdx),
                         skuForIndex(secondaryReplacementIdx));
+            } else {
+                replacementSkus = List.of();
             }
 
             // Deterministic unit prices spanning $14.99 .. $489.99; SKU-HOT-001=$79.99, SKU-HOT-002=$129.99
