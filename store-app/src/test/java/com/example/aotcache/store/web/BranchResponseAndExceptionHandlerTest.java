@@ -123,8 +123,7 @@ class BranchResponseAndExceptionHandlerTest {
     }
 
     @Test
-    void badRequestMethodArgumentNotValidAndBindExceptionOnOrdersEndpointEmitOrderValidationErrorBranch()
-            throws Exception {
+    void badRequestAndBindingExceptionsOnOrdersEndpointEmitOrderValidationErrorBranch() throws Exception {
         var ordersRequest = new MockHttpServletRequest("POST", ORDERS);
 
         var orderError = handler.handleBadRequestException(
@@ -171,7 +170,7 @@ class BranchResponseAndExceptionHandlerTest {
     }
 
     @Test
-    void badRequestOnCatalogEndpointOmitsExecutionBranchHeader() {
+    void badRequestOnNonOrdersEndpointOmitsExecutionBranchHeader() {
         var catalogRequest = new MockHttpServletRequest("GET", PRODUCTS);
 
         var catalogError = handler.handleBadRequestException(
@@ -185,7 +184,7 @@ class BranchResponseAndExceptionHandlerTest {
     }
 
     @Test
-    void noResourceFoundUnderProductsAndOrdersPathsEmitsExpectedBranchHeaders() {
+    void noResourceFoundUnderProductsPathEmitsProductNotFoundBranch() {
         var productMissRequest = new MockHttpServletRequest("GET", "/api/products/");
 
         var productMiss = handler.handleNoResourceFound(
@@ -197,7 +196,10 @@ class BranchResponseAndExceptionHandlerTest {
                 .isEqualTo(PRODUCT_NOT_FOUND.headerValue());
         assertThat(productMiss.getBody()).isNotNull();
         assertThat(productMiss.getBody().branch()).isEqualTo(PRODUCT_NOT_FOUND);
+    }
 
+    @Test
+    void noResourceFoundUnderOrdersPathEmitsOrderNotFoundBranchHeader() {
         var orderMissRequest = new MockHttpServletRequest("GET", "/api/orders/");
         var orderMiss = handler.handleNoResourceFound(
                 new NoResourceFoundException(HttpMethod.GET, "api/orders/"),
