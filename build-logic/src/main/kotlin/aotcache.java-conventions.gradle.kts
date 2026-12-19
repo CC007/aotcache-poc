@@ -70,7 +70,9 @@ tasks.withType<JavaCompile>().configureEach {
             "NullAway:ExcludedFieldAnnotations",
             listOf(
                 "org.springframework.beans.factory.annotation.Autowired",
+                "org.springframework.test.context.bean.override.mockito.MockitoBean",
                 "org.junit.jupiter.api.io.TempDir",
+                "org.mockito.Mock",
             ).joinToString(","),
         )
         option(
