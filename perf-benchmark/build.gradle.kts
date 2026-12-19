@@ -14,6 +14,8 @@ val aotCache = configurations.create("aotCache") {
 }
 
 dependencies {
+    implementation(platform(libs.jackson.bom))
+    testImplementation(platform(libs.jackson.bom))
     implementation(project(":store-client"))
 
     bootJar(project(path = ":store-app", configuration = "bootJarArtifact"))
