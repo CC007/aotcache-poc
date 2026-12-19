@@ -11,36 +11,35 @@ import com.example.aotcache.store.repository.OrderRepository;
 import com.example.aotcache.store.repository.ProductRepository;
 import com.example.aotcache.store.repository.PromoCodeRepository;
 import java.io.IOException;
-import java.io.UncheckedIOException;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.Banner;
 import org.springframework.boot.SpringBootConfiguration;
-import org.springframework.boot.WebApplicationType;
 import org.springframework.boot.autoconfigure.ImportAutoConfiguration;
 import org.springframework.boot.autoconfigure.domain.EntityScan;
 import org.springframework.boot.autoconfigure.jdbc.DataSourceAutoConfiguration;
 import org.springframework.boot.autoconfigure.jdbc.DataSourceTransactionManagerAutoConfiguration;
 import org.springframework.boot.autoconfigure.orm.jpa.HibernateJpaAutoConfiguration;
 import org.springframework.boot.autoconfigure.transaction.TransactionAutoConfiguration;
-import org.springframework.boot.builder.SpringApplicationBuilder;
+import org.springframework.boot.context.TypeExcludeFilter;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.repository.config.EnableJpaRepositories;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 
-import static com.example.aotcache.dbsetup.StoreDatabasePreparerMainTest.DEFAULT_H2_PASSWORD;
-import static com.example.aotcache.dbsetup.StoreDatabasePreparerMainTest.DEFAULT_H2_USERNAME;
-import static com.example.aotcache.dbsetup.StoreDatabasePreparerMainTest.H2_DRIVER_CLASS_NAME;
-import static com.example.aotcache.dbsetup.StoreDatabasePreparerMainTest.h2JdbcUrl;
+import static com.example.aotcache.dbsetup.StoreDbSetupTestSupport.DEFAULT_H2_PASSWORD;
+import static com.example.aotcache.dbsetup.StoreDbSetupTestSupport.DEFAULT_H2_USERNAME;
+import static com.example.aotcache.dbsetup.StoreDbSetupTestSupport.H2_DRIVER_CLASS_NAME;
+import static com.example.aotcache.dbsetup.StoreDbSetupTestSupport.h2JdbcUrl;
+import static com.example.aotcache.dbsetup.StoreDbSetupTestSupport.openH2ValidateContext;
+import static com.example.aotcache.dbsetup.StoreDbSetupTestSupport.runDatabaseSetupContext;
 import static com.example.aotcache.dbsetup.StoreSeedDataInitializer.FEATURED_PRODUCT_COUNT;
 import static com.example.aotcache.dbsetup.StoreSeedDataInitializer.SEED_ACTIVE_SKU;
 import static com.example.aotcache.dbsetup.StoreSeedDataInitializer.SEED_DISCONTINUED_SKU;
@@ -57,14 +56,37 @@ import static com.example.aotcache.dbsetup.StoreSeedDataInitializer.TOTAL_PRODUC
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+/**
+ * Verifies the two-phase H2 database setup and runtime validation workflow:
+ *
+ * <ol>
+ *   <li>{@link #prepareH2DatabaseBeforeValidateContextBoot()} runs during JUnit's {@code @BeforeAll}
+ *       phase (before Spring Test initializes the {@code @SpringBootTest} context): it plants
+ *       corrupted/stale files in {@link #tempDbDir} and runs {@link StoreDatabasePreparerMain} via
+ *       Spring Boot's {@code SpringApplicationBuilder} ({@code ddl-auto=create} + fixture seeding),
+ *       then closes that setup context so H2 file locks are released.</li>
+ *   <li>{@link #registerValidateProperties(DynamicPropertyRegistry)} strictly binds dynamic H2
+ *       datasource and {@code spring.jpa.hibernate.ddl-auto=validate} properties on the separate
+ *       {@link PersistenceValidateTestApplication} test context, proving that a downstream
+ *       {@code ddl-auto=validate} application (like {@code :store-app}) boots cleanly against the
+ *       prepared H2 files and reads the deterministic dataset.</li>
+ * </ol>
+ */
 @SpringBootTest(
         classes = H2StartupWipeAndSeedIntegrationTest.PersistenceValidateTestApplication.class,
         webEnvironment = SpringBootTest.WebEnvironment.NONE)
 class H2StartupWipeAndSeedIntegrationTest {
 
     /**
-     * Minimal JPA test slice verifying {@code spring.jpa.hibernate.ddl-auto=validate} against
-     * databases prepared by the standalone {@link StoreDatabasePreparerMain} application.
+     * Minimal non-web JPA test configuration simulating {@code :store-app}'s runtime persistence
+     * bootstrap ({@code spring.jpa.hibernate.ddl-auto=validate}) against a database directory that
+     * was already prepared by {@link StoreDatabasePreparerMain}.
+     *
+     * <p>Annotated with {@link SpringBootConfiguration} so {@code @SpringBootTest(classes = ...)}
+     * treats it as the standalone root configuration rather than merging
+     * {@link StoreDatabasePreparerMain}, and nested inside {@link H2StartupWipeAndSeedIntegrationTest}
+     * so {@link StoreDatabasePreparerMain}'s {@link TypeExcludeFilter} ignores it during test
+     * classpath component scanning.
      */
     @SpringBootConfiguration(proxyBeanMethods = false)
     @ImportAutoConfiguration({
@@ -83,24 +105,23 @@ class H2StartupWipeAndSeedIntegrationTest {
     private static Path h2DbFile;
     private static Path staleNestedMarker;
 
+    @BeforeAll
+    static void prepareH2DatabaseBeforeValidateContextBoot() throws IOException {
+        h2DbFile = tempDbDir.resolve("retail.mv.db");
+        Files.writeString(h2DbFile, "CORRUPTED_PRE_EXISTING_H2_DATA", StandardCharsets.UTF_8);
+
+        var nested = Files.createDirectories(tempDbDir.resolve("stale-subdir"));
+        staleNestedMarker = nested.resolve("leftover.trace.db");
+        Files.writeString(staleNestedMarker, "STALE_MARKER", StandardCharsets.UTF_8);
+
+        // Phase 1: Boot and close StoreDatabasePreparerMain's Spring context to wipe stale files,
+        // create the schema from :store-persistence entities, and seed deterministic fixtures.
+        runDatabaseSetupContext(tempDbDir);
+    }
+
     @DynamicPropertySource
-    static void registerProperties(DynamicPropertyRegistry registry) {
-        try {
-            h2DbFile = tempDbDir.resolve("retail.mv.db");
-            Files.writeString(h2DbFile, "CORRUPTED_PRE_EXISTING_H2_DATA", StandardCharsets.UTF_8);
-
-            var nested = Files.createDirectories(tempDbDir.resolve("stale-subdir"));
-            staleNestedMarker = nested.resolve("leftover.trace.db");
-            Files.writeString(staleNestedMarker, "STALE_MARKER", StandardCharsets.UTF_8);
-        } catch (IOException ex) {
-            throw new UncheckedIOException(ex);
-        }
-
-        // Run the standalone store-db-setup application to wipe stale files and seed the DB BEFORE ddl-auto=validate boot.
-        StoreDatabasePreparerMain.main(new String[] {
-            "--store.db.dir=" + tempDbDir.toAbsolutePath()
-        });
-
+    static void registerValidateProperties(DynamicPropertyRegistry registry) {
+        // Phase 2: Purely register properties for the @SpringBootTest ddl-auto=validate context.
         registry.add("spring.datasource.url", () -> h2JdbcUrl(tempDbDir));
         registry.add("spring.datasource.driver-class-name", () -> H2_DRIVER_CLASS_NAME);
         registry.add("spring.datasource.username", () -> DEFAULT_H2_USERNAME);
@@ -246,20 +267,18 @@ class H2StartupWipeAndSeedIntegrationTest {
         var untouchedMarker = lifecycleDbDir.resolve("untouched-on-normal-boot.txt");
         Files.writeString(untouchedMarker, "keep", StandardCharsets.UTF_8);
 
-        assertThatThrownBy(() -> runPersistenceValidateContext(jdbcUrl))
+        assertThatThrownBy(() -> openH2ValidateContext(jdbcUrl))
                 .hasRootCauseMessage("Schema-validation: missing table [inventory_items]");
         assertThat(Files.exists(untouchedMarker))
                 .as("Normal ddl-auto=validate boot must not wipe directory files")
                 .isTrue();
 
-        // 2. Running store-db-setup as an application wipes stale files and populates the deterministic dataset
-        StoreDatabasePreparerMain.main(new String[] {
-            "--store.db.dir=" + lifecycleDbDir.toAbsolutePath()
-        });
+        // 2. Booting StoreDatabasePreparerMain's Spring context wipes stale files and populates the deterministic dataset
+        runDatabaseSetupContext(lifecycleDbDir);
         assertThat(Files.exists(untouchedMarker)).isFalse();
 
         // 3. Starting JPA with ddl-auto=validate now validates the schema, reads the dataset, and preserves mutations across restarts
-        try (var firstRun = runPersistenceValidateContext(jdbcUrl)) {
+        try (var firstRun = openH2ValidateContext(jdbcUrl)) {
             var invRepo = firstRun.getBean(InventoryRepository.class);
             var prodRepo = firstRun.getBean(ProductRepository.class);
 
@@ -274,7 +293,7 @@ class H2StartupWipeAndSeedIntegrationTest {
             assertThat(prodRepo.count()).isEqualTo(TOTAL_PRODUCT_COUNT - 1);
         }
 
-        try (var restartWithoutPrep = runPersistenceValidateContext(jdbcUrl)) {
+        try (var restartWithoutPrep = openH2ValidateContext(jdbcUrl)) {
             var invRepo = restartWithoutPrep.getBean(InventoryRepository.class);
             var prodRepo = restartWithoutPrep.getBean(ProductRepository.class);
 
@@ -283,15 +302,13 @@ class H2StartupWipeAndSeedIntegrationTest {
                     .isEqualTo(1);
         }
 
-        // 4. Re-running store-db-setup before a new benchmark/test run wipes mutations and restores the seed
+        // 4. Re-running StoreDatabasePreparerMain's context before a new benchmark/test trial wipes mutations and restores the seed
         var betweenRunsMarker = lifecycleDbDir.resolve("leftover.lock.db");
         Files.writeString(betweenRunsMarker, "leftover", StandardCharsets.UTF_8);
-        StoreDatabasePreparerMain.main(new String[] {
-            "--store.db.dir=" + lifecycleDbDir.toAbsolutePath()
-        });
+        runDatabaseSetupContext(lifecycleDbDir);
         assertThat(Files.exists(betweenRunsMarker)).isFalse();
 
-        try (var freshRun = runPersistenceValidateContext(jdbcUrl)) {
+        try (var freshRun = openH2ValidateContext(jdbcUrl)) {
             var invRepo = freshRun.getBean(InventoryRepository.class);
             var prodRepo = freshRun.getBean(ProductRepository.class);
 
@@ -299,20 +316,5 @@ class H2StartupWipeAndSeedIntegrationTest {
             assertThat(invRepo.findBySku(SEED_ACTIVE_SKU).orElseThrow().getAvailableQuantity())
                     .isEqualTo(100_000);
         }
-    }
-
-    private static ConfigurableApplicationContext runPersistenceValidateContext(String jdbcUrl) {
-        return new SpringApplicationBuilder(PersistenceValidateTestApplication.class)
-                .web(WebApplicationType.NONE)
-                .bannerMode(Banner.Mode.OFF)
-                .registerShutdownHook(false)
-                .run(
-                        "--spring.datasource.url=" + jdbcUrl,
-                        "--spring.datasource.driver-class-name=" + H2_DRIVER_CLASS_NAME,
-                        "--spring.datasource.username=" + DEFAULT_H2_USERNAME,
-                        "--spring.datasource.password=" + DEFAULT_H2_PASSWORD,
-                        "--spring.jpa.open-in-view=false",
-                        "--spring.jpa.hibernate.ddl-auto=validate",
-                        "--spring.jpa.properties.hibernate.jdbc.time_zone=UTC");
     }
 }
