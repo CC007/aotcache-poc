@@ -41,9 +41,12 @@ import org.springframework.transaction.annotation.Transactional;
  * Dynamic pricing quote engine evaluating cart line items against {@link ProductRepository}
  * and {@link PromoCodeRepository} across all 5 deterministic {@link ExecutionBranch} paths.
  *
- * <h3>Deterministic Branch Precedence (aligned with {@code BranchScenarioTemplate})</h3>
+ * <h3>Deterministic Branch Precedence (aligned with {@code PricingQuoteScenarioTemplate})</h3>
  * <p>When a quote request matches multiple discount conditions (e.g., VIP loyalty tier, promo code,
- * and bulk quantity break simultaneously), branches are evaluated in strict deterministic order:
+ * and bulk quantity break simultaneously), branches are evaluated in strict deterministic order so
+ * {@code QuoteStandardScenario}, {@code QuoteVipTierScenario}, {@code QuotePromoAppliedScenario},
+ * {@code QuoteBulkDiscountScenario}, and {@code QuotePromoRejectedScenario} map 1-to-1 to their
+ * expected {@link ExecutionBranch}:
  * <ol>
  *   <li>{@link ExecutionBranch#QUOTE_PROMO_REJECTED} ({@code 422 Unprocessable Entity}) — non-blank
  *       {@code promoCode} that is unknown, inactive, outside its validity window, over redemption
