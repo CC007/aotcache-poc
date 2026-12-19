@@ -1,9 +1,12 @@
 package com.example.aotcache.store.web;
 
+import static com.example.aotcache.contract.ApiPaths.ORDERS;
+import static com.example.aotcache.contract.ApiPaths.PRODUCTS;
+import static com.example.aotcache.contract.ExecutionBranch.ORDER_VALIDATION_ERROR;
+import static com.example.aotcache.contract.ExecutionBranch.PRODUCT_NOT_FOUND;
+
 import com.example.aotcache.contract.ApiErrorResponse;
 import com.example.aotcache.contract.ApiHeaders;
-import com.example.aotcache.contract.ApiPaths;
-import com.example.aotcache.contract.ExecutionBranch;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.ConstraintViolationException;
 import java.time.Instant;
@@ -95,17 +98,16 @@ public class GlobalApiExceptionHandler {
             NoResourceFoundException ex,
             HttpServletRequest request) {
         var path = resolvePath(request);
-        if ("GET".equalsIgnoreCase(request.getMethod()) && path.startsWith(ApiPaths.PRODUCTS + "/")) {
-            var branch = ExecutionBranch.PRODUCT_NOT_FOUND;
+        if ("GET".equalsIgnoreCase(request.getMethod()) && path.startsWith(PRODUCTS + "/")) {
             var body = new ApiErrorResponse(
                     "PRODUCT_NOT_FOUND",
                     "Product was not found",
                     HttpStatus.NOT_FOUND.value(),
                     path,
-                    branch,
+                    PRODUCT_NOT_FOUND,
                     Instant.now(),
                     Map.of("sku", ""));
-            return BranchResponse.status(HttpStatus.NOT_FOUND, branch, body);
+            return BranchResponse.status(HttpStatus.NOT_FOUND, PRODUCT_NOT_FOUND, body);
         }
         var body = new ApiErrorResponse(
                 "NOT_FOUND",
@@ -124,17 +126,16 @@ public class GlobalApiExceptionHandler {
             String message,
             Map<String, String> details) {
         var path = resolvePath(request);
-        if ("POST".equalsIgnoreCase(request.getMethod()) && ApiPaths.ORDERS.equals(path)) {
-            var branch = ExecutionBranch.ORDER_VALIDATION_ERROR;
+        if ("POST".equalsIgnoreCase(request.getMethod()) && ORDERS.equals(path)) {
             var body = new ApiErrorResponse(
                     errorCode,
                     message,
                     HttpStatus.BAD_REQUEST.value(),
                     path,
-                    branch,
+                    ORDER_VALIDATION_ERROR,
                     Instant.now(),
                     details);
-            return BranchResponse.status(HttpStatus.BAD_REQUEST, branch, body);
+            return BranchResponse.status(HttpStatus.BAD_REQUEST, ORDER_VALIDATION_ERROR, body);
         }
 
         var body = new ApiErrorResponse(
