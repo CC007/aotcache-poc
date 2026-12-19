@@ -13,7 +13,6 @@ import com.example.aotcache.contract.CreateOrderRequest;
 import com.example.aotcache.contract.CustomerTier;
 import com.example.aotcache.contract.ExecutionBranch;
 import com.example.aotcache.contract.OrderItemRequest;
-import com.example.aotcache.contract.OrderResponse;
 import com.example.aotcache.contract.OrderStatus;
 import com.example.aotcache.contract.ProductStatus;
 import com.example.aotcache.store.domain.InventoryItemEntity;
@@ -27,7 +26,6 @@ import com.example.aotcache.store.repository.OrderRepository;
 import com.example.aotcache.store.repository.ProductRepository;
 import com.example.aotcache.store.repository.PromoCodeRepository;
 import com.example.aotcache.store.web.BranchBusinessException;
-import com.example.aotcache.store.web.BranchResult;
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Instant;
@@ -99,7 +97,7 @@ class OrderServiceTest {
 
     @Test
     void createStandardOrderDeductsStockAndComputesShippingTaxAndPoints() {
-        CreateOrderRequest request = new CreateOrderRequest(
+        var request = new CreateOrderRequest(
                 "cust-std-1",
                 CustomerTier.STANDARD,
                 null,
@@ -107,10 +105,10 @@ class OrderServiceTest {
                 false,
                 List.of(new OrderItemRequest("SKU-FIFTY", 1)));
 
-        BranchResult<OrderResponse> result = orderService.createOrder(request, "idem-new-1");
+        var result = orderService.createOrder(request, "idem-new-1");
 
         assertThat(result.branch()).isEqualTo(ExecutionBranch.ORDER_CREATED_STANDARD);
-        OrderResponse body = result.body();
+        var body = result.body();
         assertThat(body.orderId()).startsWith("ORD-");
         assertThat(body.idempotencyKey()).isEqualTo("idem-new-1");
         assertThat(body.idempotentReplay()).isFalse();
@@ -131,7 +129,7 @@ class OrderServiceTest {
     void createExpeditedVipOrderAppliesLoyaltyDiscountFreeShippingAndMultiplierPoints() {
         // PLATINUM: 2 x $50 = $100.00 subtotal, 15% discount = $15.00, net = $85.00, shipping = $0.00, tax = $6.80 -> $91.80
         // Loyalty points = 85 * 3 = 255
-        CreateOrderRequest request = new CreateOrderRequest(
+        var request = new CreateOrderRequest(
                 "cust-plat-1",
                 CustomerTier.PLATINUM,
                 null,
@@ -139,10 +137,10 @@ class OrderServiceTest {
                 true,
                 List.of(new OrderItemRequest("SKU-FIFTY", 2)));
 
-        BranchResult<OrderResponse> result = orderService.createOrder(request, "idem-vip-1");
+        var result = orderService.createOrder(request, "idem-vip-1");
 
         assertThat(result.branch()).isEqualTo(ExecutionBranch.ORDER_CREATED_EXPEDITED_VIP);
-        OrderResponse body = result.body();
+        var body = result.body();
         assertThat(body.status()).isEqualTo(OrderStatus.EXPEDITED_VIP);
         assertThat(body.expedited()).isTrue();
         assertThat(body.subtotal()).isEqualByComparingTo("100.00");
@@ -155,7 +153,7 @@ class OrderServiceTest {
 
     @Test
     void idempotentReplayReturnsCachedOrMappedOrderWithoutTouchingInventory() {
-        OrderEntity persisted = new OrderEntity(
+        var persisted = new OrderEntity(
                 "ORD-EXISTING-1",
                 "cust-std-1",
                 CustomerTier.STANDARD,
@@ -182,7 +180,7 @@ class OrderServiceTest {
 
         when(orderRepository.findByIdempotencyKey("idem-existing-1")).thenReturn(Optional.of(persisted));
 
-        BranchResult<OrderResponse> replay = orderService.createOrder(
+        var replay = orderService.createOrder(
                 new CreateOrderRequest(
                         "cust-std-1",
                         CustomerTier.STANDARD,
@@ -215,7 +213,7 @@ class OrderServiceTest {
                     assertThat(ex.getErrorCode()).isEqualTo("INVALID_PAYMENT_TOKEN");
                 });
 
-        ProductEntity discontinued = new ProductEntity(
+        var discontinued = new ProductEntity(
                 "prod-disc",
                 "SKU-DISC",
                 "Old Dock",
@@ -244,7 +242,7 @@ class OrderServiceTest {
                     assertThat(ex.getErrorCode()).isEqualTo("DISCONTINUED_SKU");
                 });
 
-        PromoCodeEntity expiredPromo = new PromoCodeEntity(
+        var expiredPromo = new PromoCodeEntity(
                 "promo-exp",
                 "EXPIRED99",
                 "Expired",
@@ -274,7 +272,7 @@ class OrderServiceTest {
         assertThat(orderService.findOrderById("ORD-MISSING")).isEmpty();
         assertThat(orderService.findOrderById("   ")).isEmpty();
 
-        OrderEntity foundEntity = new OrderEntity(
+        var foundEntity = new OrderEntity(
                 "ORD-FOUND-1",
                 "cust-1",
                 CustomerTier.VIP,
@@ -300,7 +298,7 @@ class OrderServiceTest {
                 new BigDecimal("50.00")));
         when(orderRepository.findWithItemsById("ORD-FOUND-1")).thenReturn(Optional.of(foundEntity));
 
-        Optional<BranchResult<OrderResponse>> foundResult = orderService.findOrderById("ORD-FOUND-1");
+        var foundResult = orderService.findOrderById("ORD-FOUND-1");
         assertThat(foundResult).isPresent();
         assertThat(foundResult.orElseThrow().branch()).isEqualTo(ExecutionBranch.ORDER_CREATED_EXPEDITED_VIP);
         assertThat(foundResult.orElseThrow().body().orderId()).isEqualTo("ORD-FOUND-1");
