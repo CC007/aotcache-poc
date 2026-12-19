@@ -1,4 +1,4 @@
-package com.example.aotcache.dbsetup;
+package com.example.aotcache.validatetest;
 
 import com.example.aotcache.store.domain.ProductEntity;
 import com.example.aotcache.store.repository.ProductRepository;
@@ -12,9 +12,10 @@ import org.springframework.boot.autoconfigure.transaction.TransactionAutoConfigu
 import org.springframework.data.jpa.repository.config.EnableJpaRepositories;
 
 /**
- * Test-only JPA configuration verifying that {@code spring.jpa.hibernate.ddl-auto=validate}
- * succeeds against databases prepared by {@link StoreDatabasePreparer} using the shared
- * {@code :store-persistence} entities and repositories (without depending on {@code :store-app}).
+ * Isolated test-only JPA configuration verifying that {@code spring.jpa.hibernate.ddl-auto=validate}
+ * succeeds against databases prepared by {@code StoreDatabasePreparer} using the shared
+ * {@code :store-persistence} entities and repositories (without scanning {@code StoreDatabasePreparerMain}
+ * or depending on {@code :store-app}).
  */
 @SpringBootConfiguration(proxyBeanMethods = false)
 @ImportAutoConfiguration({
@@ -25,4 +26,4 @@ import org.springframework.data.jpa.repository.config.EnableJpaRepositories;
 })
 @EntityScan(basePackageClasses = ProductEntity.class)
 @EnableJpaRepositories(basePackageClasses = ProductRepository.class)
-class PersistenceValidateTestConfiguration {}
+public class PersistenceValidateTestConfiguration {}

@@ -3,6 +3,7 @@ package com.example.aotcache.dbsetup;
 import com.example.aotcache.contract.CustomerTier;
 import com.example.aotcache.contract.OrderStatus;
 import com.example.aotcache.contract.ProductStatus;
+import com.example.aotcache.validatetest.PersistenceValidateTestConfiguration;
 import com.example.aotcache.store.domain.InventoryItemEntity;
 import com.example.aotcache.store.domain.OrderEntity;
 import com.example.aotcache.store.domain.OrderItemEntity;

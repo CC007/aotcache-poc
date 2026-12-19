@@ -14,7 +14,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 class StoreDatabasePreparerMainTest {
 
     @Test
-    void cliMainPreparesH2DatabaseAndReleasesFileLocks(@TempDir Path tempDir) throws Exception {
+    void cliMainPreparesH2DatabaseViaApplicationYmlDefaultsAndReleasesFileLocks(@TempDir Path tempDir) throws Exception {
         Path staleFile = tempDir.resolve("stale.txt");
         Files.writeString(staleFile, "stale", StandardCharsets.UTF_8);
 
@@ -36,7 +36,10 @@ class StoreDatabasePreparerMainTest {
     }
 
     @Test
-    void cliMainSupportsSqliteDatasourceOverrides(@TempDir Path tempDir) throws Exception {
+    void cliMainSupportsSqliteDatasourcePropertyOverrides(@TempDir Path tempDir) throws Exception {
+        Path staleFile = tempDir.resolve("stale-sqlite-marker.txt");
+        Files.writeString(staleFile, "stale", StandardCharsets.UTF_8);
+
         Path sqliteFile = tempDir.resolve("cli-retail.sqlite");
         String jdbcUrl = "jdbc:sqlite:" + sqliteFile.toAbsolutePath();
 
@@ -45,9 +48,11 @@ class StoreDatabasePreparerMainTest {
             "--spring.datasource.url=" + jdbcUrl,
             "--spring.datasource.driver-class-name=org.sqlite.JDBC",
             "--spring.datasource.username=",
-            "--spring.datasource.password="
+            "--spring.datasource.password=",
+            "--spring.jpa.database-platform=" + StoreDatabaseConfig.SQLITE_DIALECT_CLASS_NAME
         });
 
+        assertThat(Files.exists(staleFile)).isFalse();
         assertThat(Files.exists(sqliteFile)).isTrue();
         try (Connection conn = DriverManager.getConnection(jdbcUrl)) {
             StoreDatabasePreparerTest.assertRelationalSchemaPresent(conn);
@@ -56,26 +61,20 @@ class StoreDatabasePreparerMainTest {
     }
 
     @Test
-    void parseArgsResolvesDefaultsAndExplicitDatasourceFlags(@TempDir Path tempDir) {
-        StoreDatabaseConfig defaultConfig = StoreDatabasePreparerMain.parseArgs(new String[] {
-            "--store.db.dir=" + tempDir
-        });
-        assertThat(defaultConfig.dbDir()).isEqualTo(tempDir.toAbsolutePath().normalize());
-        assertThat(defaultConfig.driverClassName()).isEqualTo(StoreDatabaseConfig.H2_DRIVER_CLASS_NAME);
-        assertThat(defaultConfig.hibernateDialectClassName()).isEqualTo(StoreDatabaseConfig.H2_DIALECT_CLASS_NAME);
-        assertThat(defaultConfig.username()).isEqualTo(StoreDatabaseConfig.DEFAULT_H2_USERNAME);
-        assertThat(defaultConfig.password()).isEmpty();
-        assertThat(defaultConfig.isSqlite()).isFalse();
+    void storeDatabaseConfigFactoriesResolveDialectsAndValidateJdbcUrl(@TempDir Path tempDir) {
+        StoreDatabaseConfig defaultH2 = StoreDatabaseConfig.forH2Directory(tempDir);
+        assertThat(defaultH2.dbDir()).isEqualTo(tempDir.toAbsolutePath().normalize());
+        assertThat(defaultH2.driverClassName()).isEqualTo(StoreDatabaseConfig.H2_DRIVER_CLASS_NAME);
+        assertThat(defaultH2.hibernateDialectClassName()).isEqualTo(StoreDatabaseConfig.H2_DIALECT_CLASS_NAME);
+        assertThat(defaultH2.username()).isEqualTo(StoreDatabaseConfig.DEFAULT_H2_USERNAME);
+        assertThat(defaultH2.password()).isEmpty();
+        assertThat(defaultH2.isSqlite()).isFalse();
 
-        Path sqliteFile = tempDir.resolve("custom.db");
-        StoreDatabaseConfig explicitSqlite = StoreDatabasePreparerMain.parseArgs(new String[] {
-            "--store.db.dir=" + tempDir,
-            "--spring.datasource.url=jdbc:sqlite:" + sqliteFile
-        });
-        assertThat(explicitSqlite.isSqlite()).isTrue();
-        assertThat(explicitSqlite.driverClassName()).isEqualTo(StoreDatabaseConfig.SQLITE_DRIVER_CLASS_NAME);
-        assertThat(explicitSqlite.hibernateDialectClassName()).isEqualTo(StoreDatabaseConfig.SQLITE_DIALECT_CLASS_NAME);
-        assertThat(explicitSqlite.username()).isEmpty();
+        StoreDatabaseConfig sqliteConfig = StoreDatabaseConfig.forSqliteDirectory(tempDir);
+        assertThat(sqliteConfig.isSqlite()).isTrue();
+        assertThat(sqliteConfig.driverClassName()).isEqualTo(StoreDatabaseConfig.SQLITE_DRIVER_CLASS_NAME);
+        assertThat(sqliteConfig.hibernateDialectClassName()).isEqualTo(StoreDatabaseConfig.SQLITE_DIALECT_CLASS_NAME);
+        assertThat(sqliteConfig.username()).isEmpty();
 
         assertThatThrownBy(() -> new StoreDatabaseConfig(tempDir, "   ", null, null, null))
                 .isInstanceOf(IllegalArgumentException.class);
