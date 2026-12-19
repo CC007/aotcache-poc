@@ -15,6 +15,7 @@ import static com.example.aotcache.store.domain.ProductStatus.DISCONTINUED;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -267,6 +268,80 @@ class OrderServiceTest {
         assertThat(replay.body().idempotentReplay()).isTrue();
         verify(inventoryRepository, never()).saveAndFlush(any());
         verify(orderRepository, never()).saveAndFlush(any());
+    }
+
+    @Test
+    void createOrderReservesStockInDeterministicAscendingSkuOrderAndAggregatesDuplicateSkuLines() {
+        var alphaProduct = new ProductEntity(
+                "prod-alpha",
+                "SKU-ALPHA",
+                "Alpha Cable",
+                "ACCESSORIES",
+                "Alpha cable",
+                new BigDecimal("20.00"),
+                new BigDecimal("0.100"),
+                800,
+                false,
+                ACTIVE,
+                List.of(),
+                FIXED_NOW);
+        var zuluProduct = new ProductEntity(
+                "prod-zulu",
+                "SKU-ZULU",
+                "Zulu Stand",
+                "HOME_OFFICE",
+                "Zulu stand",
+                new BigDecimal("30.00"),
+                new BigDecimal("0.400"),
+                750,
+                false,
+                ACTIVE,
+                List.of(),
+                FIXED_NOW);
+        var alphaInventory = new InventoryItemEntity(
+                "inv-alpha",
+                "SKU-ALPHA",
+                10,
+                0,
+                2,
+                "WH-EAST",
+                FIXED_NOW.minusSeconds(60));
+        var zuluInventory = new InventoryItemEntity(
+                "inv-zulu",
+                "SKU-ZULU",
+                10,
+                0,
+                2,
+                "WH-WEST",
+                FIXED_NOW.minusSeconds(60));
+
+        when(productRepository.findBySkuIn(List.of("SKU-ZULU", "SKU-ALPHA")))
+                .thenReturn(List.of(zuluProduct, alphaProduct));
+        when(inventoryRepository.findBySku("SKU-ALPHA")).thenReturn(Optional.of(alphaInventory));
+        when(inventoryRepository.findBySku("SKU-ZULU")).thenReturn(Optional.of(zuluInventory));
+
+        var request = new CreateOrderRequest(
+                "cust-order-sort-1",
+                STANDARD,
+                null,
+                "tok_visa_valid_5555",
+                false,
+                List.of(
+                        new OrderItemRequest("SKU-ZULU", 2),
+                        new OrderItemRequest("SKU-ALPHA", 3),
+                        new OrderItemRequest("SKU-ZULU", 1)));
+
+        var result = orderService.createOrder(request, "idem-sorted-sku-1");
+
+        assertThat(result.branch()).isEqualTo(ORDER_CREATED_STANDARD);
+        assertThat(alphaInventory.getAvailableQuantity()).isEqualTo(7);
+        assertThat(zuluInventory.getAvailableQuantity()).isEqualTo(7);
+
+        var orderVerifier = inOrder(inventoryRepository);
+        orderVerifier.verify(inventoryRepository).findBySku("SKU-ALPHA");
+        orderVerifier.verify(inventoryRepository).saveAndFlush(alphaInventory);
+        orderVerifier.verify(inventoryRepository).findBySku("SKU-ZULU");
+        orderVerifier.verify(inventoryRepository).saveAndFlush(zuluInventory);
     }
 
     @Test
