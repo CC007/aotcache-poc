@@ -5,7 +5,7 @@ import java.nio.file.Path;
 import static java.util.Objects.requireNonNull;
 
 /**
- * Immutable JDBC connection and filesystem configuration for {@link StoreDatabasePreparer}.
+ * Immutable datasource and filesystem configuration for {@link StoreDatabasePreparer}.
  */
 public record StoreDatabaseConfig(
         Path dbDir,
@@ -18,6 +18,8 @@ public record StoreDatabaseConfig(
     public static final String DEFAULT_H2_DB_NAME = "retail";
     public static final String H2_DRIVER_CLASS_NAME = "org.h2.Driver";
     public static final String SQLITE_DRIVER_CLASS_NAME = "org.sqlite.JDBC";
+    public static final String H2_DIALECT_CLASS_NAME = "org.hibernate.dialect.H2Dialect";
+    public static final String SQLITE_DIALECT_CLASS_NAME = "org.hibernate.community.dialect.SQLiteDialect";
     public static final String DEFAULT_H2_USERNAME = "sa";
     public static final String DEFAULT_H2_PASSWORD = "";
 
@@ -81,6 +83,10 @@ public record StoreDatabaseConfig(
 
     public boolean isSqlite() {
         return jdbcUrl.startsWith("jdbc:sqlite:");
+    }
+
+    public String hibernateDialectClassName() {
+        return isSqlite() ? SQLITE_DIALECT_CLASS_NAME : H2_DIALECT_CLASS_NAME;
     }
 
     private static String inferDriverClassName(String jdbcUrl) {

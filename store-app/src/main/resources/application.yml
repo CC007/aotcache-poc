@@ -21,7 +21,7 @@ server:
 
 store:
   db:
-    dir: ${store.data.dir:./build/data/store-db}
+    dir: ./build/data/store-db
 
 management:
   endpoints:
