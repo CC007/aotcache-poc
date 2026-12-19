@@ -6,7 +6,6 @@ import com.example.aotcache.contract.ApiHeaders;
 import com.example.aotcache.contract.ExecutionBranch;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
-
 import java.net.URI;
 import java.net.http.HttpHeaders;
 import java.net.http.HttpRequest;
@@ -16,6 +15,7 @@ import java.time.Duration;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import org.jspecify.annotations.Nullable;
 
 /**
  * Stateless utility enum for pure HTTP request building, JSON payload mapping,
@@ -34,8 +34,8 @@ public enum ClientHttpCodec {
             ObjectMapper objectMapper,
             String method,
             String pathAndQuery,
-            Map<String, String> headers,
-            Object requestBody
+            @Nullable Map<String, String> headers,
+            @Nullable Object requestBody
     ) {
         Objects.requireNonNull(normalizedBaseUri, "normalizedBaseUri");
         Objects.requireNonNull(requestTimeout, "requestTimeout");
@@ -43,13 +43,13 @@ public enum ClientHttpCodec {
         Objects.requireNonNull(method, "method");
         Objects.requireNonNull(pathAndQuery, "pathAndQuery");
 
-        URI targetUri = ClientUris.resolvePath(normalizedBaseUri, pathAndQuery);
-        HttpRequest.Builder builder = HttpRequest.newBuilder(targetUri)
+        var targetUri = ClientUris.resolvePath(normalizedBaseUri, pathAndQuery);
+        var builder = HttpRequest.newBuilder(targetUri)
                 .timeout(requestTimeout)
                 .header("Accept", "application/json");
 
         if (headers != null) {
-            for (Map.Entry<String, String> header : headers.entrySet()) {
+            for (var header : headers.entrySet()) {
                 if (header.getKey() != null && header.getValue() != null) {
                     builder.header(header.getKey(), header.getValue());
                 }
@@ -59,7 +59,7 @@ public enum ClientHttpCodec {
         if (requestBody == null) {
             builder.method(method, HttpRequest.BodyPublishers.noBody());
         } else {
-            String jsonPayload = serializeJson(objectMapper, requestBody);
+            var jsonPayload = serializeJson(objectMapper, requestBody);
             builder.header("Content-Type", "application/json");
             builder.method(method, HttpRequest.BodyPublishers.ofString(jsonPayload, StandardCharsets.UTF_8));
         }
@@ -70,7 +70,7 @@ public enum ClientHttpCodec {
     /**
      * Builds optional {@link ApiHeaders#IDEMPOTENCY_KEY} header map when {@code idempotencyKey} is non-blank.
      */
-    public static Map<String, String> idempotencyHeader(String idempotencyKey) {
+    public static Map<String, String> idempotencyHeader(@Nullable String idempotencyKey) {
         return (idempotencyKey == null || idempotencyKey.isBlank())
                 ? Map.of()
                 : Map.of(ApiHeaders.IDEMPOTENCY_KEY, idempotencyKey);
@@ -100,16 +100,16 @@ public enum ClientHttpCodec {
         Objects.requireNonNull(objectMapper, "objectMapper");
         Objects.requireNonNull(response, "response");
 
-        long positiveDurationNanos = Math.max(1L, durationNanos);
-        Optional<ExecutionBranch> branch = extractExecutionBranch(response.headers());
-        String rawBody = response.body() == null ? "" : response.body();
-        int status = response.statusCode();
-        boolean is2xx = status >= 200 && status < 300;
+        var positiveDurationNanos = Math.max(1L, durationNanos);
+        var branch = extractExecutionBranch(response.headers());
+        var rawBody = response.body() == null ? "" : response.body();
+        var status = response.statusCode();
+        var is2xx = status >= 200 && status < 300;
 
-        Optional<String> successBody = is2xx ? Optional.of(rawBody) : Optional.empty();
-        Optional<ApiErrorResponse> errorBody = (status >= 400 && !rawBody.isBlank())
+        var successBody = is2xx ? Optional.of(rawBody) : Optional.<String>empty();
+        var errorBody = (status >= 400 && !rawBody.isBlank())
                 ? Optional.ofNullable(tryDeserializeError(objectMapper, rawBody))
-                : Optional.empty();
+                : Optional.<ApiErrorResponse>empty();
 
         return new ApiCallResult<>(
                 status,
@@ -136,8 +136,8 @@ public enum ClientHttpCodec {
         Objects.requireNonNull(raw, "raw");
         Objects.requireNonNull(responseType, "responseType");
 
-        Optional<T> parsedBody = Optional.empty();
-        Optional<ApiErrorResponse> errorBody = raw.errorBody();
+        Optional<T> parsedBody;
+        Optional<ApiErrorResponse> errorBody;
 
         if (!raw.rawBody().isBlank()) {
             if (raw.is2xxSuccessful()) {
@@ -146,11 +146,19 @@ public enum ClientHttpCodec {
                 } else {
                     parsedBody = Optional.ofNullable(deserializeJson(objectMapper, raw.rawBody(), responseType));
                 }
-            } else if (errorBody.isEmpty()) {
-                errorBody = Optional.ofNullable(tryDeserializeError(objectMapper, raw.rawBody()));
+                errorBody = raw.errorBody();
+            } else {
+                parsedBody = Optional.empty();
+                errorBody = raw.errorBody().isEmpty()
+                        ? Optional.ofNullable(tryDeserializeError(objectMapper, raw.rawBody()))
+                        : raw.errorBody();
             }
         } else if (raw.is2xxSuccessful() && responseType == String.class) {
             parsedBody = Optional.of((T) raw.rawBody());
+            errorBody = raw.errorBody();
+        } else {
+            parsedBody = Optional.empty();
+            errorBody = raw.errorBody();
         }
 
         return new ApiCallResult<>(
@@ -200,7 +208,7 @@ public enum ClientHttpCodec {
      * Best-effort deserialization of a structured {@link ApiErrorResponse}, returning {@code null}
      * if the response body is not a structured error JSON object.
      */
-    public static ApiErrorResponse tryDeserializeError(ObjectMapper objectMapper, String json) {
+    public static @Nullable ApiErrorResponse tryDeserializeError(ObjectMapper objectMapper, @Nullable String json) {
         Objects.requireNonNull(objectMapper, "objectMapper");
         if (json == null || json.isBlank()) {
             return null;
