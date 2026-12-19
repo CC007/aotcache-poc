@@ -276,6 +276,20 @@ class PricingAndInventoryControllerIntegrationTest {
                 .isEqualTo(QUOTE_PROMO_REJECTED.headerValue());
         assertThat(invalidResp.getBody()).isNotNull();
         assertThat(invalidResp.getBody().errorCode()).isEqualTo("PROMO_INVALID");
+
+        // Inactive promo code -> 422 QUOTE_PROMO_REJECTED
+        var inactivePromoReq = new PriceQuoteRequest(
+                "cust-promo-404",
+                STANDARD,
+                "DISABLED30",
+                List.of(new QuoteItemRequest("SKU-0004", quantity)));
+
+        var inactiveResp = restTemplate.postForEntity(PRICING_QUOTE, inactivePromoReq, ApiErrorResponse.class);
+        assertThat(inactiveResp.getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_ENTITY);
+        assertThat(inactiveResp.getHeaders().getFirst(EXECUTION_BRANCH))
+                .isEqualTo(QUOTE_PROMO_REJECTED.headerValue());
+        assertThat(inactiveResp.getBody()).isNotNull();
+        assertThat(inactiveResp.getBody().errorCode()).isEqualTo("PROMO_INACTIVE");
     }
 
     @Test
