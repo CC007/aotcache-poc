@@ -22,6 +22,8 @@ import jakarta.validation.constraints.Positive;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import org.jspecify.annotations.Nullable;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.validation.annotation.Validated;
@@ -53,7 +55,7 @@ public class OrderController {
 
     @PostMapping(ORDERS)
     public ResponseEntity<OrderResponse> createOrder(
-            @RequestHeader(name = IDEMPOTENCY_KEY, required = false) String idempotencyKey,
+            @RequestHeader(name = IDEMPOTENCY_KEY, required = false) @Nullable String idempotencyKey,
             @Valid @NotNull @RequestBody ValidatedOrderPayload payload) {
         return BranchResponse.of(orderService.createOrder(payload.toContractRequest(), idempotencyKey));
     }
@@ -61,7 +63,7 @@ public class OrderController {
     @GetMapping(ORDER_BY_ID_TEMPLATE)
     public ResponseEntity<?> getOrder(
             @PathVariable("orderId") String orderId,
-            HttpServletRequest request) {
+            @Nullable HttpServletRequest request) {
         var found = orderService.findOrderById(orderId);
         if (found.isPresent()) {
             return BranchResponse.status(HttpStatus.OK, ORDER_FOUND_BRANCH, found.orElseThrow());
@@ -70,11 +72,12 @@ public class OrderController {
     }
 
     private static ResponseEntity<ApiErrorResponse> buildOrderNotFoundResponse(
-            String rawOrderId,
-            HttpServletRequest request) {
+            @Nullable String rawOrderId,
+            @Nullable HttpServletRequest request) {
         var normalizedId = rawOrderId == null ? "" : rawOrderId.trim();
-        var path = request != null && request.getRequestURI() != null
-                ? request.getRequestURI()
+        var requestUri = request != null ? request.getRequestURI() : null;
+        var path = requestUri != null
+                ? requestUri
                 : ORDERS + "/" + normalizedId;
         var body = new ApiErrorResponse(
                 ORDER_NOT_FOUND_BRANCH,
@@ -94,25 +97,27 @@ public class OrderController {
      */
     public record ValidatedOrderPayload(
             @NotBlank(message = "customerId must not be blank")
-            @JsonProperty("customerId") String customerId,
+            @JsonProperty("customerId") @Nullable String customerId,
 
-            @JsonProperty("customerTier") CustomerTier customerTier,
+            @JsonProperty("customerTier") @Nullable CustomerTier customerTier,
 
-            @JsonProperty("promoCode") String promoCode,
+            @JsonProperty("promoCode") @Nullable String promoCode,
 
             @NotBlank(message = "paymentToken must not be blank")
-            @JsonProperty("paymentToken") String paymentToken,
+            @JsonProperty("paymentToken") @Nullable String paymentToken,
 
             @JsonProperty("expeditedShipping") boolean expeditedShipping,
 
             @NotEmpty(message = "items must contain at least one order line")
-            @JsonProperty("items") List<@NotNull(message = "order item must not be null") @Valid ValidatedOrderItem> items) {
+            @JsonProperty("items")
+            @Nullable List<@NotNull(message = "order item must not be null") @Valid ValidatedOrderItem> items) {
 
         public CreateOrderRequest toContractRequest() {
             var contractItems = items == null
                     ? List.<OrderItemRequest>of()
                     : items.stream()
-                            .map(item -> item == null ? null : new OrderItemRequest(item.sku(), item.quantity()))
+                            .filter(Objects::nonNull)
+                            .map(item -> new OrderItemRequest(item.sku(), item.quantity()))
                             .toList();
             return new CreateOrderRequest(
                     customerId,
@@ -126,7 +131,7 @@ public class OrderController {
 
     public record ValidatedOrderItem(
             @NotBlank(message = "sku must not be blank")
-            @JsonProperty("sku") String sku,
+            @JsonProperty("sku") @Nullable String sku,
 
             @Positive(message = "quantity must be positive")
             @JsonProperty("quantity") int quantity) {

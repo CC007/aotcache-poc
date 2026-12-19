@@ -9,6 +9,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.atomic.AtomicLong;
 import javax.sql.DataSource;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -47,8 +48,8 @@ public class HealthService {
 
     HealthService(
             DataSource dataSource,
-            String configuredJdbcUrl,
-            String configuredDriverClassName,
+            @Nullable String configuredJdbcUrl,
+            @Nullable String configuredDriverClassName,
             RuntimeMXBean runtimeMxBean,
             long startupNanoTime) {
         this.dataSource = requireNonNull(dataSource, "dataSource");
@@ -77,10 +78,10 @@ public class HealthService {
 
     public HealthMetadataResponse checkHealth() {
         var dbHealthy = isDatabaseHealthy();
-        var resolvedReadyMillis = readyEpochMillis.get();
-        if (resolvedReadyMillis == 0L) {
-            resolvedReadyMillis = Math.max(startupEpochMillis, System.currentTimeMillis());
-        }
+        var recordedReadyMillis = readyEpochMillis.get();
+        var resolvedReadyMillis = recordedReadyMillis != 0L
+                ? recordedReadyMillis
+                : Math.max(startupEpochMillis, System.currentTimeMillis());
         return new HealthMetadataResponse(
                 dbHealthy ? "UP" : "DOWN",
                 startupEpochMillis,
@@ -110,24 +111,23 @@ public class HealthService {
         }
     }
 
-    public static List<String> extractJvmAotArguments(List<String> inputArguments) {
+    public static List<String> extractJvmAotArguments(@Nullable List<? extends @Nullable String> inputArguments) {
         if (inputArguments == null || inputArguments.isEmpty()) {
             return List.of();
         }
         return inputArguments.stream()
                 .filter(Objects::nonNull)
-                .map(String::trim)
+                .map(arg -> requireNonNull(arg).trim())
                 .filter(arg -> arg.startsWith("-XX:AOT")
                         || arg.startsWith("-XX:+AOT")
                         || arg.startsWith("-XX:-AOT"))
                 .toList();
     }
 
-    public static boolean determineAotCacheActive(List<String> jvmAotArguments) {
+    public static boolean determineAotCacheActive(@Nullable List<? extends @Nullable String> jvmAotArguments) {
         if (jvmAotArguments == null || jvmAotArguments.isEmpty()) {
             return false;
         }
-        var hasAotCachePath = false;
         for (var arg : jvmAotArguments) {
             if (arg == null) {
                 continue;
@@ -137,10 +137,12 @@ public class HealthService {
                     || arg.equals("-XX:AOTMode=create")) {
                 return false;
             }
-            if (arg.startsWith("-XX:AOTCache=") && arg.length() > "-XX:AOTCache=".length()) {
-                hasAotCachePath = true;
-            }
         }
-        return hasAotCachePath;
+        return jvmAotArguments.stream()
+                .filter(Objects::nonNull)
+                .anyMatch(arg -> {
+                    var nonNullArg = requireNonNull(arg);
+                    return nonNullArg.startsWith("-XX:AOTCache=") && nonNullArg.length() > "-XX:AOTCache=".length();
+                });
     }
 }

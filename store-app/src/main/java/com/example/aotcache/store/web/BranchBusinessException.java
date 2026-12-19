@@ -4,6 +4,7 @@ import static java.util.Objects.requireNonNull;
 
 import com.example.aotcache.contract.ExecutionBranch;
 import java.util.Map;
+import org.jspecify.annotations.Nullable;
 import org.springframework.http.HttpStatus;
 
 /**
@@ -26,7 +27,7 @@ public class BranchBusinessException extends RuntimeException {
             ExecutionBranch branch,
             String errorCode,
             String message,
-            Map<String, String> details) {
+            @Nullable Map<String, String> details) {
         super(requireNonNull(message, "message"));
         this.branch = requireNonNull(branch, "branch");
         this.httpStatus = HttpStatus.valueOf(branch.expectedHttpStatus());

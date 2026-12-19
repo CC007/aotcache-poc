@@ -33,6 +33,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -97,18 +98,17 @@ public class PricingService {
         this.clock = requireNonNull(clock, "clock");
     }
 
-    public BranchResult<PriceQuoteResponse> calculateQuote(PriceQuoteRequest request) {
+    public BranchResult<PriceQuoteResponse> calculateQuote(@Nullable PriceQuoteRequest request) {
         if (request == null) {
             throw new IllegalArgumentException("Quote request payload must not be null");
         }
         var requestedItems = request.items();
-        if (requestedItems == null || requestedItems.isEmpty()) {
+        if (requestedItems.isEmpty()) {
             throw new IllegalArgumentException("Quote request must contain at least one item");
         }
 
         var normalizedLines = new ArrayList<NormalizedLine>(requestedItems.size());
         var distinctSkus = new ArrayList<String>(requestedItems.size());
-        var totalQuantity = 0;
 
         for (var item : requestedItems) {
             if (item == null) {
@@ -125,8 +125,10 @@ public class PricingService {
             if (!distinctSkus.contains(sku)) {
                 distinctSkus.add(sku);
             }
-            totalQuantity = Math.addExact(totalQuantity, item.quantity());
         }
+        var totalQuantity = normalizedLines.stream()
+                .mapToInt(NormalizedLine::quantity)
+                .reduce(0, Math::addExact);
 
         var productsBySku = productRepository.findBySkuIn(distinctSkus).stream()
                 .collect(Collectors.toMap(ProductEntity::getSku, Function.identity(), (a, b) -> a));
@@ -145,13 +147,12 @@ public class PricingService {
             }
         }
 
-        var subtotal = ZERO;
-        for (var line : normalizedLines) {
-            var product = requireNonNull(productsBySku.get(line.sku()));
-            var lineSubtotal = scaleMoney(product.getUnitPrice().multiply(BigDecimal.valueOf(line.quantity())));
-            subtotal = subtotal.add(lineSubtotal);
-        }
-        subtotal = scaleMoney(subtotal);
+        var subtotal = scaleMoney(normalizedLines.stream()
+                .map(line -> {
+                    var product = requireNonNull(productsBySku.get(line.sku()));
+                    return scaleMoney(product.getUnitPrice().multiply(BigDecimal.valueOf(line.quantity())));
+                })
+                .reduce(ZERO, BigDecimal::add));
 
         var now = Instant.now(clock);
         var resolvedTier = request.customerTier() != null ? request.customerTier() : STANDARD;
@@ -295,7 +296,8 @@ public class PricingService {
                             "expiresAt", promo.getExpiresAt().toString()));
         }
 
-        if (promo.getMaxUses() != null && promo.getCurrentUses() >= promo.getMaxUses()) {
+        var maxUses = promo.getMaxUses();
+        if (maxUses != null && promo.getCurrentUses() >= maxUses) {
             throw new BranchBusinessException(
                     QUOTE_PROMO_REJECTED,
                     "PROMO_MAX_USES_EXCEEDED",
@@ -321,12 +323,10 @@ public class PricingService {
     }
 
     private static BigDecimal computePromoDiscount(PromoCodeEntity promo, BigDecimal subtotal) {
-        var percentDiscount = ZERO;
-        if (promo.getDiscountPercent() != null && promo.getDiscountPercent().signum() > 0) {
-            percentDiscount = scaleMoney(
-                    subtotal.multiply(promo.getDiscountPercent()).divide(ONE_HUNDRED, 6, RoundingMode.HALF_UP));
-        }
-        var flatDiscount = promo.getFlatDiscountAmount() != null ? scaleMoney(promo.getFlatDiscountAmount()) : ZERO;
+        var percentDiscount = promo.getDiscountPercent().signum() > 0
+                ? scaleMoney(subtotal.multiply(promo.getDiscountPercent()).divide(ONE_HUNDRED, 6, RoundingMode.HALF_UP))
+                : ZERO;
+        var flatDiscount = scaleMoney(promo.getFlatDiscountAmount());
         var combined = scaleMoney(percentDiscount.add(flatDiscount));
         return combined.compareTo(subtotal) > 0 ? subtotal : combined;
     }
@@ -369,7 +369,7 @@ public class PricingService {
         return value.setScale(2, RoundingMode.HALF_UP);
     }
 
-    private static String normalizeOptional(String value) {
+    private static @Nullable String normalizeOptional(@Nullable String value) {
         if (value == null) {
             return null;
         }
