@@ -1,9 +1,11 @@
 package com.example.aotcache.store.web;
 
+import static com.example.aotcache.contract.ApiHeaders.IDEMPOTENCY_KEY;
+import static com.example.aotcache.contract.ApiPaths.ORDERS;
+import static com.example.aotcache.contract.ApiPaths.ORDER_BY_ID_TEMPLATE;
 import static java.util.Objects.requireNonNull;
 
 import com.example.aotcache.contract.ApiHeaders;
-import com.example.aotcache.contract.ApiPaths;
 import com.example.aotcache.contract.CreateOrderRequest;
 import com.example.aotcache.contract.CustomerTier;
 import com.example.aotcache.contract.ExecutionBranch;
@@ -41,14 +43,14 @@ public class OrderController {
         this.orderService = requireNonNull(orderService, "orderService");
     }
 
-    @PostMapping(ApiPaths.ORDERS)
+    @PostMapping(ORDERS)
     public ResponseEntity<OrderResponse> createOrder(
-            @RequestHeader(name = ApiHeaders.IDEMPOTENCY_KEY, required = false) String idempotencyKey,
+            @RequestHeader(name = IDEMPOTENCY_KEY, required = false) String idempotencyKey,
             @Valid @RequestBody ValidatedOrderPayload payload) {
         return BranchResponse.of(orderService.createOrder(payload.toContractRequest(), idempotencyKey));
     }
 
-    @GetMapping(ApiPaths.ORDER_BY_ID_TEMPLATE)
+    @GetMapping(ORDER_BY_ID_TEMPLATE)
     public ResponseEntity<OrderResponse> getOrder(@PathVariable("orderId") String orderId) {
         var result = orderService.findOrderById(orderId)
                 .orElseThrow(() -> orderNotFound(orderId));
