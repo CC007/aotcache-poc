@@ -1,5 +1,16 @@
 package com.example.aotcache.store.service;
 
+import static com.example.aotcache.contract.CustomerTier.PLATINUM;
+import static com.example.aotcache.contract.CustomerTier.STANDARD;
+import static com.example.aotcache.contract.CustomerTier.VIP;
+import static com.example.aotcache.contract.ExecutionBranch.ORDER_CREATED_EXPEDITED_VIP;
+import static com.example.aotcache.contract.ExecutionBranch.ORDER_CREATED_STANDARD;
+import static com.example.aotcache.contract.ExecutionBranch.ORDER_IDEMPOTENT_REPLAY;
+import static com.example.aotcache.contract.ExecutionBranch.ORDER_VALIDATION_ERROR;
+import static com.example.aotcache.contract.OrderStatus.CONFIRMED;
+import static com.example.aotcache.contract.OrderStatus.EXPEDITED_VIP;
+import static com.example.aotcache.contract.ProductStatus.ACTIVE;
+import static com.example.aotcache.contract.ProductStatus.DISCONTINUED;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -10,11 +21,7 @@ import static org.mockito.Mockito.when;
 
 import com.example.aotcache.contract.ContractJson;
 import com.example.aotcache.contract.CreateOrderRequest;
-import com.example.aotcache.contract.CustomerTier;
-import com.example.aotcache.contract.ExecutionBranch;
 import com.example.aotcache.contract.OrderItemRequest;
-import com.example.aotcache.contract.OrderStatus;
-import com.example.aotcache.contract.ProductStatus;
 import com.example.aotcache.store.domain.InventoryItemEntity;
 import com.example.aotcache.store.domain.OrderEntity;
 import com.example.aotcache.store.domain.OrderItemEntity;
@@ -78,7 +85,7 @@ class OrderServiceTest {
                 new BigDecimal("0.200"),
                 900,
                 true,
-                ProductStatus.ACTIVE,
+                ACTIVE,
                 List.of(),
                 FIXED_NOW);
 
@@ -99,7 +106,7 @@ class OrderServiceTest {
     void createStandardOrderDeductsStockAndComputesShippingTaxAndPoints() {
         var request = new CreateOrderRequest(
                 "cust-std-1",
-                CustomerTier.STANDARD,
+                STANDARD,
                 null,
                 "tok_visa_valid_1234",
                 false,
@@ -107,12 +114,12 @@ class OrderServiceTest {
 
         var result = orderService.createOrder(request, "idem-new-1");
 
-        assertThat(result.branch()).isEqualTo(ExecutionBranch.ORDER_CREATED_STANDARD);
+        assertThat(result.branch()).isEqualTo(ORDER_CREATED_STANDARD);
         var body = result.body();
         assertThat(body.orderId()).startsWith("ORD-");
         assertThat(body.idempotencyKey()).isEqualTo("idem-new-1");
         assertThat(body.idempotentReplay()).isFalse();
-        assertThat(body.status()).isEqualTo(OrderStatus.CONFIRMED);
+        assertThat(body.status()).isEqualTo(CONFIRMED);
         assertThat(body.expedited()).isFalse();
         assertThat(body.subtotal()).isEqualByComparingTo("50.00");
         assertThat(body.discountTotal()).isEqualByComparingTo("0.00");
@@ -131,7 +138,7 @@ class OrderServiceTest {
         // Loyalty points = 85 * 3 = 255
         var request = new CreateOrderRequest(
                 "cust-plat-1",
-                CustomerTier.PLATINUM,
+                PLATINUM,
                 null,
                 "tok_amex_valid_9999",
                 true,
@@ -139,9 +146,9 @@ class OrderServiceTest {
 
         var result = orderService.createOrder(request, "idem-vip-1");
 
-        assertThat(result.branch()).isEqualTo(ExecutionBranch.ORDER_CREATED_EXPEDITED_VIP);
+        assertThat(result.branch()).isEqualTo(ORDER_CREATED_EXPEDITED_VIP);
         var body = result.body();
-        assertThat(body.status()).isEqualTo(OrderStatus.EXPEDITED_VIP);
+        assertThat(body.status()).isEqualTo(EXPEDITED_VIP);
         assertThat(body.expedited()).isTrue();
         assertThat(body.subtotal()).isEqualByComparingTo("100.00");
         assertThat(body.discountTotal()).isEqualByComparingTo("15.00");
@@ -156,8 +163,8 @@ class OrderServiceTest {
         var persisted = new OrderEntity(
                 "ORD-EXISTING-1",
                 "cust-std-1",
-                CustomerTier.STANDARD,
-                OrderStatus.CONFIRMED,
+                STANDARD,
+                CONFIRMED,
                 false,
                 "idem-existing-1",
                 null,
@@ -183,14 +190,14 @@ class OrderServiceTest {
         var replay = orderService.createOrder(
                 new CreateOrderRequest(
                         "cust-std-1",
-                        CustomerTier.STANDARD,
+                        STANDARD,
                         null,
                         "tok_visa_valid_1234",
                         false,
                         List.of(new OrderItemRequest("SKU-FIFTY", 1))),
                 "idem-existing-1");
 
-        assertThat(replay.branch()).isEqualTo(ExecutionBranch.ORDER_IDEMPOTENT_REPLAY);
+        assertThat(replay.branch()).isEqualTo(ORDER_IDEMPOTENT_REPLAY);
         assertThat(replay.body().orderId()).isEqualTo("ORD-EXISTING-1");
         assertThat(replay.body().idempotentReplay()).isTrue();
         verify(inventoryRepository, never()).saveAndFlush(any());
@@ -202,14 +209,14 @@ class OrderServiceTest {
         assertThatThrownBy(() -> orderService.createOrder(
                 new CreateOrderRequest(
                         "cust-1",
-                        CustomerTier.STANDARD,
+                        STANDARD,
                         null,
                         "bad_token",
                         false,
                         List.of(new OrderItemRequest("SKU-FIFTY", 1))),
                 null))
                 .isInstanceOfSatisfying(BranchBusinessException.class, ex -> {
-                    assertThat(ex.getBranch()).isEqualTo(ExecutionBranch.ORDER_VALIDATION_ERROR);
+                    assertThat(ex.getBranch()).isEqualTo(ORDER_VALIDATION_ERROR);
                     assertThat(ex.getErrorCode()).isEqualTo("INVALID_PAYMENT_TOKEN");
                 });
 
@@ -223,7 +230,7 @@ class OrderServiceTest {
                 new BigDecimal("0.300"),
                 150,
                 false,
-                ProductStatus.DISCONTINUED,
+                DISCONTINUED,
                 List.of("SKU-FIFTY"),
                 FIXED_NOW);
         when(productRepository.findBySkuIn(List.of("SKU-DISC"))).thenReturn(List.of(discontinued));
@@ -231,14 +238,14 @@ class OrderServiceTest {
         assertThatThrownBy(() -> orderService.createOrder(
                 new CreateOrderRequest(
                         "cust-1",
-                        CustomerTier.STANDARD,
+                        STANDARD,
                         null,
                         "tok_live_valid_1",
                         false,
                         List.of(new OrderItemRequest("SKU-DISC", 1))),
                 null))
                 .isInstanceOfSatisfying(BranchBusinessException.class, ex -> {
-                    assertThat(ex.getBranch()).isEqualTo(ExecutionBranch.ORDER_VALIDATION_ERROR);
+                    assertThat(ex.getBranch()).isEqualTo(ORDER_VALIDATION_ERROR);
                     assertThat(ex.getErrorCode()).isEqualTo("DISCONTINUED_SKU");
                 });
 
@@ -259,14 +266,14 @@ class OrderServiceTest {
         assertThatThrownBy(() -> orderService.createOrder(
                 new CreateOrderRequest(
                         "cust-1",
-                        CustomerTier.STANDARD,
+                        STANDARD,
                         "EXPIRED99",
                         "tok_live_valid_1",
                         false,
                         List.of(new OrderItemRequest("SKU-FIFTY", 1))),
                 null))
                 .isInstanceOfSatisfying(BranchBusinessException.class, ex ->
-                        assertThat(ex.getBranch()).isEqualTo(ExecutionBranch.ORDER_VALIDATION_ERROR));
+                        assertThat(ex.getBranch()).isEqualTo(ORDER_VALIDATION_ERROR));
 
         when(orderRepository.findWithItemsById("ORD-MISSING")).thenReturn(Optional.empty());
         assertThat(orderService.findOrderById("ORD-MISSING")).isEmpty();
@@ -275,8 +282,8 @@ class OrderServiceTest {
         var foundEntity = new OrderEntity(
                 "ORD-FOUND-1",
                 "cust-1",
-                CustomerTier.VIP,
-                OrderStatus.EXPEDITED_VIP,
+                VIP,
+                EXPEDITED_VIP,
                 true,
                 "idem-found-1",
                 null,
@@ -300,7 +307,7 @@ class OrderServiceTest {
 
         var foundResult = orderService.findOrderById("ORD-FOUND-1");
         assertThat(foundResult).isPresent();
-        assertThat(foundResult.orElseThrow().branch()).isEqualTo(ExecutionBranch.ORDER_CREATED_EXPEDITED_VIP);
+        assertThat(foundResult.orElseThrow().branch()).isEqualTo(ORDER_CREATED_EXPEDITED_VIP);
         assertThat(foundResult.orElseThrow().body().orderId()).isEqualTo("ORD-FOUND-1");
     }
 }
