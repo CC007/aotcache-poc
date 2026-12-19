@@ -305,6 +305,8 @@ class OrderControllerIntegrationTest {
 
         var orderCountBefore = orderRepository.count();
 
+        // Request out-of-order (exhausted SKU-OOS-001 first, stocked SKU-0229 second);
+        // deterministic ascending SKU reservation processes SKU-0229 first and rolls back on SKU-OOS-001.
         var multiItemFailRequest = new CreateOrderRequest(
                 "cust-rollback-test",
                 STANDARD,
@@ -312,8 +314,8 @@ class OrderControllerIntegrationTest {
                 "tok_live_rollback_1",
                 false,
                 List.of(
-                        new OrderItemRequest(stockedFirstSku, 7),
-                        new OrderItemRequest(exhaustedSecondSku, 1)));
+                        new OrderItemRequest(exhaustedSecondSku, 1),
+                        new OrderItemRequest(stockedFirstSku, 7)));
 
         var conflictResp = postOrder(multiItemFailRequest, "idem-rollback-attempt-1", ApiErrorResponse.class);
 
@@ -332,6 +334,36 @@ class OrderControllerIntegrationTest {
         assertThat(firstAfter.getVersion()).isEqualTo(initialFirstVersion);
         assertThat(orderRepository.count()).isEqualTo(orderCountBefore);
         assertThat(orderRepository.findByIdempotencyKey("idem-rollback-attempt-1")).isEmpty();
+    }
+
+    @Test
+    void duplicateSkuLinesExceedingAvailableStockReturn409OrderRejectedInsufficientStock() {
+        var scarceSku = SEED_LOW_STOCK_SKU;
+        var initialAvailable = inventoryRepository.findBySku(scarceSku).orElseThrow().getAvailableQuantity();
+        assertThat(initialAvailable).isEqualTo(6);
+
+        var duplicateLineRequest = new CreateOrderRequest(
+                "cust-dup-sku-oos",
+                STANDARD,
+                null,
+                "tok_live_dup_sku_1",
+                false,
+                List.of(
+                        new OrderItemRequest(scarceSku, 4),
+                        new OrderItemRequest(scarceSku, 4)));
+
+        var conflictResp = postOrder(duplicateLineRequest, "idem-dup-sku-oos-1", ApiErrorResponse.class);
+
+        assertThat(conflictResp.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+        assertThat(conflictResp.getHeaders().getFirst(EXECUTION_BRANCH))
+                .isEqualTo(ORDER_REJECTED_INSUFFICIENT_STOCK.headerValue());
+        assertThat(conflictResp.getBody()).isNotNull();
+        assertThat(conflictResp.getBody().details())
+                .containsEntry("sku", scarceSku)
+                .containsEntry("requestedQuantity", "8")
+                .containsEntry("availableQuantity", "6");
+        assertThat(inventoryRepository.findBySku(scarceSku).orElseThrow().getAvailableQuantity())
+                .isEqualTo(initialAvailable);
     }
 
     @Test
