@@ -1,12 +1,20 @@
 package com.example.aotcache.store.service;
 
+import static com.example.aotcache.contract.CustomerTier.PLATINUM;
+import static com.example.aotcache.contract.CustomerTier.STANDARD;
+import static com.example.aotcache.contract.ExecutionBranch.PRODUCT_NOT_FOUND;
+import static com.example.aotcache.contract.ExecutionBranch.QUOTE_BULK_DISCOUNT;
+import static com.example.aotcache.contract.ExecutionBranch.QUOTE_PROMO_APPLIED;
+import static com.example.aotcache.contract.ExecutionBranch.QUOTE_PROMO_REJECTED;
+import static com.example.aotcache.contract.ExecutionBranch.QUOTE_STANDARD;
+import static com.example.aotcache.contract.ExecutionBranch.QUOTE_VIP_TIER;
+import static com.example.aotcache.contract.ProductStatus.DISCONTINUED;
 import static java.util.Objects.requireNonNull;
 
 import com.example.aotcache.contract.CustomerTier;
 import com.example.aotcache.contract.ExecutionBranch;
 import com.example.aotcache.contract.PriceQuoteRequest;
 import com.example.aotcache.contract.PriceQuoteResponse;
-import com.example.aotcache.contract.ProductStatus;
 import com.example.aotcache.contract.QuoteLineBreakdown;
 import com.example.aotcache.store.domain.ProductEntity;
 import com.example.aotcache.store.domain.PromoCodeEntity;
@@ -127,12 +135,12 @@ public class PricingService {
             var product = productsBySku.get(sku);
             if (product == null) {
                 throw new BranchBusinessException(
-                        ExecutionBranch.PRODUCT_NOT_FOUND,
+                        PRODUCT_NOT_FOUND,
                         "PRODUCT_NOT_FOUND",
                         "Product with SKU '" + sku + "' was not found",
                         Map.of("sku", sku));
             }
-            if (product.getStatus() == ProductStatus.DISCONTINUED) {
+            if (product.getStatus() == DISCONTINUED) {
                 throw new IllegalArgumentException("Discontinued SKU '" + sku + "' cannot be quoted");
             }
         }
@@ -146,7 +154,7 @@ public class PricingService {
         subtotal = scaleMoney(subtotal);
 
         var now = Instant.now(clock);
-        var resolvedTier = request.customerTier() != null ? request.customerTier() : CustomerTier.STANDARD;
+        var resolvedTier = request.customerTier() != null ? request.customerTier() : STANDARD;
         var normalizedPromoCode = normalizeOptional(request.promoCode());
 
         // Precedence (1) & (2): Explicit promo code evaluation -> QUOTE_PROMO_REJECTED (422) or QUOTE_PROMO_APPLIED (200)
@@ -163,7 +171,7 @@ public class PricingService {
                     normalizeOptional(request.customerId()),
                     resolvedTier,
                     promo.getCode(),
-                    ExecutionBranch.QUOTE_PROMO_APPLIED,
+                    QUOTE_PROMO_APPLIED,
                     lines,
                     subtotal,
                     ZERO,
@@ -174,7 +182,7 @@ public class PricingService {
                     grandTotal,
                     CURRENCY_USD,
                     now);
-            return BranchResult.of(ExecutionBranch.QUOTE_PROMO_APPLIED, response);
+            return BranchResult.of(QUOTE_PROMO_APPLIED, response);
         }
 
         // Precedence (3): Multi-unit bulk quantity break -> QUOTE_BULK_DISCOUNT (200)
@@ -194,7 +202,7 @@ public class PricingService {
                     normalizeOptional(request.customerId()),
                     resolvedTier,
                     null,
-                    ExecutionBranch.QUOTE_BULK_DISCOUNT,
+                    QUOTE_BULK_DISCOUNT,
                     lines,
                     subtotal,
                     ZERO,
@@ -205,13 +213,13 @@ public class PricingService {
                     grandTotal,
                     CURRENCY_USD,
                     now);
-            return BranchResult.of(ExecutionBranch.QUOTE_BULK_DISCOUNT, response);
+            return BranchResult.of(QUOTE_BULK_DISCOUNT, response);
         }
 
         // Precedence (4): VIP / PLATINUM loyalty tier discount -> QUOTE_VIP_TIER (200)
         if (resolvedTier.isVipOrHigher()) {
             var lines = buildLineBreakdowns(normalizedLines, productsBySku, ZERO);
-            var tierRate = resolvedTier == CustomerTier.PLATINUM ? PLATINUM_DISCOUNT_RATE : VIP_DISCOUNT_RATE;
+            var tierRate = resolvedTier == PLATINUM ? PLATINUM_DISCOUNT_RATE : VIP_DISCOUNT_RATE;
             var tierDiscount = scaleMoney(subtotal.multiply(tierRate));
             var discountedSubtotal = scaleMoney(subtotal.subtract(tierDiscount));
             var shippingFee = ZERO;
@@ -222,7 +230,7 @@ public class PricingService {
                     normalizeOptional(request.customerId()),
                     resolvedTier,
                     null,
-                    ExecutionBranch.QUOTE_VIP_TIER,
+                    QUOTE_VIP_TIER,
                     lines,
                     subtotal,
                     tierDiscount,
@@ -233,7 +241,7 @@ public class PricingService {
                     grandTotal,
                     CURRENCY_USD,
                     now);
-            return BranchResult.of(ExecutionBranch.QUOTE_VIP_TIER, response);
+            return BranchResult.of(QUOTE_VIP_TIER, response);
         }
 
         // Precedence (5): Standard customer tier baseline quote -> QUOTE_STANDARD (200)
@@ -246,7 +254,7 @@ public class PricingService {
                 normalizeOptional(request.customerId()),
                 resolvedTier,
                 null,
-                ExecutionBranch.QUOTE_STANDARD,
+                QUOTE_STANDARD,
                 lines,
                 subtotal,
                 ZERO,
@@ -257,21 +265,21 @@ public class PricingService {
                 grandTotal,
                 CURRENCY_USD,
                 now);
-        return BranchResult.of(ExecutionBranch.QUOTE_STANDARD, response);
+        return BranchResult.of(QUOTE_STANDARD, response);
     }
 
     private PromoCodeEntity validateAndResolvePromo(String rawCode, BigDecimal subtotal, Instant now) {
         var upperCode = rawCode.toUpperCase(Locale.ROOT);
         var promo = promoCodeRepository.findByCodeIgnoreCase(upperCode)
                 .orElseThrow(() -> new BranchBusinessException(
-                        ExecutionBranch.QUOTE_PROMO_REJECTED,
+                        QUOTE_PROMO_REJECTED,
                         "PROMO_INVALID",
                         "Promo code '" + upperCode + "' is not recognized",
                         Map.of("promoCode", upperCode)));
 
         if (!promo.isActive()) {
             throw new BranchBusinessException(
-                    ExecutionBranch.QUOTE_PROMO_REJECTED,
+                    QUOTE_PROMO_REJECTED,
                     "PROMO_INACTIVE",
                     "Promo code '" + promo.getCode() + "' is no longer active",
                     Map.of("promoCode", promo.getCode()));
@@ -279,7 +287,7 @@ public class PricingService {
 
         if (now.isBefore(promo.getStartsAt()) || now.isAfter(promo.getExpiresAt())) {
             throw new BranchBusinessException(
-                    ExecutionBranch.QUOTE_PROMO_REJECTED,
+                    QUOTE_PROMO_REJECTED,
                     "PROMO_EXPIRED",
                     "Promo code '" + promo.getCode() + "' is outside its active validity window",
                     Map.of(
@@ -289,7 +297,7 @@ public class PricingService {
 
         if (promo.getMaxUses() != null && promo.getCurrentUses() >= promo.getMaxUses()) {
             throw new BranchBusinessException(
-                    ExecutionBranch.QUOTE_PROMO_REJECTED,
+                    QUOTE_PROMO_REJECTED,
                     "PROMO_MAX_USES_EXCEEDED",
                     "Promo code '" + promo.getCode() + "' has reached its redemption limit",
                     Map.of("promoCode", promo.getCode()));
@@ -301,7 +309,7 @@ public class PricingService {
             details.put("minimumSpend", promo.getMinimumSpend().toPlainString());
             details.put("subtotal", subtotal.toPlainString());
             throw new BranchBusinessException(
-                    ExecutionBranch.QUOTE_PROMO_REJECTED,
+                    QUOTE_PROMO_REJECTED,
                     "PROMO_MIN_SPEND_NOT_MET",
                     "Order subtotal $" + subtotal.toPlainString()
                             + " does not meet minimum spend $" + promo.getMinimumSpend().toPlainString()
