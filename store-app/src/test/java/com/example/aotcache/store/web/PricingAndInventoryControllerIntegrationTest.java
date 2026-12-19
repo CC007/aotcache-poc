@@ -240,7 +240,7 @@ class PricingAndInventoryControllerIntegrationTest {
     }
 
     @Test
-    void postPricingQuotePromoRejectedBranchReturns422ForExpiredUnderMinimumUnknownAndInactiveCoupons() {
+    void postPricingQuotePromoRejectedBranchReturns422ForExpiredCoupon() {
         var expiredPromoReq = new PriceQuoteRequest(
                 "cust-promo-404",
                 STANDARD,
@@ -254,7 +254,10 @@ class PricingAndInventoryControllerIntegrationTest {
         assertThat(expiredResp.getBody()).isNotNull();
         assertThat(expiredResp.getBody().errorCode()).isEqualTo("PROMO_EXPIRED");
         assertThat(expiredResp.getBody().branch()).isEqualTo(QUOTE_PROMO_REJECTED);
+    }
 
+    @Test
+    void postPricingQuotePromoRejectedBranchReturns422WhenUnderMinimumSpend() {
         var underMinSpendReq = new PriceQuoteRequest(
                 "cust-promo-404",
                 VIP,
@@ -269,7 +272,10 @@ class PricingAndInventoryControllerIntegrationTest {
         assertThat(minSpendResp.getBody()).isNotNull();
         assertThat(minSpendResp.getBody().errorCode()).isEqualTo("PROMO_MIN_SPEND_NOT_MET");
         assertThat(minSpendResp.getBody().details()).containsKey("minimumSpend");
+    }
 
+    @Test
+    void postPricingQuotePromoRejectedBranchReturns422ForUnknownCoupon() {
         var invalidPromoReq = new PriceQuoteRequest(
                 "cust-promo-404",
                 STANDARD,
@@ -282,7 +288,10 @@ class PricingAndInventoryControllerIntegrationTest {
                 .isEqualTo(QUOTE_PROMO_REJECTED.headerValue());
         assertThat(invalidResp.getBody()).isNotNull();
         assertThat(invalidResp.getBody().errorCode()).isEqualTo("PROMO_INVALID");
+    }
 
+    @Test
+    void postPricingQuotePromoRejectedBranchReturns422ForInactiveCoupon() {
         var inactivePromoReq = new PriceQuoteRequest(
                 "cust-promo-404",
                 STANDARD,
@@ -504,7 +513,7 @@ class PricingAndInventoryControllerIntegrationTest {
     }
 
     @Test
-    void sustainedHighVolumeReservationsReliablyTriggerFullPartialAndOutOfStockWithoutDepletingPool() {
+    void sustainedHighVolumeFullReservationsHitReserveFullBranchWithoutDepletingPool() {
         for (var i = 0; i < 400; i++) {
             var fullResp = restTemplate.postForEntity(
                     INVENTORY_RESERVE,
@@ -514,7 +523,10 @@ class PricingAndInventoryControllerIntegrationTest {
             assertThat(fullResp.getHeaders().getFirst(EXECUTION_BRANCH))
                     .isEqualTo(RESERVE_FULL.headerValue());
         }
+    }
 
+    @Test
+    void sustainedHighVolumePartialReservationsRationFlashPoolWithoutDepletion() {
         for (var i = 0; i < 400; i++) {
             var partialResp = restTemplate.postForEntity(
                     INVENTORY_RESERVE,
@@ -528,6 +540,15 @@ class PricingAndInventoryControllerIntegrationTest {
                     .isEqualTo(MAX_PARTIAL_RESERVATION_UNITS);
         }
 
+        var afterPartialPool = inventoryRepository.findBySku("SKU-0244").orElseThrow();
+        assertThat(afterPartialPool.getAvailableQuantity())
+                .isEqualTo(100_000 - (400 * MAX_PARTIAL_RESERVATION_UNITS));
+        assertThat(afterPartialPool.getReservedQuantity())
+                .isEqualTo(400 * MAX_PARTIAL_RESERVATION_UNITS);
+    }
+
+    @Test
+    void sustainedHighVolumeOutOfStockReservationsConsistentlyEmit409Conflict() {
         for (var i = 0; i < 250; i++) {
             var oosResp = restTemplate.postForEntity(
                     INVENTORY_RESERVE,
@@ -537,11 +558,5 @@ class PricingAndInventoryControllerIntegrationTest {
             assertThat(oosResp.getHeaders().getFirst(EXECUTION_BRANCH))
                     .isEqualTo(RESERVE_OUT_OF_STOCK.headerValue());
         }
-
-        var afterPartialPool = inventoryRepository.findBySku("SKU-0244").orElseThrow();
-        assertThat(afterPartialPool.getAvailableQuantity())
-                .isEqualTo(100_000 - (400 * MAX_PARTIAL_RESERVATION_UNITS));
-        assertThat(afterPartialPool.getReservedQuantity())
-                .isEqualTo(400 * MAX_PARTIAL_RESERVATION_UNITS);
     }
 }
