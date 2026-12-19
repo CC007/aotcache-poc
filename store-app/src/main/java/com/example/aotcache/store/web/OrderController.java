@@ -3,6 +3,7 @@ package com.example.aotcache.store.web;
 import static com.example.aotcache.contract.ApiHeaders.IDEMPOTENCY_KEY;
 import static com.example.aotcache.contract.ApiPaths.ORDERS;
 import static com.example.aotcache.contract.ApiPaths.ORDER_BY_ID_TEMPLATE;
+import static com.example.aotcache.contract.ExecutionBranch.ORDER_IDEMPOTENT_REPLAY;
 import static java.util.Objects.requireNonNull;
 
 import com.example.aotcache.contract.ApiErrorResponse;
@@ -14,7 +15,9 @@ import com.example.aotcache.contract.OrderResponse;
 import com.example.aotcache.store.service.OrderService;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.validation.ConstraintViolationException;
 import jakarta.validation.Valid;
+import jakarta.validation.Validator;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
@@ -46,15 +49,27 @@ public class OrderController {
     public static final String ORDER_NOT_FOUND_BRANCH = "ORDER_NOT_FOUND";
 
     private final OrderService orderService;
+    private final Validator validator;
 
-    public OrderController(OrderService orderService) {
+    public OrderController(OrderService orderService, Validator validator) {
         this.orderService = requireNonNull(orderService, "orderService");
+        this.validator = requireNonNull(validator, "validator");
     }
 
     @PostMapping(ORDERS)
     public ResponseEntity<OrderResponse> createOrder(
             @RequestHeader(name = IDEMPOTENCY_KEY, required = false) String idempotencyKey,
-            @Valid @NotNull @RequestBody ValidatedOrderPayload payload) {
+            @NotNull @RequestBody ValidatedOrderPayload payload) {
+        var replay = orderService.findIdempotentReplay(idempotencyKey);
+        if (replay.isPresent()) {
+            return BranchResponse.of(ORDER_IDEMPOTENT_REPLAY, replay.orElseThrow());
+        }
+
+        var violations = validator.validate(payload);
+        if (!violations.isEmpty()) {
+            throw new ConstraintViolationException(violations);
+        }
+
         return BranchResponse.of(orderService.createOrder(payload.toContractRequest(), idempotencyKey));
     }
 
