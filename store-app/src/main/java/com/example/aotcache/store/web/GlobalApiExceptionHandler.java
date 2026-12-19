@@ -5,7 +5,6 @@ import com.example.aotcache.contract.ApiHeaders;
 import com.example.aotcache.contract.ApiPaths;
 import com.example.aotcache.contract.ExecutionBranch;
 import jakarta.servlet.http.HttpServletRequest;
-import jakarta.validation.ConstraintViolation;
 import jakarta.validation.ConstraintViolationException;
 import java.time.Instant;
 import java.util.LinkedHashMap;
@@ -13,7 +12,6 @@ import java.util.Map;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
-import org.springframework.validation.FieldError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.MissingRequestHeaderException;
 import org.springframework.web.bind.MissingServletRequestParameterException;
@@ -33,9 +31,9 @@ public class GlobalApiExceptionHandler {
     public ResponseEntity<ApiErrorResponse> handleBranchBusinessException(
             BranchBusinessException ex,
             HttpServletRequest request) {
-        ExecutionBranch branch = ex.getBranch();
-        HttpStatus status = HttpStatus.valueOf(branch.expectedHttpStatus());
-        ApiErrorResponse body = new ApiErrorResponse(
+        var branch = ex.getBranch();
+        var status = HttpStatus.valueOf(branch.expectedHttpStatus());
+        var body = new ApiErrorResponse(
                 ex.getErrorCode(),
                 ex.getMessage(),
                 status.value(),
@@ -50,8 +48,8 @@ public class GlobalApiExceptionHandler {
     public ResponseEntity<ApiErrorResponse> handleMethodArgumentNotValid(
             MethodArgumentNotValidException ex,
             HttpServletRequest request) {
-        Map<String, String> details = new LinkedHashMap<>();
-        for (FieldError fieldError : ex.getBindingResult().getFieldErrors()) {
+        var details = new LinkedHashMap<String, String>();
+        for (var fieldError : ex.getBindingResult().getFieldErrors()) {
             details.putIfAbsent(
                     fieldError.getField(),
                     fieldError.getDefaultMessage() != null ? fieldError.getDefaultMessage() : "Invalid value");
@@ -67,8 +65,8 @@ public class GlobalApiExceptionHandler {
     public ResponseEntity<ApiErrorResponse> handleConstraintViolation(
             ConstraintViolationException ex,
             HttpServletRequest request) {
-        Map<String, String> details = new LinkedHashMap<>();
-        for (ConstraintViolation<?> violation : ex.getConstraintViolations()) {
+        var details = new LinkedHashMap<String, String>();
+        for (var violation : ex.getConstraintViolations()) {
             details.putIfAbsent(violation.getPropertyPath().toString(), violation.getMessage());
         }
         return buildBadRequestResponse(
@@ -88,7 +86,7 @@ public class GlobalApiExceptionHandler {
     public ResponseEntity<ApiErrorResponse> handleBadRequestException(
             Exception ex,
             HttpServletRequest request) {
-        String message = ex.getMessage() != null ? ex.getMessage() : "Malformed request";
+        var message = ex.getMessage() != null ? ex.getMessage() : "Malformed request";
         return buildBadRequestResponse(request, "BAD_REQUEST", message, Map.of());
     }
 
@@ -96,10 +94,10 @@ public class GlobalApiExceptionHandler {
     public ResponseEntity<ApiErrorResponse> handleNoResourceFound(
             NoResourceFoundException ex,
             HttpServletRequest request) {
-        String path = resolvePath(request);
+        var path = resolvePath(request);
         if ("GET".equalsIgnoreCase(request.getMethod()) && path.startsWith(ApiPaths.PRODUCTS + "/")) {
-            ExecutionBranch branch = ExecutionBranch.PRODUCT_NOT_FOUND;
-            ApiErrorResponse body = new ApiErrorResponse(
+            var branch = ExecutionBranch.PRODUCT_NOT_FOUND;
+            var body = new ApiErrorResponse(
                     "PRODUCT_NOT_FOUND",
                     "Product was not found",
                     HttpStatus.NOT_FOUND.value(),
@@ -109,7 +107,7 @@ public class GlobalApiExceptionHandler {
                     Map.of("sku", ""));
             return BranchResponse.status(HttpStatus.NOT_FOUND, branch, body);
         }
-        ApiErrorResponse body = new ApiErrorResponse(
+        var body = new ApiErrorResponse(
                 "NOT_FOUND",
                 ex.getMessage() != null ? ex.getMessage() : "Resource not found",
                 HttpStatus.NOT_FOUND.value(),
@@ -125,10 +123,10 @@ public class GlobalApiExceptionHandler {
             String errorCode,
             String message,
             Map<String, String> details) {
-        String path = resolvePath(request);
+        var path = resolvePath(request);
         if ("POST".equalsIgnoreCase(request.getMethod()) && ApiPaths.ORDERS.equals(path)) {
-            ExecutionBranch branch = ExecutionBranch.ORDER_VALIDATION_ERROR;
-            ApiErrorResponse body = new ApiErrorResponse(
+            var branch = ExecutionBranch.ORDER_VALIDATION_ERROR;
+            var body = new ApiErrorResponse(
                     errorCode,
                     message,
                     HttpStatus.BAD_REQUEST.value(),
@@ -139,7 +137,7 @@ public class GlobalApiExceptionHandler {
             return BranchResponse.status(HttpStatus.BAD_REQUEST, branch, body);
         }
 
-        ApiErrorResponse body = new ApiErrorResponse(
+        var body = new ApiErrorResponse(
                 errorCode,
                 message,
                 HttpStatus.BAD_REQUEST.value(),

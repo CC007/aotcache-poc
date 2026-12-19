@@ -23,7 +23,6 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.function.Function;
 import java.util.stream.Collectors;
-import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
@@ -75,11 +74,11 @@ public class CatalogService {
             String sortParam,
             Integer page,
             Integer size) {
-        String normalizedCategory = normalizeOptional(category);
-        String normalizedSortParam = normalizeOptional(sortParam);
+        var normalizedCategory = normalizeOptional(category);
+        var normalizedSortParam = normalizeOptional(sortParam);
         validatePagination(page, size);
 
-        boolean unfilteredHotList = (featuredOnly == null || featuredOnly)
+        var unfilteredHotList = (featuredOnly == null || featuredOnly)
                 && normalizedCategory == null
                 && minPrice == null
                 && maxPrice == null
@@ -90,17 +89,17 @@ public class CatalogService {
         }
 
         validatePriceRange(minPrice, maxPrice);
-        ProductSort resolvedSort = ProductSort.fromString(normalizedSortParam);
-        String upperCategory = normalizedCategory != null ? normalizedCategory.toUpperCase(Locale.ROOT) : null;
-        Sort jpaSort = toJpaSort(resolvedSort);
-        Comparator<ProductSummaryResponse> summaryComparator = toSummaryComparator(resolvedSort);
+        var resolvedSort = ProductSort.fromString(normalizedSortParam);
+        var upperCategory = normalizedCategory != null ? normalizedCategory.toUpperCase(Locale.ROOT) : null;
+        var jpaSort = toJpaSort(resolvedSort);
+        var summaryComparator = toSummaryComparator(resolvedSort);
 
         List<ProductEntity> matchedProducts;
         long totalElements;
         if (page != null || size != null) {
-            int resolvedPage = page != null ? page : 0;
-            int resolvedSize = size != null ? size : 20;
-            Page<ProductEntity> productPage = productRepository.findFilteredProductsPage(
+            var resolvedPage = page != null ? page : 0;
+            var resolvedSize = size != null ? size : 20;
+            var productPage = productRepository.findFilteredProductsPage(
                     ACTIVE,
                     upperCategory,
                     minPrice,
@@ -118,13 +117,13 @@ public class CatalogService {
             totalElements = matchedProducts.size();
         }
 
-        Map<String, InventoryItemEntity> inventoryBySku = loadInventoryMap(matchedProducts);
-        List<ProductSummaryResponse> items = matchedProducts.stream()
+        var inventoryBySku = loadInventoryMap(matchedProducts);
+        var items = matchedProducts.stream()
                 .map(product -> toSummaryResponse(product, inventoryBySku.get(product.getSku())))
                 .sorted(summaryComparator)
                 .toList();
 
-        CatalogPageResponse response = new CatalogPageResponse(
+        var response = new CatalogPageResponse(
                 items,
                 totalElements,
                 upperCategory,
@@ -139,9 +138,9 @@ public class CatalogService {
         List<ProductCatalogProjection> featuredProjections;
         long totalElements;
         if (page != null || size != null) {
-            int resolvedPage = page != null ? page : 0;
-            int resolvedSize = size != null ? size : 20;
-            Page<ProductCatalogProjection> featuredPage = productRepository.findFeaturedCatalogProjectionsPage(
+            var resolvedPage = page != null ? page : 0;
+            var resolvedSize = size != null ? size : 20;
+            var featuredPage = productRepository.findFeaturedCatalogProjectionsPage(
                     ACTIVE,
                     PageRequest.of(resolvedPage, resolvedSize));
             featuredProjections = featuredPage.getContent();
@@ -151,11 +150,11 @@ public class CatalogService {
             totalElements = featuredProjections.size();
         }
 
-        List<ProductSummaryResponse> summaries = featuredProjections.stream()
+        var summaries = featuredProjections.stream()
                 .map(CatalogService::toSummaryResponse)
                 .toList();
 
-        CatalogPageResponse response = new CatalogPageResponse(
+        var response = new CatalogPageResponse(
                 summaries,
                 totalElements,
                 null,
@@ -167,20 +166,20 @@ public class CatalogService {
     }
 
     public BranchResult<ProductDetailResponse> getProductBySku(String rawSku) {
-        String normalizedSku = normalizeOptional(rawSku);
+        var normalizedSku = normalizeOptional(rawSku);
         if (normalizedSku == null) {
             throw productNotFound("");
         }
 
-        ProductEntity product = productRepository.findBySku(normalizedSku)
+        var product = productRepository.findBySku(normalizedSku)
                 .orElseThrow(() -> productNotFound(normalizedSku));
 
-        InventoryItemEntity inventory = inventoryRepository.findBySku(product.getSku()).orElse(null);
-        int availableStock = inventory != null ? inventory.getAvailableQuantity() : 0;
-        boolean lowStock = inventory == null || inventory.isLowStock();
+        var inventory = inventoryRepository.findBySku(product.getSku()).orElse(null);
+        var availableStock = inventory != null ? inventory.getAvailableQuantity() : 0;
+        var lowStock = inventory == null || inventory.isLowStock();
 
         if (product.getStatus() == DISCONTINUED) {
-            ProductDetailResponse detail = new ProductDetailResponse(
+            var detail = new ProductDetailResponse(
                     product.getSku(),
                     product.getName(),
                     product.getDescription(),
@@ -195,7 +194,7 @@ public class CatalogService {
             return BranchResult.of(ExecutionBranch.PRODUCT_DETAIL_DISCONTINUED, detail);
         }
 
-        ProductDetailResponse detail = new ProductDetailResponse(
+        var detail = new ProductDetailResponse(
                 product.getSku(),
                 product.getName(),
                 product.getDescription(),
@@ -214,7 +213,7 @@ public class CatalogService {
         if (products.isEmpty()) {
             return Map.of();
         }
-        List<String> skus = products.stream().map(ProductEntity::getSku).toList();
+        var skus = products.stream().map(ProductEntity::getSku).toList();
         return inventoryRepository.findBySkuIn(skus).stream()
                 .collect(Collectors.toMap(
                         InventoryItemEntity::getSku,
@@ -237,7 +236,7 @@ public class CatalogService {
     private static ProductSummaryResponse toSummaryResponse(
             ProductEntity product,
             InventoryItemEntity inventory) {
-        int availableStock = inventory != null ? inventory.getAvailableQuantity() : 0;
+        var availableStock = inventory != null ? inventory.getAvailableQuantity() : 0;
         return new ProductSummaryResponse(
                 product.getSku(),
                 product.getName(),
@@ -305,7 +304,7 @@ public class CatalogService {
         if (value == null) {
             return null;
         }
-        String trimmed = value.trim();
+        var trimmed = value.trim();
         return trimmed.isEmpty() ? null : trimmed;
     }
 }

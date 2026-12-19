@@ -5,7 +5,6 @@ import static java.util.Objects.requireNonNull;
 import com.example.aotcache.contract.HealthMetadataResponse;
 import java.lang.management.ManagementFactory;
 import java.lang.management.RuntimeMXBean;
-import java.sql.Connection;
 import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.atomic.AtomicLong;
@@ -64,7 +63,7 @@ public class HealthService {
 
     @EventListener(ApplicationReadyEvent.class)
     public void onApplicationReady() {
-        long readyAt = Math.max(startupEpochMillis, System.currentTimeMillis());
+        var readyAt = Math.max(startupEpochMillis, System.currentTimeMillis());
         readyEpochMillis.compareAndSet(0L, readyAt);
         log.info(
                 "Store application ready at {} (startupEpochMillis={}, driver={}, url={}, aotCacheActive={}, aotArgs={})",
@@ -77,8 +76,8 @@ public class HealthService {
     }
 
     public HealthMetadataResponse checkHealth() {
-        boolean dbHealthy = isDatabaseHealthy();
-        long resolvedReadyMillis = readyEpochMillis.get();
+        var dbHealthy = isDatabaseHealthy();
+        var resolvedReadyMillis = readyEpochMillis.get();
         if (resolvedReadyMillis == 0L) {
             resolvedReadyMillis = Math.max(startupEpochMillis, System.currentTimeMillis());
         }
@@ -103,7 +102,7 @@ public class HealthService {
     }
 
     private boolean isDatabaseHealthy() {
-        try (Connection connection = dataSource.getConnection()) {
+        try (var connection = dataSource.getConnection()) {
             return connection != null && !connection.isClosed() && connection.isValid(2);
         } catch (Exception ex) {
             log.warn("Database readiness check failed for {}: {}", configuredJdbcUrl, ex.getMessage());
@@ -128,8 +127,8 @@ public class HealthService {
         if (jvmAotArguments == null || jvmAotArguments.isEmpty()) {
             return false;
         }
-        boolean hasAotCachePath = false;
-        for (String arg : jvmAotArguments) {
+        var hasAotCachePath = false;
+        for (var arg : jvmAotArguments) {
             if (arg == null) {
                 continue;
             }
