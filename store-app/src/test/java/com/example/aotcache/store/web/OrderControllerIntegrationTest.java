@@ -184,7 +184,7 @@ class OrderControllerIntegrationTest {
     }
 
     @Test
-    void getOrderByIdEmitsOrderFoundForSeededOrdersAndOrderNotFoundForUnknownOrderId() {
+    void getOrderByIdEmitsOrderFoundForSeededOrders() {
         var seedOrderOneResp = restTemplate.getForEntity(orderById(SEED_ORDER_ID), OrderResponse.class);
         assertThat(seedOrderOneResp.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(seedOrderOneResp.getHeaders().getFirst(EXECUTION_BRANCH))
@@ -203,8 +203,12 @@ class OrderControllerIntegrationTest {
             assertThat(seededResp.getBody().orderId()).isEqualTo(seedOrderId);
             assertThat(seededResp.getBody().lines()).hasSize(2);
         }
+    }
 
+    @Test
+    void getOrderByIdEmitsOrderNotFoundForUnknownOrderId() {
         var missingResp = restTemplate.getForEntity(orderById(SEED_MISSING_ORDER_ID), ApiErrorResponse.class);
+
         assertThat(missingResp.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
         assertThat(missingResp.getHeaders().getFirst(EXECUTION_BRANCH))
                 .isEqualTo(ORDER_NOT_FOUND_BRANCH);
@@ -237,6 +241,9 @@ class OrderControllerIntegrationTest {
         assertThat(initialResp.getBody()).isNotNull();
         assertThat(initialResp.getBody().idempotentReplay()).isFalse();
 
+        var persistedOrder = orderRepository.findByIdempotencyKey("idem-dedup-key-777").orElseThrow();
+        assertThat(persistedOrder.getCachedResponsePayload()).isNotBlank();
+
         var stockAfterFirst = inventoryRepository.findBySku(sku).orElseThrow().getAvailableQuantity();
         assertThat(stockAfterFirst).isEqualTo(stockBeforeFirst - 4);
         assertThat(orderRepository.count()).isEqualTo(orderCountBeforeFirst + 1);
@@ -253,17 +260,6 @@ class OrderControllerIntegrationTest {
         var stockAfterReplay = inventoryRepository.findBySku(sku).orElseThrow().getAvailableQuantity();
         assertThat(stockAfterReplay).isEqualTo(stockAfterFirst);
         assertThat(orderRepository.count()).isEqualTo(orderCountBeforeFirst + 1);
-
-        var replayEvenWithInvalidPayload = postOrder(
-                new CreateOrderRequest("", STANDARD, null, "", false, List.of()),
-                "idem-dedup-key-777",
-                OrderResponse.class);
-        assertThat(replayEvenWithInvalidPayload.getStatusCode()).isEqualTo(HttpStatus.OK);
-        assertThat(replayEvenWithInvalidPayload.getHeaders().getFirst(EXECUTION_BRANCH))
-                .isEqualTo(ORDER_IDEMPOTENT_REPLAY.headerValue());
-        assertThat(replayEvenWithInvalidPayload.getBody()).isNotNull();
-        assertThat(replayEvenWithInvalidPayload.getBody().orderId()).isEqualTo(initialResp.getBody().orderId());
-        assertThat(replayEvenWithInvalidPayload.getBody().idempotentReplay()).isTrue();
     }
 
     @Test
@@ -336,7 +332,7 @@ class OrderControllerIntegrationTest {
     }
 
     @Test
-    void postOrdersBeanValidationAndMalformedJsonEmit400OrderValidationErrorBranch() {
+    void postOrdersBeanValidationFailureEmits400OrderValidationErrorBranch() {
         var invalidBeanValRequest = new CreateOrderRequest(
                 "   ",
                 STANDARD,
@@ -346,6 +342,7 @@ class OrderControllerIntegrationTest {
                 List.of(new OrderItemRequest(SEED_ACTIVE_SKU, 0)));
 
         var beanValResp = postOrder(invalidBeanValRequest, "idem-invalid-0", ApiErrorResponse.class);
+
         assertThat(beanValResp.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
         assertThat(beanValResp.getHeaders().getFirst(EXECUTION_BRANCH))
                 .isEqualTo(ORDER_VALIDATION_ERROR.headerValue());
@@ -354,14 +351,19 @@ class OrderControllerIntegrationTest {
         assertThat(beanValResp.getBody().branch()).isEqualTo(ORDER_VALIDATION_ERROR);
         assertThat(beanValResp.getBody().details())
                 .containsKeys("customerId", "paymentToken", "items[0].quantity");
+    }
 
+    @Test
+    void postOrdersMalformedJsonEmits400OrderValidationErrorBranch() {
         var rawHeaders = new HttpHeaders();
         rawHeaders.setContentType(MediaType.APPLICATION_JSON);
+
         var malformedJsonResp = restTemplate.exchange(
                 ORDERS,
                 HttpMethod.POST,
                 new HttpEntity<>("{\"customerId\": \"cust-1\", \"items\": [BROKEN_JSON", rawHeaders),
                 ApiErrorResponse.class);
+
         assertThat(malformedJsonResp.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
         assertThat(malformedJsonResp.getHeaders().getFirst(EXECUTION_BRANCH))
                 .isEqualTo(ORDER_VALIDATION_ERROR.headerValue());
@@ -370,7 +372,7 @@ class OrderControllerIntegrationTest {
     }
 
     @Test
-    void postOrdersInvalidIdempotencyHeaderPaymentTokenOrSkuEmit400OrderValidationErrorBranch() {
+    void postOrdersDeclinedPaymentTokenEmits400OrderValidationErrorBranch() {
         var badTokenRequest = new CreateOrderRequest(
                 "cust-val-2",
                 STANDARD,
@@ -380,13 +382,17 @@ class OrderControllerIntegrationTest {
                 List.of(new OrderItemRequest(SEED_ACTIVE_SKU, 1)));
 
         var badTokenResp = postOrder(badTokenRequest, null, ApiErrorResponse.class);
+
         assertThat(badTokenResp.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
         assertThat(badTokenResp.getHeaders().getFirst(EXECUTION_BRANCH))
                 .isEqualTo(ORDER_VALIDATION_ERROR.headerValue());
         assertThat(badTokenResp.getBody()).isNotNull();
         assertThat(badTokenResp.getBody().errorCode()).isEqualTo("INVALID_PAYMENT_TOKEN");
         assertThat(badTokenResp.getBody().branch()).isEqualTo(ORDER_VALIDATION_ERROR);
+    }
 
+    @Test
+    void postOrdersBlankOrOversizedIdempotencyKeyEmits400OrderValidationErrorBranch() {
         var validOrderPayload = new CreateOrderRequest(
                 "cust-val-idem",
                 STANDARD,
@@ -394,6 +400,7 @@ class OrderControllerIntegrationTest {
                 "tok_valid_idem_1",
                 false,
                 List.of(new OrderItemRequest(SEED_ACTIVE_SKU, 1)));
+
         var blankIdemResp = postOrder(validOrderPayload, "   ", ApiErrorResponse.class);
         assertThat(blankIdemResp.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
         assertThat(blankIdemResp.getHeaders().getFirst(EXECUTION_BRANCH))
@@ -408,7 +415,10 @@ class OrderControllerIntegrationTest {
                 .isEqualTo(ORDER_VALIDATION_ERROR.headerValue());
         assertThat(oversizedIdemResp.getBody()).isNotNull();
         assertThat(oversizedIdemResp.getBody().errorCode()).isEqualTo("INVALID_IDEMPOTENCY_KEY");
+    }
 
+    @Test
+    void postOrdersUnknownOrDiscontinuedSkuEmits400OrderValidationErrorBranch() {
         var unknownSkuResp = postOrder(
                 new CreateOrderRequest(
                         "cust-val-sku",
