@@ -248,6 +248,88 @@ class PricingServiceTest {
                     assertThat(ex.getBranch()).isEqualTo(QUOTE_PROMO_REJECTED);
                     assertThat(ex.getErrorCode()).isEqualTo("PROMO_EXPIRED");
                 });
+
+        // Inactive promo -> QUOTE_PROMO_REJECTED
+        var inactivePromo = new PromoCodeEntity(
+                "promo-off",
+                "DISABLED30",
+                "Disabled promo",
+                new BigDecimal("30.00"),
+                new BigDecimal("0.00"),
+                new BigDecimal("25.00"),
+                false,
+                Instant.parse("2025-01-01T00:00:00Z"),
+                Instant.parse("2030-12-31T23:59:59Z"),
+                1_000,
+                0);
+        when(promoCodeRepository.findByCodeIgnoreCase("DISABLED30")).thenReturn(Optional.of(inactivePromo));
+        assertThatThrownBy(() -> pricingService.calculateQuote(new PriceQuoteRequest(
+                "cust-inactive",
+                STANDARD,
+                "DISABLED30",
+                List.of(new QuoteItemRequest("SKU-FIFTY", 2)))))
+                .isInstanceOfSatisfying(BranchBusinessException.class, ex -> {
+                    assertThat(ex.getBranch()).isEqualTo(QUOTE_PROMO_REJECTED);
+                    assertThat(ex.getErrorCode()).isEqualTo("PROMO_INACTIVE");
+                });
+
+        // Max uses reached -> QUOTE_PROMO_REJECTED
+        var maxedPromo = new PromoCodeEntity(
+                "promo-max",
+                "LIMIT10",
+                "Maxed promo",
+                new BigDecimal("10.00"),
+                new BigDecimal("0.00"),
+                new BigDecimal("25.00"),
+                true,
+                Instant.parse("2025-01-01T00:00:00Z"),
+                Instant.parse("2030-12-31T23:59:59Z"),
+                10,
+                10);
+        when(promoCodeRepository.findByCodeIgnoreCase("LIMIT10")).thenReturn(Optional.of(maxedPromo));
+        assertThatThrownBy(() -> pricingService.calculateQuote(new PriceQuoteRequest(
+                "cust-max",
+                STANDARD,
+                "LIMIT10",
+                List.of(new QuoteItemRequest("SKU-FIFTY", 2)))))
+                .isInstanceOfSatisfying(BranchBusinessException.class, ex -> {
+                    assertThat(ex.getBranch()).isEqualTo(QUOTE_PROMO_REJECTED);
+                    assertThat(ex.getErrorCode()).isEqualTo("PROMO_MAX_USES_EXCEEDED");
+                });
+    }
+
+    @Test
+    void roundsFractionalMonetaryBreakdownsDeterministicallyAtScaleTwoHalfUp() {
+        var oddPricedItem = new ProductEntity(
+                "prod-odd",
+                "SKU-ODD",
+                "Adapter",
+                "ACCESSORIES",
+                "Fractional cent test item",
+                new BigDecimal("19.99"),
+                new BigDecimal("0.050"),
+                500,
+                false,
+                ACTIVE,
+                List.of(),
+                FIXED_NOW);
+        when(productRepository.findBySkuIn(List.of("SKU-ODD"))).thenReturn(List.of(oddPricedItem));
+
+        // 3 x $19.99 = $59.97 subtotal; VIP 10% = $5.997 -> $6.00; net = $53.97; tax 8% = $4.3176 -> $4.32; grandTotal = $58.29
+        var result = pricingService.calculateQuote(new PriceQuoteRequest(
+                "cust-rounding",
+                VIP,
+                null,
+                List.of(new QuoteItemRequest("SKU-ODD", 3))));
+
+        assertThat(result.branch()).isEqualTo(QUOTE_VIP_TIER);
+        var body = result.body();
+        assertThat(body.subtotal()).isEqualTo(new BigDecimal("59.97"));
+        assertThat(body.tierDiscount()).isEqualTo(new BigDecimal("6.00"));
+        assertThat(body.shippingFee()).isEqualTo(new BigDecimal("0.00"));
+        assertThat(body.taxAmount()).isEqualTo(new BigDecimal("4.32"));
+        assertThat(body.grandTotal()).isEqualTo(new BigDecimal("58.29"));
+        assertThat(body.grandTotal().scale()).isEqualTo(2);
     }
 
     @Test
