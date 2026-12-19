@@ -8,7 +8,7 @@ import static com.example.aotcache.contract.ExecutionBranch.QUOTE_PROMO_APPLIED;
 import static com.example.aotcache.contract.ExecutionBranch.QUOTE_PROMO_REJECTED;
 import static com.example.aotcache.contract.ExecutionBranch.QUOTE_STANDARD;
 import static com.example.aotcache.contract.ExecutionBranch.QUOTE_VIP_TIER;
-import static com.example.aotcache.contract.ProductStatus.DISCONTINUED;
+import static com.example.aotcache.store.domain.ProductStatus.DISCONTINUED;
 import static java.util.Objects.requireNonNull;
 
 import com.example.aotcache.contract.CustomerTier;
