@@ -11,8 +11,8 @@ import static com.example.aotcache.contract.ExecutionBranch.PRODUCT_DETAIL_DISCO
 import static com.example.aotcache.contract.ExecutionBranch.PRODUCT_NOT_FOUND;
 import static com.example.aotcache.contract.ProductSort.POPULARITY;
 import static com.example.aotcache.contract.ProductSort.PRICE_ASC;
-import static com.example.aotcache.contract.ProductStatus.ACTIVE;
-import static com.example.aotcache.contract.ProductStatus.DISCONTINUED;
+import static com.example.aotcache.store.domain.ProductStatus.ACTIVE;
+import static com.example.aotcache.store.domain.ProductStatus.DISCONTINUED;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
@@ -23,6 +23,7 @@ import com.example.aotcache.contract.ApiErrorResponse;
 import com.example.aotcache.contract.CatalogPageResponse;
 import com.example.aotcache.contract.HealthMetadataResponse;
 import com.example.aotcache.contract.ProductDetailResponse;
+import com.example.aotcache.contract.ProductStatus;
 import com.example.aotcache.contract.ProductSummaryResponse;
 import com.example.aotcache.store.domain.InventoryItemEntity;
 import com.example.aotcache.store.domain.ProductEntity;
@@ -159,7 +160,7 @@ class CatalogAndHealthControllerIntegrationTest {
     }
 
     @Test
-    void getApiHealthReturns200WithStartupEpochAndRuntimeMetadata() {
+    void getApiHealthReturns200WithStartupEpochAndRuntimeMetadata() throws Exception {
         var response = restTemplate.getForEntity(HEALTH, HealthMetadataResponse.class);
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
@@ -176,10 +177,7 @@ class CatalogAndHealthControllerIntegrationTest {
 
         assertThat(healthService.getConfiguredDriverClassName()).isEqualTo("org.h2.Driver");
         assertThat(healthService.getConfiguredJdbcUrl()).startsWith("jdbc:h2:mem:catalog_health_it");
-    }
 
-    @Test
-    void mockMvcVerifiesHealthAndAllFiveCatalogExecutionBranchesIncludingScenarioQueryParams() throws Exception {
         mockMvc.perform(get(HEALTH))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("UP"))
@@ -187,47 +185,10 @@ class CatalogAndHealthControllerIntegrationTest {
                 .andExpect(jsonPath("$.startupEpochMillis").isNumber())
                 .andExpect(jsonPath("$.readyEpochMillis").isNumber())
                 .andExpect(jsonPath("$.jvmAotArguments").isArray());
-
-        mockMvc.perform(get(PRODUCTS)
-                        .param("featuredOnly", "true")
-                        .param("page", "0")
-                        .param("size", "20"))
-                .andExpect(status().isOk())
-                .andExpect(header().string(EXECUTION_BRANCH, CATALOG_FAST_HOT_LIST.headerValue()))
-                .andExpect(jsonPath("$.hotList").value(true))
-                .andExpect(jsonPath("$.totalElements").value(FEATURED_PRODUCT_COUNT))
-                .andExpect(jsonPath("$.items.length()").value(20));
-
-        mockMvc.perform(get(PRODUCTS)
-                        .param("category", "ELECTRONICS")
-                        .param("minPrice", "25.00")
-                        .param("maxPrice", "500.00")
-                        .param("sort", "PRICE_ASC")
-                        .param("page", "0")
-                        .param("size", "20"))
-                .andExpect(status().isOk())
-                .andExpect(header().string(EXECUTION_BRANCH, CATALOG_FILTERED_SORTED.headerValue()))
-                .andExpect(jsonPath("$.hotList").value(false))
-                .andExpect(jsonPath("$.categoryFilter").value("ELECTRONICS"));
-
-        mockMvc.perform(get(productBySku(SEED_ACTIVE_SKU)))
-                .andExpect(status().isOk())
-                .andExpect(header().string(EXECUTION_BRANCH, PRODUCT_DETAIL_ACTIVE.headerValue()))
-                .andExpect(jsonPath("$.sku").value(SEED_ACTIVE_SKU));
-
-        mockMvc.perform(get(productBySku(SEED_DISCONTINUED_SKU)))
-                .andExpect(status().isOk())
-                .andExpect(header().string(EXECUTION_BRANCH, PRODUCT_DETAIL_DISCONTINUED.headerValue()))
-                .andExpect(jsonPath("$.replacementSkus").isNotEmpty());
-
-        mockMvc.perform(get(productBySku(SEED_MISSING_SKU)))
-                .andExpect(status().isNotFound())
-                .andExpect(header().string(EXECUTION_BRANCH, PRODUCT_NOT_FOUND.headerValue()))
-                .andExpect(jsonPath("$.branch").value(PRODUCT_NOT_FOUND.name()));
     }
 
     @Test
-    void getProductsWithoutFilterOrWithDefaultPopularitySortEmitsCatalogFastHotListBranch() {
+    void getProductsWithoutFilterEmitsCatalogFastHotListBranch() throws Exception {
         var response = restTemplate.getForEntity(PRODUCTS, CatalogPageResponse.class);
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
@@ -245,7 +206,7 @@ class CatalogAndHealthControllerIntegrationTest {
         assertThat(page.sort()).isEqualTo(POPULARITY);
         assertThat(page.items()).allSatisfy(item -> {
             assertThat(item.featured()).isTrue();
-            assertThat(item.status()).isEqualTo(ACTIVE);
+            assertThat(item.status()).isEqualTo(ProductStatus.ACTIVE);
             assertThat(item.availableStock()).isPositive();
             assertThat(item.popularityScore()).isGreaterThanOrEqualTo(750);
         });
@@ -253,10 +214,23 @@ class CatalogAndHealthControllerIntegrationTest {
                 .isSortedAccordingTo(Comparator.comparingInt(ProductSummaryResponse::popularityScore).reversed()
                         .thenComparing(ProductSummaryResponse::sku));
 
-        // Explicit default sort=POPULARITY with no filters also exercises CATALOG_FAST_HOT_LIST
+        mockMvc.perform(get(PRODUCTS)
+                        .param("featuredOnly", "true")
+                        .param("page", "0")
+                        .param("size", "20"))
+                .andExpect(status().isOk())
+                .andExpect(header().string(EXECUTION_BRANCH, CATALOG_FAST_HOT_LIST.headerValue()))
+                .andExpect(jsonPath("$.hotList").value(true))
+                .andExpect(jsonPath("$.totalElements").value(FEATURED_PRODUCT_COUNT))
+                .andExpect(jsonPath("$.items.length()").value(20));
+    }
+
+    @Test
+    void getProductsWithExplicitDefaultPopularitySortEmitsCatalogFastHotListBranch() {
         var explicitPopularityResponse = restTemplate.getForEntity(
                 PRODUCTS + "?sort=POPULARITY",
                 CatalogPageResponse.class);
+
         assertThat(explicitPopularityResponse.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(explicitPopularityResponse.getHeaders().getFirst(EXECUTION_BRANCH))
                 .isEqualTo(CATALOG_FAST_HOT_LIST.headerValue());
@@ -267,7 +241,7 @@ class CatalogAndHealthControllerIntegrationTest {
     }
 
     @Test
-    void getProductsWithCategoryPriceRangeAndSortEmitsCatalogFilteredSortedBranch() {
+    void getProductsWithCategoryPriceRangeAndSortEmitsCatalogFilteredSortedBranch() throws Exception {
         var url = PRODUCTS + "?category=electronics&minPrice=25.00&maxPrice=350.00&sort=PRICE_ASC";
         var ascResponse = restTemplate.getForEntity(url, CatalogPageResponse.class);
 
@@ -286,14 +260,28 @@ class CatalogAndHealthControllerIntegrationTest {
         assertThat(ascPage.totalElements()).isEqualTo(ascPage.items().size());
         assertThat(ascPage.items()).allSatisfy(item -> {
             assertThat(item.category()).isEqualTo("ELECTRONICS");
-            assertThat(item.status()).isEqualTo(ACTIVE);
+            assertThat(item.status()).isEqualTo(ProductStatus.ACTIVE);
             assertThat(item.unitPrice()).isBetween(new BigDecimal("25.00"), new BigDecimal("350.00"));
         });
         assertThat(ascPage.items())
                 .isSortedAccordingTo(Comparator.comparing(ProductSummaryResponse::unitPrice)
                         .thenComparing(ProductSummaryResponse::sku));
 
-        // Sort-only query parameter and featuredOnly=false also route to CATALOG_FILTERED_SORTED
+        mockMvc.perform(get(PRODUCTS)
+                        .param("category", "ELECTRONICS")
+                        .param("minPrice", "25.00")
+                        .param("maxPrice", "500.00")
+                        .param("sort", "PRICE_ASC")
+                        .param("page", "0")
+                        .param("size", "20"))
+                .andExpect(status().isOk())
+                .andExpect(header().string(EXECUTION_BRANCH, CATALOG_FILTERED_SORTED.headerValue()))
+                .andExpect(jsonPath("$.hotList").value(false))
+                .andExpect(jsonPath("$.categoryFilter").value("ELECTRONICS"));
+    }
+
+    @Test
+    void getProductsWithNonDefaultSortOrFeaturedOnlyFalseEmitsCatalogFilteredSortedBranch() {
         var descResponse = restTemplate.getForEntity(PRODUCTS + "?sort=PRICE_DESC", CatalogPageResponse.class);
         assertThat(descResponse.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(descResponse.getHeaders().getFirst(EXECUTION_BRANCH))
@@ -317,7 +305,7 @@ class CatalogAndHealthControllerIntegrationTest {
     }
 
     @Test
-    void getProductDetailActiveEmitsProductDetailActiveBranch() {
+    void getProductDetailActiveEmitsProductDetailActiveBranch() throws Exception {
         var response = restTemplate.getForEntity(
                 productBySku(SEED_ACTIVE_SKU),
                 ProductDetailResponse.class);
@@ -329,15 +317,20 @@ class CatalogAndHealthControllerIntegrationTest {
         var detail = response.getBody();
         assertThat(detail).isNotNull();
         assertThat(detail.sku()).isEqualTo(SEED_ACTIVE_SKU);
-        assertThat(detail.status()).isEqualTo(ACTIVE);
+        assertThat(detail.status()).isEqualTo(ProductStatus.ACTIVE);
         assertThat(detail.featured()).isTrue();
         assertThat(detail.availableStock()).isPositive();
         assertThat(detail.lowStock()).isFalse();
         assertThat(detail.replacementSkus()).isEmpty();
+
+        mockMvc.perform(get(productBySku(SEED_ACTIVE_SKU)))
+                .andExpect(status().isOk())
+                .andExpect(header().string(EXECUTION_BRANCH, PRODUCT_DETAIL_ACTIVE.headerValue()))
+                .andExpect(jsonPath("$.sku").value(SEED_ACTIVE_SKU));
     }
 
     @Test
-    void getProductDetailDiscontinuedEmitsProductDetailDiscontinuedBranchWithActiveReplacements() {
+    void getProductDetailDiscontinuedEmitsProductDetailDiscontinuedBranchWithActiveReplacements() throws Exception {
         var response = restTemplate.getForEntity(
                 productBySku(SEED_DISCONTINUED_SKU),
                 ProductDetailResponse.class);
@@ -349,7 +342,7 @@ class CatalogAndHealthControllerIntegrationTest {
         var detail = response.getBody();
         assertThat(detail).isNotNull();
         assertThat(detail.sku()).isEqualTo(SEED_DISCONTINUED_SKU);
-        assertThat(detail.status()).isEqualTo(DISCONTINUED);
+        assertThat(detail.status()).isEqualTo(ProductStatus.DISCONTINUED);
         assertThat(detail.availableStock()).isZero();
         var replacementSkus = detail.replacementSkus();
         assertThat(replacementSkus).containsExactly(SEED_ACTIVE_SKU, SEED_SECONDARY_ACTIVE_SKU);
@@ -362,12 +355,17 @@ class CatalogAndHealthControllerIntegrationTest {
             assertThat(replacementResp.getHeaders().getFirst(EXECUTION_BRANCH))
                     .isEqualTo(PRODUCT_DETAIL_ACTIVE.headerValue());
             assertThat(replacementResp.getBody()).isNotNull();
-            assertThat(replacementResp.getBody().status()).isEqualTo(ACTIVE);
+            assertThat(replacementResp.getBody().status()).isEqualTo(ProductStatus.ACTIVE);
         }
+
+        mockMvc.perform(get(productBySku(SEED_DISCONTINUED_SKU)))
+                .andExpect(status().isOk())
+                .andExpect(header().string(EXECUTION_BRANCH, PRODUCT_DETAIL_DISCONTINUED.headerValue()))
+                .andExpect(jsonPath("$.replacementSkus").isNotEmpty());
     }
 
     @Test
-    void getProductDetailUnknownSkuEmits404ProductNotFoundBranchAndApiErrorResponse() {
+    void getProductDetailUnknownSkuEmits404ProductNotFoundBranchAndApiErrorResponse() throws Exception {
         var missingPath = productBySku(SEED_MISSING_SKU);
         var response = restTemplate.getForEntity(missingPath, ApiErrorResponse.class);
 
@@ -383,6 +381,11 @@ class CatalogAndHealthControllerIntegrationTest {
         assertThat(error.path()).isEqualTo(missingPath);
         assertThat(error.details()).containsEntry("sku", SEED_MISSING_SKU);
         assertThat(error.timestamp()).isNotNull();
+
+        mockMvc.perform(get(missingPath))
+                .andExpect(status().isNotFound())
+                .andExpect(header().string(EXECUTION_BRANCH, PRODUCT_NOT_FOUND.headerValue()))
+                .andExpect(jsonPath("$.branch").value(PRODUCT_NOT_FOUND.name()));
     }
 
     @Test

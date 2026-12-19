@@ -53,7 +53,7 @@ class HealthServiceTest {
     }
 
     @Test
-    void buildsUpAndDownHealthMetadataResponsesFromRuntimeAndDatasource() throws Exception {
+    void buildsUpHealthMetadataResponseWhenDataSourceConnectionIsValid() throws Exception {
         var healthyDataSource = mock(DataSource.class);
         var validConnection = mock(Connection.class);
         when(healthyDataSource.getConnection()).thenReturn(validConnection);
@@ -86,6 +86,13 @@ class HealthServiceTest {
         assertThat(up.jvmAotArguments()).containsExactly("-XX:AOTCache=/tmp/store-app.aot");
         assertThat(service.getConfiguredJdbcUrl()).isEqualTo("jdbc:h2:file:/tmp/db/retail");
         assertThat(service.getConfiguredDriverClassName()).isEqualTo("org.h2.Driver");
+    }
+
+    @Test
+    void buildsDownHealthMetadataResponseWhenDataSourceConnectionFails() throws Exception {
+        var runtimeMxBean = mock(RuntimeMXBean.class);
+        when(runtimeMxBean.getStartTime()).thenReturn(1_740_000_000_000L);
+        when(runtimeMxBean.getInputArguments()).thenReturn(List.of("-Xmx512m"));
 
         var failingDataSource = mock(DataSource.class);
         when(failingDataSource.getConnection()).thenThrow(new SQLException("Connection refused"));
@@ -95,6 +102,7 @@ class HealthServiceTest {
                 "org.h2.Driver",
                 runtimeMxBean,
                 123_456_789L);
+
         assertThat(failingService.checkHealth().status()).isEqualTo("DOWN");
     }
 }
