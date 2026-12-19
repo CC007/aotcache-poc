@@ -1,26 +1,23 @@
 package com.example.aotcache.benchmark;
 
-import com.example.aotcache.benchmark.LatencyStatsCalculator.LatencySummaryStats;
-import org.junit.jupiter.api.Test;
-
-import java.util.List;
-
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.within;
+
+import org.junit.jupiter.api.Test;
 
 class LatencyStatsCalculatorTest {
 
     @Test
     void computesMinMeanPercentilesAndMaxAccurately() {
         // 1 ms .. 100 ms in 1 ms steps (shuffled order via reversal/interleaving)
-        long[] latenciesNanos = new long[100];
-        for (int i = 0; i < 100; i++) {
-            int ms = ((i * 37) % 100) + 1;
+        var latenciesNanos = new long[100];
+        for (var i = 0; i < 100; i++) {
+            var ms = ((i * 37) % 100) + 1;
             latenciesNanos[i] = ms * 1_000_000L;
         }
 
-        LatencySummaryStats stats = LatencyStatsCalculator.calculateFromNanos(latenciesNanos);
+        var stats = LatencyStatsCalculator.calculateFromNanos(latenciesNanos);
 
         assertThat(stats.sampleCount()).isEqualTo(100);
         assertThat(stats.minNanos()).isEqualTo(1_000_000L);
@@ -42,11 +39,11 @@ class LatencyStatsCalculatorTest {
 
     @Test
     void handlesEmptyAndSingleElementSeries() {
-        LatencySummaryStats empty = LatencyStatsCalculator.calculateFromNanos(new long[0]);
+        var empty = LatencyStatsCalculator.calculateFromNanos(new long[0]);
         assertThat(empty.sampleCount()).isZero();
         assertThat(empty.maxNanos()).isZero();
 
-        LatencySummaryStats single = LatencyStatsCalculator.calculateFromNanos(new long[]{4_200_000L});
+        var single = LatencyStatsCalculator.calculateFromNanos(new long[]{4_200_000L});
         assertThat(single.sampleCount()).isEqualTo(1);
         assertThat(single.minMillis()).isCloseTo(4.2, within(1e-6));
         assertThat(single.meanMillis()).isCloseTo(4.2, within(1e-6));
@@ -65,7 +62,7 @@ class LatencyStatsCalculatorTest {
                 10_000_000L  // 10 ms -> window [30, 40, 10] => 26.666667
         };
 
-        List<Double> movingAvg = LatencyStatsCalculator.computeMovingAverageMillis(seriesNanos, 3);
+        var movingAvg = LatencyStatsCalculator.computeMovingAverageMillis(seriesNanos, 3);
         assertThat(movingAvg).hasSize(5);
         assertThat(movingAvg.get(0)).isCloseTo(10.0, within(1e-6));
         assertThat(movingAvg.get(1)).isCloseTo(15.0, within(1e-6));
