@@ -55,11 +55,31 @@ dependencies {
 
 tasks.withType<JavaCompile>().configureEach {
     options.encoding = "UTF-8"
-    options.compilerArgs.add("-parameters")
+    options.compilerArgs.addAll(
+        listOf(
+            "-parameters",
+            "-XDaddTypeAnnotationsToSymbol=true",
+            "--should-stop=ifError=FLOW",
+        ),
+    )
     options.errorprone {
         check("NullAway", CheckSeverity.ERROR)
         option("NullAway:AnnotatedPackages", "com.example.aotcache")
         option("NullAway:JSpecifyMode", "true")
+        option(
+            "NullAway:ExcludedFieldAnnotations",
+            listOf(
+                "org.springframework.beans.factory.annotation.Autowired",
+                "org.junit.jupiter.api.io.TempDir",
+            ).joinToString(","),
+        )
+        option(
+            "NullAway:CustomInitializerAnnotations",
+            listOf(
+                "org.junit.jupiter.api.BeforeEach",
+                "org.junit.jupiter.api.BeforeAll",
+            ).joinToString(","),
+        )
         check("Var", CheckSeverity.ERROR)
         check("Varifier", CheckSeverity.ERROR)
         check("UnnecessaryFinal", CheckSeverity.ERROR)
