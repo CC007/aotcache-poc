@@ -1,14 +1,14 @@
 package com.example.aotcache.store.web;
 
+import static com.example.aotcache.contract.ApiHeaders.EXECUTION_BRANCH;
 import static java.util.Objects.requireNonNull;
 
-import com.example.aotcache.contract.ApiHeaders;
 import com.example.aotcache.contract.ExecutionBranch;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 
 /**
- * Standardized factory for {@link ResponseEntity} instances carrying {@link ApiHeaders#EXECUTION_BRANCH}.
+ * Standardized factory for {@link ResponseEntity} instances carrying {@code X-Execution-Branch}.
  */
 public enum BranchResponse {
     ; // no instance
@@ -27,7 +27,7 @@ public enum BranchResponse {
         requireNonNull(status, "status");
         requireNonNull(branch, "branch");
         return ResponseEntity.status(status)
-                .header(ApiHeaders.EXECUTION_BRANCH, branch.headerValue())
+                .header(EXECUTION_BRANCH, branch.headerValue())
                 .body(body);
     }
 }

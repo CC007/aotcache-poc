@@ -1,10 +1,15 @@
 package com.example.aotcache.store.service;
 
+import static com.example.aotcache.contract.ExecutionBranch.CATALOG_FAST_HOT_LIST;
+import static com.example.aotcache.contract.ExecutionBranch.CATALOG_FILTERED_SORTED;
+import static com.example.aotcache.contract.ExecutionBranch.PRODUCT_DETAIL_ACTIVE;
+import static com.example.aotcache.contract.ExecutionBranch.PRODUCT_DETAIL_DISCONTINUED;
+import static com.example.aotcache.contract.ExecutionBranch.PRODUCT_NOT_FOUND;
+import static com.example.aotcache.contract.ProductSort.POPULARITY;
 import static com.example.aotcache.store.domain.ProductStatus.ACTIVE;
 import static com.example.aotcache.store.domain.ProductStatus.DISCONTINUED;
 
 import com.example.aotcache.contract.CatalogPageResponse;
-import com.example.aotcache.contract.ExecutionBranch;
 import com.example.aotcache.contract.ProductDetailResponse;
 import com.example.aotcache.contract.ProductSort;
 import com.example.aotcache.contract.ProductSummaryResponse;
@@ -131,7 +136,7 @@ public class CatalogService {
                 maxPrice,
                 resolvedSort,
                 false);
-        return BranchResult.of(ExecutionBranch.CATALOG_FILTERED_SORTED, response);
+        return BranchResult.of(CATALOG_FILTERED_SORTED, response);
     }
 
     private BranchResult<CatalogPageResponse> browseFastHotList(Integer page, Integer size) {
@@ -160,9 +165,9 @@ public class CatalogService {
                 null,
                 null,
                 null,
-                ProductSort.POPULARITY,
+                POPULARITY,
                 true);
-        return BranchResult.of(ExecutionBranch.CATALOG_FAST_HOT_LIST, response);
+        return BranchResult.of(CATALOG_FAST_HOT_LIST, response);
     }
 
     public BranchResult<ProductDetailResponse> getProductBySku(String rawSku) {
@@ -191,7 +196,7 @@ public class CatalogService {
                     availableStock,
                     lowStock,
                     product.getReplacementSkus());
-            return BranchResult.of(ExecutionBranch.PRODUCT_DETAIL_DISCONTINUED, detail);
+            return BranchResult.of(PRODUCT_DETAIL_DISCONTINUED, detail);
         }
 
         var detail = new ProductDetailResponse(
@@ -206,7 +211,7 @@ public class CatalogService {
                 availableStock,
                 lowStock,
                 List.of());
-        return BranchResult.of(ExecutionBranch.PRODUCT_DETAIL_ACTIVE, detail);
+        return BranchResult.of(PRODUCT_DETAIL_ACTIVE, detail);
     }
 
     private Map<String, InventoryItemEntity> loadInventoryMap(List<ProductEntity> products) {
@@ -294,7 +299,7 @@ public class CatalogService {
 
     private static BranchBusinessException productNotFound(String sku) {
         return new BranchBusinessException(
-                ExecutionBranch.PRODUCT_NOT_FOUND,
+                PRODUCT_NOT_FOUND,
                 "PRODUCT_NOT_FOUND",
                 "Product with SKU '" + sku + "' was not found",
                 Map.of("sku", sku));
