@@ -3,7 +3,10 @@ package com.example.aotcache.store.service;
 import static com.example.aotcache.contract.ExecutionBranch.INVENTORY_IN_STOCK;
 import static com.example.aotcache.contract.ExecutionBranch.INVENTORY_LOW_STOCK_ALERT;
 import static com.example.aotcache.contract.ExecutionBranch.PRODUCT_NOT_FOUND;
+import static com.example.aotcache.contract.ExecutionBranch.RESERVE_FULL;
+import static com.example.aotcache.contract.ExecutionBranch.RESERVE_OUT_OF_STOCK;
 import static com.example.aotcache.contract.ExecutionBranch.RESERVE_PARTIAL_ALLOWED;
+import static com.example.aotcache.contract.ReservationStatus.RESERVED_FULL;
 import static com.example.aotcache.contract.ReservationStatus.RESERVED_PARTIAL;
 import static com.example.aotcache.store.domain.InventoryItemEntity.MAX_PARTIAL_RESERVATION_UNITS;
 import static com.example.aotcache.store.service.InventoryService.RESERVATION_TTL;
@@ -11,6 +14,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -63,6 +67,27 @@ class InventoryServiceTest {
     }
 
     @Test
+    void reserveStockFullBranchDecrementsAvailableIncrementsReservedAndFlushes() {
+        var fullItem = new InventoryItemEntity(
+                "inv-full", "SKU-FULL", 25, 3, 5, "WH-EAST", FIXED_NOW.minusSeconds(120));
+        when(inventoryRepository.findBySku("SKU-FULL")).thenReturn(Optional.of(fullItem));
+
+        var fullResult = inventoryService.reserveStock(
+                new InventoryReserveRequest("SKU-FULL", 5, false, "cust-full"));
+
+        assertThat(fullResult.branch()).isEqualTo(RESERVE_FULL);
+        assertThat(fullResult.body().status()).isEqualTo(RESERVED_FULL);
+        assertThat(fullResult.body().requestedQuantity()).isEqualTo(5);
+        assertThat(fullResult.body().reservedQuantity()).isEqualTo(5);
+        assertThat(fullResult.body().remainingAvailable()).isEqualTo(20);
+        assertThat(fullResult.body().expiresAt()).isEqualTo(FIXED_NOW.plus(RESERVATION_TTL));
+        assertThat(fullItem.getAvailableQuantity()).isEqualTo(20);
+        assertThat(fullItem.getReservedQuantity()).isEqualTo(8);
+        assertThat(fullItem.getUpdatedAt()).isEqualTo(FIXED_NOW);
+        verify(inventoryRepository).saveAndFlush(fullItem);
+    }
+
+    @Test
     void reserveStockAllocatesScarceRemainderOrCapsFlashPoolAndFlushesOptimisticLockedEntity() {
         // Scarce item (available <= lowStockThreshold): allocates full remaining 4 units
         var scarceItem = new InventoryItemEntity(
@@ -93,6 +118,36 @@ class InventoryServiceTest {
                 .isEqualTo(1_000 - MAX_PARTIAL_RESERVATION_UNITS);
         assertThat(partial.body().expiresAt()).isEqualTo(FIXED_NOW.plus(RESERVATION_TTL));
         verify(inventoryRepository).saveAndFlush(poolItem);
+    }
+
+    @Test
+    void reserveStockOutOfStockBranchRejectsWithoutMutatingOrSavingEntity() {
+        var insufficientItem = new InventoryItemEntity(
+                "inv-short", "SKU-SHORT", 3, 2, 5, "WH-WEST", FIXED_NOW.minusSeconds(60));
+        when(inventoryRepository.findBySku("SKU-SHORT")).thenReturn(Optional.of(insufficientItem));
+
+        assertThatThrownBy(() -> inventoryService.reserveStock(
+                new InventoryReserveRequest("SKU-SHORT", 5, false, "cust-strict")))
+                .isInstanceOfSatisfying(BranchBusinessException.class, ex -> {
+                    assertThat(ex.getBranch()).isEqualTo(RESERVE_OUT_OF_STOCK);
+                    assertThat(ex.getErrorCode()).isEqualTo("OUT_OF_STOCK");
+                });
+        assertThat(insufficientItem.getAvailableQuantity()).isEqualTo(3);
+        assertThat(insufficientItem.getReservedQuantity()).isEqualTo(2);
+
+        var zeroStockItem = new InventoryItemEntity(
+                "inv-zero", "SKU-ZERO", 0, 10, 5, "WH-WEST", FIXED_NOW.minusSeconds(60));
+        when(inventoryRepository.findBySku("SKU-ZERO")).thenReturn(Optional.of(zeroStockItem));
+
+        assertThatThrownBy(() -> inventoryService.reserveStock(
+                new InventoryReserveRequest("SKU-ZERO", 1, true, "cust-partial-zero")))
+                .isInstanceOfSatisfying(BranchBusinessException.class, ex -> {
+                    assertThat(ex.getBranch()).isEqualTo(RESERVE_OUT_OF_STOCK);
+                    assertThat(ex.getErrorCode()).isEqualTo("OUT_OF_STOCK");
+                });
+        assertThat(zeroStockItem.getAvailableQuantity()).isZero();
+        assertThat(zeroStockItem.getReservedQuantity()).isEqualTo(10);
+        verify(inventoryRepository, never()).saveAndFlush(any());
     }
 
     @Test
