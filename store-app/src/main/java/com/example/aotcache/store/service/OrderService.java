@@ -133,16 +133,16 @@ public class OrderService {
                     Map.of("idempotencyKey", idempotencyKey));
         }
 
-        // 1. Idempotent replay check before payload validation or mutating inventory
+        var validated = validateOrderRequest(request);
+
+        // 1. Check Idempotency-Key before mutating stock; replay cached OrderResponse JSON snapshot if present
         if (idempotencyKey != null) {
             var existing = orderRepository.findByIdempotencyKey(idempotencyKey).orElse(null);
             if (existing != null) {
-                var replayResponse = resolveReplayResponse(existing);
-                return BranchResult.of(ORDER_IDEMPOTENT_REPLAY, replayResponse);
+                return BranchResult.of(ORDER_IDEMPOTENT_REPLAY, resolveReplayResponse(existing));
             }
         }
 
-        var validated = validateOrderRequest(request);
         var now = Instant.now(clock);
 
         // Load and validate referenced catalog products
@@ -274,16 +274,6 @@ public class OrderService {
                 ? ORDER_CREATED_EXPEDITED_VIP
                 : ORDER_CREATED_STANDARD;
         return BranchResult.of(branch, createdResponse);
-    }
-
-    @Transactional(readOnly = true)
-    public Optional<OrderResponse> findIdempotentReplay(String rawIdempotencyKey) {
-        var idempotencyKey = normalizeOptional(rawIdempotencyKey);
-        if (idempotencyKey == null || idempotencyKey.length() > MAX_IDEMPOTENCY_KEY_LENGTH) {
-            return Optional.empty();
-        }
-        return orderRepository.findByIdempotencyKey(idempotencyKey)
-                .map(this::resolveReplayResponse);
     }
 
     @Transactional(readOnly = true)
