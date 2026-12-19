@@ -9,7 +9,12 @@ import com.example.aotcache.contract.InventoryReserveRequest;
 import com.example.aotcache.contract.InventoryReserveResponse;
 import com.example.aotcache.contract.InventoryStatusResponse;
 import com.example.aotcache.store.service.InventoryService;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Positive;
 import org.springframework.http.ResponseEntity;
+import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -18,9 +23,10 @@ import org.springframework.web.bind.annotation.RestController;
 
 /**
  * REST endpoints for the Inventory domain ({@code GET /api/inventory/{sku}} and
- * {@code POST /api/inventory/reserve}), emitting {@link ApiHeaders#EXECUTION_BRANCH}
- * across all 5 Inventory execution branches.
+ * {@code POST /api/inventory/reserve}), validating payloads via Jakarta Bean Validation and
+ * emitting {@link ApiHeaders#EXECUTION_BRANCH} across all 5 Inventory execution branches.
  */
+@Validated
 @RestController
 public class InventoryController {
 
@@ -31,12 +37,24 @@ public class InventoryController {
     }
 
     @GetMapping(INVENTORY_BY_SKU_TEMPLATE)
-    public ResponseEntity<InventoryStatusResponse> getInventoryStatus(@PathVariable("sku") String sku) {
+    public ResponseEntity<InventoryStatusResponse> getInventoryStatus(@PathVariable("sku") @NotBlank String sku) {
         return BranchResponse.of(inventoryService.getInventoryStatus(sku));
     }
 
     @PostMapping(INVENTORY_RESERVE)
-    public ResponseEntity<InventoryReserveResponse> reserveInventory(@RequestBody InventoryReserveRequest request) {
-        return BranchResponse.of(inventoryService.reserveStock(request));
+    public ResponseEntity<InventoryReserveResponse> reserveInventory(
+            @Valid @NotNull @RequestBody ValidatedInventoryReserveBody body) {
+        return BranchResponse.of(inventoryService.reserveStock(body.toContractRequest()));
+    }
+
+    public record ValidatedInventoryReserveBody(
+            @NotBlank(message = "Inventory reservation SKU must not be blank") String sku,
+            @Positive(message = "requestedQuantity must be positive") int requestedQuantity,
+            boolean allowPartial,
+            String customerId) {
+
+        public InventoryReserveRequest toContractRequest() {
+            return new InventoryReserveRequest(sku, requestedQuantity, allowPartial, customerId);
+        }
     }
 }
