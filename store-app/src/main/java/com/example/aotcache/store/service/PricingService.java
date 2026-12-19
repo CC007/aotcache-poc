@@ -1,21 +1,23 @@
 package com.example.aotcache.store.service;
 
-import static com.example.aotcache.contract.CustomerTier.PLATINUM;
-import static com.example.aotcache.contract.CustomerTier.STANDARD;
 import static com.example.aotcache.contract.ExecutionBranch.PRODUCT_NOT_FOUND;
 import static com.example.aotcache.contract.ExecutionBranch.QUOTE_BULK_DISCOUNT;
 import static com.example.aotcache.contract.ExecutionBranch.QUOTE_PROMO_APPLIED;
 import static com.example.aotcache.contract.ExecutionBranch.QUOTE_PROMO_REJECTED;
 import static com.example.aotcache.contract.ExecutionBranch.QUOTE_STANDARD;
 import static com.example.aotcache.contract.ExecutionBranch.QUOTE_VIP_TIER;
+import static com.example.aotcache.store.domain.CustomerTier.PLATINUM;
+import static com.example.aotcache.store.domain.CustomerTier.STANDARD;
+import static com.example.aotcache.store.domain.CustomerTier.VIP;
 import static com.example.aotcache.store.domain.ProductStatus.DISCONTINUED;
 import static java.util.Objects.requireNonNull;
+import static java.util.function.Predicate.not;
 
-import com.example.aotcache.contract.CustomerTier;
 import com.example.aotcache.contract.ExecutionBranch;
 import com.example.aotcache.contract.PriceQuoteRequest;
 import com.example.aotcache.contract.PriceQuoteResponse;
 import com.example.aotcache.contract.QuoteLineBreakdown;
+import com.example.aotcache.store.domain.CustomerTier;
 import com.example.aotcache.store.domain.ProductEntity;
 import com.example.aotcache.store.domain.PromoCodeEntity;
 import com.example.aotcache.store.repository.ProductRepository;
@@ -31,9 +33,9 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.function.Function;
 import java.util.stream.Collectors;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -53,8 +55,8 @@ import org.springframework.transaction.annotation.Transactional;
  *       limit, or below {@code minimumSpend}.</li>
  *   <li>{@link ExecutionBranch#QUOTE_PROMO_APPLIED} ({@code 200 OK}) — non-blank {@code promoCode}
  *       passing all validity and minimum-spend checks.</li>
- *   <li>{@link ExecutionBranch#QUOTE_BULK_DISCOUNT} ({@code 200 OK}) — no promo code, and cart
- *       {@code totalQuantity >= 5} ({@value #BULK_TIER_ONE_QUANTITY}+ units: 8%,
+ *   <li>{@link ExecutionBranch#QUOTE_BULK_DISCOUNT} ({@code 200 OK}) — no promo code, and total
+ *       or single-line units meet the bulk threshold ({@value #BULK_TIER_ONE_QUANTITY}+ units: 8%,
  *       {@value #BULK_TIER_TWO_QUANTITY}+ units: 12%).</li>
  *   <li>{@link ExecutionBranch#QUOTE_VIP_TIER} ({@code 200 OK}) — no promo code, non-bulk quantity,
  *       and {@code customerTier} is {@link CustomerTier#VIP} (10%) or {@link CustomerTier#PLATINUM}
@@ -86,11 +88,6 @@ public class PricingService {
     private final PromoCodeRepository promoCodeRepository;
     private final Clock clock;
 
-    @Autowired
-    public PricingService(ProductRepository productRepository, PromoCodeRepository promoCodeRepository) {
-        this(productRepository, promoCodeRepository, Clock.systemUTC());
-    }
-
     public PricingService(
             ProductRepository productRepository,
             PromoCodeRepository promoCodeRepository,
@@ -112,15 +109,14 @@ public class PricingService {
         var normalizedLines = new ArrayList<NormalizedLine>(requestedItems.size());
         var distinctSkus = new ArrayList<String>(requestedItems.size());
         var totalQuantity = 0;
+        var maxLineQuantity = 0;
 
         for (var item : requestedItems) {
             if (item == null) {
                 throw new IllegalArgumentException("Quote line item must not be null");
             }
-            var sku = normalizeOptional(item.sku());
-            if (sku == null) {
-                throw new IllegalArgumentException("Quote line item SKU must not be blank");
-            }
+            var sku = normalizeOptional(item.sku()).orElseThrow(
+                    () -> new IllegalArgumentException("Quote line item SKU must not be blank"));
             if (item.quantity() <= 0) {
                 throw new IllegalArgumentException("Quote line item quantity must be positive for SKU '" + sku + "'");
             }
@@ -129,6 +125,7 @@ public class PricingService {
                 distinctSkus.add(sku);
             }
             totalQuantity = Math.addExact(totalQuantity, item.quantity());
+            maxLineQuantity = Math.max(maxLineQuantity, item.quantity());
         }
 
         var productsBySku = productRepository.findBySkuIn(distinctSkus).stream()
@@ -157,8 +154,10 @@ public class PricingService {
         subtotal = scaleMoney(subtotal);
 
         var now = Instant.now(clock);
-        var resolvedTier = request.customerTier() != null ? request.customerTier() : STANDARD;
-        var normalizedPromoCode = normalizeOptional(request.promoCode());
+        var domainTier = toDomainCustomerTier(request.customerTier());
+        var wireTier = toWireCustomerTier(domainTier);
+        var normalizedCustomerId = normalizeOptional(request.customerId()).orElse(null);
+        var normalizedPromoCode = normalizeOptional(request.promoCode()).orElse(null);
 
         // Precedence (1) & (2): Explicit promo code evaluation -> QUOTE_PROMO_REJECTED (422) or QUOTE_PROMO_APPLIED (200)
         if (normalizedPromoCode != null) {
@@ -166,13 +165,13 @@ public class PricingService {
             var lines = buildLineBreakdowns(normalizedLines, productsBySku, ZERO);
             var promoDiscount = computePromoDiscount(promo, subtotal);
             var discountedSubtotal = scaleMoney(subtotal.subtract(promoDiscount));
-            var shippingFee = computeShippingFee(resolvedTier, discountedSubtotal);
+            var shippingFee = computeShippingFee(domainTier, discountedSubtotal);
             var taxAmount = scaleMoney(discountedSubtotal.multiply(TAX_RATE));
             var grandTotal = scaleMoney(discountedSubtotal.add(shippingFee).add(taxAmount));
 
             var response = new PriceQuoteResponse(
-                    normalizeOptional(request.customerId()),
-                    resolvedTier,
+                    normalizedCustomerId,
+                    wireTier,
                     promo.getCode(),
                     QUOTE_PROMO_APPLIED,
                     lines,
@@ -189,21 +188,22 @@ public class PricingService {
         }
 
         // Precedence (3): Multi-unit bulk quantity break -> QUOTE_BULK_DISCOUNT (200)
-        if (totalQuantity >= BULK_TIER_ONE_QUANTITY) {
-            var bulkRate = totalQuantity >= BULK_TIER_TWO_QUANTITY ? BULK_TIER_TWO_RATE : BULK_TIER_ONE_RATE;
+        var effectiveBulkUnits = Math.max(totalQuantity, maxLineQuantity);
+        if (effectiveBulkUnits >= BULK_TIER_ONE_QUANTITY) {
+            var bulkRate = effectiveBulkUnits >= BULK_TIER_TWO_QUANTITY ? BULK_TIER_TWO_RATE : BULK_TIER_ONE_RATE;
             var lines = buildLineBreakdowns(normalizedLines, productsBySku, bulkRate);
             var bulkDiscountTotal = scaleMoney(lines.stream()
                     .map(QuoteLineBreakdown::bulkDiscount)
                     .reduce(ZERO, BigDecimal::add));
 
             var discountedSubtotal = scaleMoney(subtotal.subtract(bulkDiscountTotal));
-            var shippingFee = computeShippingFee(resolvedTier, discountedSubtotal);
+            var shippingFee = computeShippingFee(domainTier, discountedSubtotal);
             var taxAmount = scaleMoney(discountedSubtotal.multiply(TAX_RATE));
             var grandTotal = scaleMoney(discountedSubtotal.add(shippingFee).add(taxAmount));
 
             var response = new PriceQuoteResponse(
-                    normalizeOptional(request.customerId()),
-                    resolvedTier,
+                    normalizedCustomerId,
+                    wireTier,
                     null,
                     QUOTE_BULK_DISCOUNT,
                     lines,
@@ -220,9 +220,9 @@ public class PricingService {
         }
 
         // Precedence (4): VIP / PLATINUM loyalty tier discount -> QUOTE_VIP_TIER (200)
-        if (resolvedTier.isVipOrHigher()) {
+        if (domainTier.isVipOrHigher()) {
             var lines = buildLineBreakdowns(normalizedLines, productsBySku, ZERO);
-            var tierRate = resolvedTier == PLATINUM ? PLATINUM_DISCOUNT_RATE : VIP_DISCOUNT_RATE;
+            var tierRate = domainTier == PLATINUM ? PLATINUM_DISCOUNT_RATE : VIP_DISCOUNT_RATE;
             var tierDiscount = scaleMoney(subtotal.multiply(tierRate));
             var discountedSubtotal = scaleMoney(subtotal.subtract(tierDiscount));
             var shippingFee = ZERO;
@@ -230,8 +230,8 @@ public class PricingService {
             var grandTotal = scaleMoney(discountedSubtotal.add(shippingFee).add(taxAmount));
 
             var response = new PriceQuoteResponse(
-                    normalizeOptional(request.customerId()),
-                    resolvedTier,
+                    normalizedCustomerId,
+                    wireTier,
                     null,
                     QUOTE_VIP_TIER,
                     lines,
@@ -249,13 +249,13 @@ public class PricingService {
 
         // Precedence (5): Standard customer tier baseline quote -> QUOTE_STANDARD (200)
         var lines = buildLineBreakdowns(normalizedLines, productsBySku, ZERO);
-        var shippingFee = computeShippingFee(resolvedTier, subtotal);
+        var shippingFee = computeShippingFee(domainTier, subtotal);
         var taxAmount = scaleMoney(subtotal.multiply(TAX_RATE));
         var grandTotal = scaleMoney(subtotal.add(shippingFee).add(taxAmount));
 
         var response = new PriceQuoteResponse(
-                normalizeOptional(request.customerId()),
-                resolvedTier,
+                normalizedCustomerId,
+                wireTier,
                 null,
                 QUOTE_STANDARD,
                 lines,
@@ -368,16 +368,33 @@ public class PricingService {
         return STANDARD_SHIPPING_FEE;
     }
 
+    private static CustomerTier toDomainCustomerTier(com.example.aotcache.contract.CustomerTier wireTier) {
+        if (wireTier == null) {
+            return STANDARD;
+        }
+        return switch (wireTier) {
+            case STANDARD -> STANDARD;
+            case VIP -> VIP;
+            case PLATINUM -> PLATINUM;
+        };
+    }
+
+    private static com.example.aotcache.contract.CustomerTier toWireCustomerTier(CustomerTier domainTier) {
+        return switch (domainTier) {
+            case STANDARD -> com.example.aotcache.contract.CustomerTier.STANDARD;
+            case VIP -> com.example.aotcache.contract.CustomerTier.VIP;
+            case PLATINUM -> com.example.aotcache.contract.CustomerTier.PLATINUM;
+        };
+    }
+
     private static BigDecimal scaleMoney(BigDecimal value) {
         return value.setScale(2, RoundingMode.HALF_UP);
     }
 
-    private static String normalizeOptional(String value) {
-        if (value == null) {
-            return null;
-        }
-        var trimmed = value.trim();
-        return trimmed.isEmpty() ? null : trimmed;
+    private static Optional<String> normalizeOptional(String value) {
+        return Optional.ofNullable(value)
+                .map(String::trim)
+                .filter(not(String::isEmpty));
     }
 
     private record NormalizedLine(String sku, int quantity) {
