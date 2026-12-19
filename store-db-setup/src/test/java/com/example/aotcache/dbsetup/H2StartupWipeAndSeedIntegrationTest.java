@@ -170,13 +170,16 @@ class H2StartupWipeAndSeedIntegrationTest {
     }
 
     @Test
-    void seedsFeaturedFilteredAndDiscontinuedCatalogProductsWithProjections() {
+    void seedsCatalogProductCountsAcrossActiveFeaturedAndDiscontinuedStatuses() {
         assertThat(productRepository.count()).isEqualTo(TOTAL_PRODUCT_COUNT);
         assertThat(productRepository.countByFeaturedTrueAndStatus(ProductStatus.ACTIVE))
                 .isEqualTo(FEATURED_PRODUCT_COUNT);
         assertThat(productRepository.countByStatus(ProductStatus.DISCONTINUED)).isEqualTo(25L);
         assertThat(productRepository.countByStatus(ProductStatus.ACTIVE)).isEqualTo(225L);
+    }
 
+    @Test
+    void seedsFeaturedHotListProductsAndCatalogProjections() {
         var featured = productRepository.findByFeaturedTrueAndStatusOrderBySkuAsc(ProductStatus.ACTIVE);
         assertThat(featured).hasSize(FEATURED_PRODUCT_COUNT);
         assertThat(featured).extracting(ProductEntity::getSku)
@@ -186,7 +189,10 @@ class H2StartupWipeAndSeedIntegrationTest {
         assertThat(catalogProjections).hasSize(FEATURED_PRODUCT_COUNT);
         assertThat(catalogProjections.getFirst().sku()).isEqualTo(SEED_ACTIVE_SKU);
         assertThat(catalogProjections.getFirst().availableQuantity()).isEqualTo(100_000);
+    }
 
+    @Test
+    void seedsFilteredAndSortedActiveCatalogProducts() {
         var electronics = productRepository.findFilteredProducts(
                 ProductStatus.ACTIVE,
                 "ELECTRONICS",
@@ -200,7 +206,10 @@ class H2StartupWipeAndSeedIntegrationTest {
             assertThat(product.getUnitPrice()).isBetween(new BigDecimal("25.00"), new BigDecimal("500.00"));
             assertThat(product.getPopularityScore()).isPositive();
         });
+    }
 
+    @Test
+    void seedsDiscontinuedProductsReferencingActiveReplacementSkus() {
         var discontinued = productRepository.findBySku(SEED_DISCONTINUED_SKU).orElseThrow();
         assertThat(discontinued.getStatus()).isEqualTo(ProductStatus.DISCONTINUED);
         assertThat(discontinued.getReplacementSkus()).hasSize(2);
