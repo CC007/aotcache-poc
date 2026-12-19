@@ -1,10 +1,11 @@
 package com.example.aotcache.dbsetup;
 
-import com.example.aotcache.contract.CustomerTier;
-import com.example.aotcache.contract.OrderStatus;
-import com.example.aotcache.contract.ProductStatus;
+import com.example.aotcache.store.domain.CustomerTier;
 import com.example.aotcache.store.domain.OrderEntity;
 import com.example.aotcache.store.domain.OrderItemEntity;
+import com.example.aotcache.store.domain.OrderStatus;
+import com.example.aotcache.store.domain.OrderTotals;
+import com.example.aotcache.store.domain.ProductStatus;
 import com.example.aotcache.store.repository.InventoryRepository;
 import com.example.aotcache.store.repository.OrderRepository;
 import com.example.aotcache.store.repository.ProductRepository;
@@ -33,6 +34,7 @@ import static com.example.aotcache.dbsetup.StoreDbSetupTestSupport.SQLITE_DIALEC
 import static com.example.aotcache.dbsetup.StoreDbSetupTestSupport.SQLITE_DRIVER_CLASS_NAME;
 import static com.example.aotcache.dbsetup.StoreDbSetupTestSupport.runDatabaseSetupContext;
 import static com.example.aotcache.dbsetup.StoreDbSetupTestSupport.sqliteJdbcUrl;
+import static com.example.aotcache.dbsetup.StoreSeedDataInitializer.FEATURED_PRODUCT_COUNT;
 import static com.example.aotcache.dbsetup.StoreSeedDataInitializer.SEED_ACTIVE_SKU;
 import static com.example.aotcache.dbsetup.StoreSeedDataInitializer.SEED_ORDER_COUNT;
 import static com.example.aotcache.dbsetup.StoreSeedDataInitializer.SEED_PROMO_CODE_COUNT;
@@ -110,7 +112,7 @@ class SqlitePortabilityIntegrationTest {
     private OrderRepository orderRepository;
 
     @Test
-    void bootsCleanlyAgainstPreSeededSqliteDatabaseViaConfigurationAlone() throws IOException {
+    void bootsCleanlyWithDdlValidateAgainstPreSeededSqliteDatabase() throws IOException {
         assertThat(Files.exists(sqliteFile)).isTrue();
         assertThat(Files.size(sqliteFile)).isGreaterThan(4_096L);
 
@@ -118,6 +120,10 @@ class SqlitePortabilityIntegrationTest {
         assertThat(inventoryRepository.count()).isEqualTo(TOTAL_PRODUCT_COUNT);
         assertThat(promoCodeRepository.count()).isEqualTo(SEED_PROMO_CODE_COUNT);
         assertThat(orderRepository.count()).isGreaterThanOrEqualTo(SEED_ORDER_COUNT);
+
+        var featured = productRepository.findFeaturedCatalogProjections(ProductStatus.ACTIVE);
+        assertThat(featured).hasSize(FEATURED_PRODUCT_COUNT);
+        assertThat(featured.getFirst().sku()).isEqualTo(SEED_ACTIVE_SKU);
 
         var gamingProducts = productRepository.findFilteredProductsPage(
                 ProductStatus.ACTIVE,
@@ -130,7 +136,7 @@ class SqlitePortabilityIntegrationTest {
     }
 
     @Test
-    void supportsOrderPersistenceAndOptimisticLockingOnSqlite() {
+    void supportsOrderPersistenceWithRecordEmbeddableTotalsAndOptimisticLockingOnSqlite() {
         var snapshotA = inventoryRepository.findBySku("SKU-0235").orElseThrow();
         var snapshotB = inventoryRepository.findBySku("SKU-0235").orElseThrow();
 
@@ -144,6 +150,12 @@ class SqlitePortabilityIntegrationTest {
                 .isInstanceOf(ObjectOptimisticLockingFailureException.class);
 
         var newOrderId = "ORD-SQLITE-" + UUID.randomUUID();
+        var totals = new OrderTotals(
+                new BigDecimal("200.00"),
+                new BigDecimal("50.00"),
+                new BigDecimal("12.00"),
+                new BigDecimal("0.00"),
+                new BigDecimal("162.00"));
         var order = new OrderEntity(
                 newOrderId,
                 "CUST-SQLITE-01",
@@ -152,11 +164,7 @@ class SqlitePortabilityIntegrationTest {
                 true,
                 "sqlite-idem-key-1",
                 "VIP25",
-                new BigDecimal("200.00"),
-                new BigDecimal("50.00"),
-                new BigDecimal("12.00"),
-                new BigDecimal("0.00"),
-                new BigDecimal("162.00"),
+                totals,
                 300,
                 "{\"orderId\":\"" + newOrderId + "\"}",
                 Instant.parse("2026-03-01T15:05:00Z"));
@@ -172,6 +180,10 @@ class SqlitePortabilityIntegrationTest {
 
         var reloaded = orderRepository.findByIdempotencyKey("sqlite-idem-key-1").orElseThrow();
         assertThat(reloaded.getId()).isEqualTo(newOrderId);
+        assertThat(reloaded.getTotals().subtotal()).isEqualByComparingTo("200.00");
+        assertThat(reloaded.getTotals().discountTotal()).isEqualByComparingTo("50.00");
+        assertThat(reloaded.getTotals().taxAmount()).isEqualByComparingTo("12.00");
+        assertThat(reloaded.getTotals().shippingFee()).isEqualByComparingTo("0.00");
         assertThat(reloaded.getGrandTotal()).isEqualByComparingTo("162.00");
         assertThat(reloaded.getItems()).hasSize(1);
     }

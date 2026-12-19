@@ -1,9 +1,8 @@
 package com.example.aotcache.store.domain;
 
-import com.example.aotcache.contract.CustomerTier;
-import com.example.aotcache.contract.OrderStatus;
 import jakarta.persistence.CascadeType;
 import jakarta.persistence.Column;
+import jakarta.persistence.Embedded;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
@@ -13,6 +12,7 @@ import jakarta.persistence.Index;
 import jakarta.persistence.OneToMany;
 import jakarta.persistence.OrderBy;
 import jakarta.persistence.Table;
+import jakarta.persistence.Version;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -22,10 +22,12 @@ import java.util.List;
 import static java.util.Objects.requireNonNull;
 
 /**
- * Portable JPA entity representing a persisted customer order and its line items.
+ * Portable JPA entity representing a persisted customer order and its line items with
+ * {@code @Version} optimistic locking.
  *
- * <p>Exposes no public setter methods; order header attributes are fixed at creation (`updatable = false`),
- * and line items are attached via {@link #addItem(OrderItemEntity)} when building the aggregate.
+ * <p>Exposes no public setter methods; order state transitions and line item attachment go
+ * exclusively through explicit domain methods ({@link #addItem(OrderItemEntity)},
+ * {@link #recordCachedResponsePayload(String)}, {@link #transitionStatus(OrderStatus)}).
  */
 @Entity
 @Table(
@@ -48,7 +50,7 @@ public class OrderEntity {
     private CustomerTier customerTier;
 
     @Enumerated(EnumType.STRING)
-    @Column(name = "status", length = 32, nullable = false, updatable = false)
+    @Column(name = "status", length = 32, nullable = false)
     private OrderStatus status;
 
     @Column(name = "expedited", nullable = false, updatable = false)
@@ -60,29 +62,21 @@ public class OrderEntity {
     @Column(name = "promo_code", length = 64, updatable = false)
     private String promoCode;
 
-    @Column(name = "subtotal", precision = 12, scale = 2, nullable = false, updatable = false)
-    private BigDecimal subtotal;
-
-    @Column(name = "discount_total", precision = 12, scale = 2, nullable = false, updatable = false)
-    private BigDecimal discountTotal;
-
-    @Column(name = "tax_amount", precision = 12, scale = 2, nullable = false, updatable = false)
-    private BigDecimal taxAmount;
-
-    @Column(name = "shipping_fee", precision = 12, scale = 2, nullable = false, updatable = false)
-    private BigDecimal shippingFee;
-
-    @Column(name = "grand_total", precision = 12, scale = 2, nullable = false, updatable = false)
-    private BigDecimal grandTotal;
+    @Embedded
+    private OrderTotals totals;
 
     @Column(name = "loyalty_points_earned", nullable = false, updatable = false)
     private int loyaltyPointsEarned;
 
-    @Column(name = "cached_response_payload", length = 4096, updatable = false)
+    @Column(name = "cached_response_payload", length = 4096)
     private String cachedResponsePayload;
 
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
+
+    @Version
+    @Column(name = "version", nullable = false)
+    private Long version;
 
     @OneToMany(mappedBy = "order", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.LAZY)
     @OrderBy("sku ASC")
@@ -99,11 +93,7 @@ public class OrderEntity {
             boolean expedited,
             String idempotencyKey,
             String promoCode,
-            BigDecimal subtotal,
-            BigDecimal discountTotal,
-            BigDecimal taxAmount,
-            BigDecimal shippingFee,
-            BigDecimal grandTotal,
+            OrderTotals totals,
             int loyaltyPointsEarned,
             String cachedResponsePayload,
             Instant createdAt) {
@@ -114,11 +104,7 @@ public class OrderEntity {
         this.expedited = expedited;
         this.idempotencyKey = (idempotencyKey == null || idempotencyKey.isBlank()) ? null : idempotencyKey;
         this.promoCode = (promoCode == null || promoCode.isBlank()) ? null : promoCode;
-        this.subtotal = requireNonNull(subtotal, "subtotal");
-        this.discountTotal = requireNonNull(discountTotal, "discountTotal");
-        this.taxAmount = requireNonNull(taxAmount, "taxAmount");
-        this.shippingFee = requireNonNull(shippingFee, "shippingFee");
-        this.grandTotal = requireNonNull(grandTotal, "grandTotal");
+        this.totals = requireNonNull(totals, "totals");
         this.loyaltyPointsEarned = loyaltyPointsEarned;
         this.cachedResponsePayload = cachedResponsePayload;
         this.createdAt = requireNonNull(createdAt, "createdAt");
@@ -128,6 +114,17 @@ public class OrderEntity {
         requireNonNull(item, "item");
         item.attachToOrder(this);
         this.items.add(item);
+    }
+
+    public void recordCachedResponsePayload(String payload) {
+        if (payload == null || payload.isBlank()) {
+            throw new IllegalArgumentException("payload must not be null or blank");
+        }
+        this.cachedResponsePayload = payload;
+    }
+
+    public void transitionStatus(OrderStatus nextStatus) {
+        this.status = requireNonNull(nextStatus, "nextStatus");
     }
 
     public String getId() {
@@ -158,24 +155,28 @@ public class OrderEntity {
         return promoCode;
     }
 
+    public OrderTotals getTotals() {
+        return totals;
+    }
+
     public BigDecimal getSubtotal() {
-        return subtotal;
+        return totals.subtotal();
     }
 
     public BigDecimal getDiscountTotal() {
-        return discountTotal;
+        return totals.discountTotal();
     }
 
     public BigDecimal getTaxAmount() {
-        return taxAmount;
+        return totals.taxAmount();
     }
 
     public BigDecimal getShippingFee() {
-        return shippingFee;
+        return totals.shippingFee();
     }
 
     public BigDecimal getGrandTotal() {
-        return grandTotal;
+        return totals.grandTotal();
     }
 
     public int getLoyaltyPointsEarned() {
@@ -188,6 +189,10 @@ public class OrderEntity {
 
     public Instant getCreatedAt() {
         return createdAt;
+    }
+
+    public Long getVersion() {
+        return version;
     }
 
     public List<OrderItemEntity> getItems() {

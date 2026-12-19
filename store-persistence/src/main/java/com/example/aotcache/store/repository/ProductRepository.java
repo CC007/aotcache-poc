@@ -1,7 +1,7 @@
 package com.example.aotcache.store.repository;
 
-import com.example.aotcache.contract.ProductStatus;
 import com.example.aotcache.store.domain.ProductEntity;
+import com.example.aotcache.store.domain.ProductStatus;
 import java.math.BigDecimal;
 import java.util.Collection;
 import java.util.List;
@@ -24,6 +24,24 @@ public interface ProductRepository extends JpaRepository<ProductEntity, String> 
     List<ProductEntity> findByFeaturedTrueAndStatusOrderBySkuAsc(ProductStatus status);
 
     Page<ProductEntity> findByFeaturedTrueAndStatus(ProductStatus status, Pageable pageable);
+
+    @Query("""
+            select new com.example.aotcache.store.repository.ProductCatalogProjection(
+                p.sku,
+                p.name,
+                p.category,
+                p.unitPrice,
+                p.status,
+                p.featured,
+                p.popularityScore,
+                coalesce(i.availableQuantity, 0)
+            )
+            from ProductEntity p
+            left join InventoryItemEntity i on i.sku = p.sku
+            where p.featured = true and p.status = :status
+            order by p.popularityScore desc, p.sku asc
+            """)
+    List<ProductCatalogProjection> findFeaturedCatalogProjections(@Param("status") ProductStatus status);
 
     long countByFeaturedTrueAndStatus(ProductStatus status);
 
