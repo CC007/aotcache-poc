@@ -1,5 +1,10 @@
 package com.example.aotcache.store.service;
 
+import static com.example.aotcache.contract.ExecutionBranch.INVENTORY_IN_STOCK;
+import static com.example.aotcache.contract.ExecutionBranch.INVENTORY_LOW_STOCK_ALERT;
+import static com.example.aotcache.contract.ExecutionBranch.PRODUCT_NOT_FOUND;
+import static com.example.aotcache.contract.ExecutionBranch.RESERVE_PARTIAL_ALLOWED;
+import static com.example.aotcache.contract.ReservationStatus.RESERVED_PARTIAL;
 import static com.example.aotcache.store.domain.InventoryItemEntity.MAX_PARTIAL_RESERVATION_UNITS;
 import static com.example.aotcache.store.service.InventoryService.RESERVATION_TTL;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -9,9 +14,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import com.example.aotcache.contract.ExecutionBranch;
 import com.example.aotcache.contract.InventoryReserveRequest;
-import com.example.aotcache.contract.ReservationStatus;
 import com.example.aotcache.store.domain.InventoryItemEntity;
 import com.example.aotcache.store.repository.InventoryRepository;
 import com.example.aotcache.store.web.BranchBusinessException;
@@ -46,7 +49,7 @@ class InventoryServiceTest {
         when(inventoryRepository.findBySku("SKU-HEALTHY")).thenReturn(Optional.of(aboveThreshold));
 
         var healthyResult = inventoryService.getInventoryStatus("SKU-HEALTHY");
-        assertThat(healthyResult.branch()).isEqualTo(ExecutionBranch.INVENTORY_IN_STOCK);
+        assertThat(healthyResult.branch()).isEqualTo(INVENTORY_IN_STOCK);
         assertThat(healthyResult.body().lowStockAlert()).isFalse();
 
         // Exact boundary available == lowStockThreshold triggers INVENTORY_LOW_STOCK_ALERT
@@ -55,7 +58,7 @@ class InventoryServiceTest {
         when(inventoryRepository.findBySku("SKU-BOUNDARY")).thenReturn(Optional.of(atThreshold));
 
         var alertResult = inventoryService.getInventoryStatus("SKU-BOUNDARY");
-        assertThat(alertResult.branch()).isEqualTo(ExecutionBranch.INVENTORY_LOW_STOCK_ALERT);
+        assertThat(alertResult.branch()).isEqualTo(INVENTORY_LOW_STOCK_ALERT);
         assertThat(alertResult.body().lowStockAlert()).isTrue();
     }
 
@@ -69,8 +72,8 @@ class InventoryServiceTest {
         var scarcePartial = inventoryService.reserveStock(
                 new InventoryReserveRequest("SKU-SCARCE", 6, true, "cust-0"));
 
-        assertThat(scarcePartial.branch()).isEqualTo(ExecutionBranch.RESERVE_PARTIAL_ALLOWED);
-        assertThat(scarcePartial.body().status()).isEqualTo(ReservationStatus.RESERVED_PARTIAL);
+        assertThat(scarcePartial.branch()).isEqualTo(RESERVE_PARTIAL_ALLOWED);
+        assertThat(scarcePartial.body().status()).isEqualTo(RESERVED_PARTIAL);
         assertThat(scarcePartial.body().reservedQuantity()).isEqualTo(4);
         assertThat(scarcePartial.body().remainingAvailable()).isZero();
         verify(inventoryRepository).saveAndFlush(scarceItem);
@@ -83,8 +86,8 @@ class InventoryServiceTest {
         var partial = inventoryService.reserveStock(
                 new InventoryReserveRequest("SKU-POOL", 2_000, true, "cust-1"));
 
-        assertThat(partial.branch()).isEqualTo(ExecutionBranch.RESERVE_PARTIAL_ALLOWED);
-        assertThat(partial.body().status()).isEqualTo(ReservationStatus.RESERVED_PARTIAL);
+        assertThat(partial.branch()).isEqualTo(RESERVE_PARTIAL_ALLOWED);
+        assertThat(partial.body().status()).isEqualTo(RESERVED_PARTIAL);
         assertThat(partial.body().reservedQuantity()).isEqualTo(MAX_PARTIAL_RESERVATION_UNITS);
         assertThat(partial.body().remainingAvailable())
                 .isEqualTo(1_000 - MAX_PARTIAL_RESERVATION_UNITS);
@@ -101,6 +104,6 @@ class InventoryServiceTest {
         when(inventoryRepository.findBySku("SKU-MISSING")).thenReturn(Optional.empty());
         assertThatThrownBy(() -> inventoryService.getInventoryStatus("SKU-MISSING"))
                 .isInstanceOfSatisfying(BranchBusinessException.class, ex ->
-                        assertThat(ex.getBranch()).isEqualTo(ExecutionBranch.PRODUCT_NOT_FOUND));
+                        assertThat(ex.getBranch()).isEqualTo(PRODUCT_NOT_FOUND));
     }
 }
