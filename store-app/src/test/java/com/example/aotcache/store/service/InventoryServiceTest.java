@@ -47,7 +47,7 @@ class InventoryServiceTest {
     }
 
     @Test
-    void getInventoryStatusDistinguishesInStockFromLowStockThresholdBoundary() {
+    void getInventoryStatusEmitsInStockWhenAvailableExceedsThreshold() {
         var aboveThreshold = new InventoryItemEntity(
                 "inv-1", "SKU-HEALTHY", 11, 2, 10, "WH-EAST", FIXED_NOW);
         when(inventoryRepository.findBySku("SKU-HEALTHY")).thenReturn(Optional.of(aboveThreshold));
@@ -55,8 +55,10 @@ class InventoryServiceTest {
         var healthyResult = inventoryService.getInventoryStatus("SKU-HEALTHY");
         assertThat(healthyResult.branch()).isEqualTo(INVENTORY_IN_STOCK);
         assertThat(healthyResult.body().lowStockAlert()).isFalse();
+    }
 
-        // Exact boundary available == lowStockThreshold triggers INVENTORY_LOW_STOCK_ALERT
+    @Test
+    void getInventoryStatusEmitsLowStockAlertAtExactThresholdBoundary() {
         var atThreshold = new InventoryItemEntity(
                 "inv-2", "SKU-BOUNDARY", 10, 3, 10, "WH-WEST", FIXED_NOW);
         when(inventoryRepository.findBySku("SKU-BOUNDARY")).thenReturn(Optional.of(atThreshold));
@@ -88,8 +90,7 @@ class InventoryServiceTest {
     }
 
     @Test
-    void reserveStockAllocatesScarceRemainderOrCapsFlashPoolAndFlushesOptimisticLockedEntity() {
-        // Scarce item (available <= lowStockThreshold): allocates full remaining 4 units
+    void reserveStockPartialBranchAllocatesRemainingUnitsForScarceItem() {
         var scarceItem = new InventoryItemEntity(
                 "inv-scarce", "SKU-SCARCE", 4, 1, 10, "WH-EAST", FIXED_NOW.minusSeconds(60));
         when(inventoryRepository.findBySku("SKU-SCARCE")).thenReturn(Optional.of(scarceItem));
@@ -102,8 +103,10 @@ class InventoryServiceTest {
         assertThat(scarcePartial.body().reservedQuantity()).isEqualTo(4);
         assertThat(scarcePartial.body().remainingAvailable()).isZero();
         verify(inventoryRepository).saveAndFlush(scarceItem);
+    }
 
-        // Flash-pool item (available > lowStockThreshold, requested > available): rations MAX_PARTIAL_RESERVATION_UNITS
+    @Test
+    void reserveStockPartialBranchRationsFlashPoolItemToMaxPartialUnits() {
         var poolItem = new InventoryItemEntity(
                 "inv-pool", "SKU-POOL", 1_000, 0, 10, "WH-CENTRAL", FIXED_NOW.minusSeconds(60));
         when(inventoryRepository.findBySku("SKU-POOL")).thenReturn(Optional.of(poolItem));
@@ -121,7 +124,7 @@ class InventoryServiceTest {
     }
 
     @Test
-    void reserveStockOutOfStockBranchRejectsWithoutMutatingOrSavingEntity() {
+    void reserveStockOutOfStockBranchRejectsWhenAllowPartialFalseWithoutMutatingEntity() {
         var insufficientItem = new InventoryItemEntity(
                 "inv-short", "SKU-SHORT", 3, 2, 5, "WH-WEST", FIXED_NOW.minusSeconds(60));
         when(inventoryRepository.findBySku("SKU-SHORT")).thenReturn(Optional.of(insufficientItem));
@@ -134,7 +137,11 @@ class InventoryServiceTest {
                 });
         assertThat(insufficientItem.getAvailableQuantity()).isEqualTo(3);
         assertThat(insufficientItem.getReservedQuantity()).isEqualTo(2);
+        verify(inventoryRepository, never()).saveAndFlush(any());
+    }
 
+    @Test
+    void reserveStockOutOfStockBranchRejectsZeroStockEvenWhenAllowPartialTrue() {
         var zeroStockItem = new InventoryItemEntity(
                 "inv-zero", "SKU-ZERO", 0, 10, 5, "WH-WEST", FIXED_NOW.minusSeconds(60));
         when(inventoryRepository.findBySku("SKU-ZERO")).thenReturn(Optional.of(zeroStockItem));
@@ -151,11 +158,14 @@ class InventoryServiceTest {
     }
 
     @Test
-    void reserveStockValidatesInputAndUnknownSku() {
+    void reserveStockRejectsNonPositiveRequestedQuantity() {
         assertThatThrownBy(() -> inventoryService.reserveStock(
                 new InventoryReserveRequest("SKU-POOL", 0, false, "cust-1")))
                 .isInstanceOf(IllegalArgumentException.class);
+    }
 
+    @Test
+    void getInventoryStatusEmitsProductNotFoundForUnknownSku() {
         when(inventoryRepository.findBySku("SKU-MISSING")).thenReturn(Optional.empty());
         assertThatThrownBy(() -> inventoryService.getInventoryStatus("SKU-MISSING"))
                 .isInstanceOfSatisfying(BranchBusinessException.class, ex ->
