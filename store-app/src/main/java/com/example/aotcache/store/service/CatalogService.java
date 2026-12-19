@@ -81,19 +81,19 @@ public class CatalogService {
         var normalizedCategory = normalizeOptional(category);
         var normalizedSortParam = normalizeOptional(sortParam);
         validatePagination(page, size);
+        var resolvedSort = ProductSort.fromString(normalizedSortParam);
 
         var unfilteredHotList = (featuredOnly == null || featuredOnly)
                 && normalizedCategory == null
                 && minPrice == null
                 && maxPrice == null
-                && normalizedSortParam == null;
+                && resolvedSort == POPULARITY;
 
         if (unfilteredHotList) {
             return browseFastHotList(page, size);
         }
 
         validatePriceRange(minPrice, maxPrice);
-        var resolvedSort = ProductSort.fromString(normalizedSortParam);
         var upperCategory = normalizedCategory != null ? normalizedCategory.toUpperCase(Locale.ROOT) : null;
         var jpaSort = toJpaSort(resolvedSort);
         var summaryComparator = toSummaryComparator(resolvedSort);
