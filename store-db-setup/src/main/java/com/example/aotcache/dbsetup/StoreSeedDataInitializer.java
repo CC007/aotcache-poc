@@ -34,7 +34,7 @@ import static java.util.Objects.requireNonNull;
 
 /**
  * Spring Boot {@link ApplicationRunner} that deterministically populates the store database via
- * {@code :store-app}'s Spring Data JPA {@code @Entity} and {@code @Repository} types.
+ * {@code :store-persistence}'s Spring Data JPA {@code @Entity} and {@code @Repository} types.
  */
 class StoreSeedDataInitializer implements ApplicationRunner {
 

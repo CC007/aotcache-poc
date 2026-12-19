@@ -3,7 +3,6 @@ package com.example.aotcache.dbsetup;
 import com.example.aotcache.contract.CustomerTier;
 import com.example.aotcache.contract.OrderStatus;
 import com.example.aotcache.contract.ProductStatus;
-import com.example.aotcache.store.StoreApplication;
 import com.example.aotcache.store.domain.InventoryItemEntity;
 import com.example.aotcache.store.domain.OrderEntity;
 import com.example.aotcache.store.domain.OrderItemEntity;
@@ -35,7 +34,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 @SpringBootTest(
-        classes = StoreApplication.class,
+        classes = PersistenceValidateTestConfiguration.class,
         webEnvironment = SpringBootTest.WebEnvironment.NONE)
 class SqlitePortabilityIntegrationTest {
 
@@ -56,13 +55,15 @@ class SqlitePortabilityIntegrationTest {
         StoreDatabaseConfig sqliteConfig = StoreDatabaseConfig.forSqliteFile(sqliteDir, sqliteFile);
         StoreDatabasePreparer.prepare(sqliteConfig);
 
-        registry.add("store.db.dir", () -> sqliteDir.toAbsolutePath().toString());
         registry.add("spring.datasource.url", sqliteConfig::jdbcUrl);
         registry.add("spring.datasource.driver-class-name", sqliteConfig::driverClassName);
         registry.add("spring.datasource.username", sqliteConfig::username);
         registry.add("spring.datasource.password", sqliteConfig::password);
         registry.add("spring.datasource.hikari.maximum-pool-size", () -> "1");
+        registry.add("spring.jpa.open-in-view", () -> "false");
+        registry.add("spring.jpa.hibernate.ddl-auto", () -> "validate");
         registry.add("spring.jpa.database-platform", () -> StoreDatabaseConfig.SQLITE_DIALECT_CLASS_NAME);
+        registry.add("spring.jpa.properties.hibernate.jdbc.time_zone", () -> "UTC");
     }
 
     @Autowired

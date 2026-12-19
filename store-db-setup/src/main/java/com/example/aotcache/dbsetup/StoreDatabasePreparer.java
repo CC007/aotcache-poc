@@ -21,10 +21,10 @@ import static java.util.function.Predicate.not;
  * Pre-startup store database cleaner, JPA schema generator, and deterministic fixture seeder.
  *
  * <p>Executes outside {@code :store-app} by wiping stale database files and booting a non-web
- * Spring Boot JPA context over {@code :store-app}'s {@code @Entity} and {@code @Repository}
+ * Spring Boot JPA context over {@code :store-persistence}'s {@code @Entity} and {@code @Repository}
  * definitions with {@code spring.jpa.hibernate.ddl-auto=create}. This avoids duplicating SQL DDL or
- * raw JDBC insert statements while keeping {@code :store-app}'s runtime startup ({@code ddl-auto=validate})
- * and Java Leyden {@code AOTCache} training profiles completely free of cleaning/seeding work.
+ * raw JDBC insert statements while keeping {@code :store-app} and {@code :store-db-setup} completely
+ * decoupled from one another.
  */
 public enum StoreDatabasePreparer {
     ; // no instance
@@ -76,8 +76,9 @@ public enum StoreDatabasePreparer {
     /**
      * Wipes {@code config.dbDir()}, runs a non-web Spring Boot JPA context with
      * {@code spring.jpa.hibernate.ddl-auto=create} to generate all tables/indexes directly from
-     * {@code :store-app}'s {@code @Entity} classes, persists the deterministic dataset via Spring Data
-     * JPA repositories, and closes the context so all JDBC connections and file locks are released.
+     * {@code :store-persistence}'s {@code @Entity} classes, persists the deterministic dataset via
+     * Spring Data JPA repositories, and closes the context so all JDBC connections and file locks
+     * are released.
      */
     public static void prepare(StoreDatabaseConfig config) {
         requireNonNull(config, "config");

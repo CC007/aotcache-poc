@@ -5,7 +5,6 @@ import com.example.aotcache.contract.CustomerTier;
 import com.example.aotcache.contract.OrderResponse;
 import com.example.aotcache.contract.OrderStatus;
 import com.example.aotcache.contract.ProductStatus;
-import com.example.aotcache.store.StoreApplication;
 import com.example.aotcache.store.domain.InventoryItemEntity;
 import com.example.aotcache.store.domain.OrderEntity;
 import com.example.aotcache.store.domain.ProductEntity;
@@ -26,6 +25,7 @@ import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.Banner;
 import org.springframework.boot.WebApplicationType;
 import org.springframework.boot.builder.SpringApplicationBuilder;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -38,7 +38,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 @SpringBootTest(
-        classes = StoreApplication.class,
+        classes = PersistenceValidateTestConfiguration.class,
         webEnvironment = SpringBootTest.WebEnvironment.NONE)
 class H2StartupWipeAndSeedIntegrationTest {
 
@@ -61,10 +61,17 @@ class H2StartupWipeAndSeedIntegrationTest {
             throw new UncheckedIOException(ex);
         }
 
-        // Pre-run preparation step in :store-db-setup wipes stale files and seeds the DB BEFORE store-app boots.
-        StoreDatabasePreparer.prepare(tempDbDir);
+        // Pre-run preparation step in :store-db-setup wipes stale files and seeds the DB BEFORE ddl-auto=validate boot.
+        StoreDatabaseConfig h2Config = StoreDatabaseConfig.forH2Directory(tempDbDir);
+        StoreDatabasePreparer.prepare(h2Config);
 
-        registry.add("store.db.dir", () -> tempDbDir.toAbsolutePath().toString());
+        registry.add("spring.datasource.url", h2Config::jdbcUrl);
+        registry.add("spring.datasource.driver-class-name", h2Config::driverClassName);
+        registry.add("spring.datasource.username", h2Config::username);
+        registry.add("spring.datasource.password", h2Config::password);
+        registry.add("spring.jpa.open-in-view", () -> "false");
+        registry.add("spring.jpa.hibernate.ddl-auto", () -> "validate");
+        registry.add("spring.jpa.properties.hibernate.jdbc.time_zone", () -> "UTC");
     }
 
     @Autowired
@@ -80,9 +87,9 @@ class H2StartupWipeAndSeedIntegrationTest {
     private OrderRepository orderRepository;
 
     @Test
-    void preparerWipesStaleFilesAndCreatesFreshFileBackedH2DbBeforeAppBoot() throws IOException {
+    void preparerWipesStaleFilesAndCreatesFreshFileBackedH2DbBeforeValidateBoot() throws IOException {
         assertThat(Files.exists(staleNestedMarker))
-                .as("Pre-existing stale marker file should have been wiped by StoreDatabasePreparer before app boot")
+                .as("Pre-existing stale marker file should have been wiped by StoreDatabasePreparer")
                 .isFalse();
 
         assertThat(Files.exists(h2DbFile))
@@ -195,18 +202,18 @@ class H2StartupWipeAndSeedIntegrationTest {
     }
 
     @Test
-    void storeAppRequiresPrePreparedDatabaseWithDdlValidateAndPreservesMutationsUntilRePrepared(@TempDir Path lifecycleDbDir)
+    void ddlValidateRequiresPrePreparedDatabaseAndPreservesMutationsUntilRePrepared(@TempDir Path lifecycleDbDir)
             throws IOException {
-        // 1. Starting store-app on an unprepared directory fails Hibernate ddl-auto: validate without wiping files
+        StoreDatabaseConfig config = StoreDatabaseConfig.forH2Directory(lifecycleDbDir);
+
+        // 1. Starting JPA with ddl-auto=validate on an unprepared directory fails schema validation without wiping files
         Path untouchedMarker = lifecycleDbDir.resolve("untouched-on-normal-boot.txt");
         Files.writeString(untouchedMarker, "keep", StandardCharsets.UTF_8);
 
-        assertThatThrownBy(() -> new SpringApplicationBuilder(StoreApplication.class)
-                        .web(WebApplicationType.NONE)
-                        .run("--store.db.dir=" + lifecycleDbDir.toAbsolutePath()))
+        assertThatThrownBy(() -> runPersistenceValidateContext(config))
                 .hasRootCauseMessage("Schema-validation: missing table [inventory_items]");
         assertThat(Files.exists(untouchedMarker))
-                .as("Normal store-app boot must not waste startup time wiping directory files")
+                .as("Normal ddl-auto=validate boot must not wipe directory files")
                 .isTrue();
 
         // 2. Running StoreDatabasePreparerMain (:store-db-setup) wipes stale files and populates the deterministic dataset
@@ -215,10 +222,8 @@ class H2StartupWipeAndSeedIntegrationTest {
         });
         assertThat(Files.exists(untouchedMarker)).isFalse();
 
-        // 3. Starting store-app now validates the schema, reads the dataset, and preserves mutations across restarts
-        try (ConfigurableApplicationContext firstRun = new SpringApplicationBuilder(StoreApplication.class)
-                .web(WebApplicationType.NONE)
-                .run("--store.db.dir=" + lifecycleDbDir.toAbsolutePath())) {
+        // 3. Starting JPA with ddl-auto=validate now validates the schema, reads the dataset, and preserves mutations across restarts
+        try (ConfigurableApplicationContext firstRun = runPersistenceValidateContext(config)) {
             InventoryRepository invRepo = firstRun.getBean(InventoryRepository.class);
             ProductRepository prodRepo = firstRun.getBean(ProductRepository.class);
 
@@ -233,9 +238,7 @@ class H2StartupWipeAndSeedIntegrationTest {
             assertThat(prodRepo.count()).isEqualTo(StoreDatabasePreparer.TOTAL_PRODUCT_COUNT - 1);
         }
 
-        try (ConfigurableApplicationContext restartWithoutPrep = new SpringApplicationBuilder(StoreApplication.class)
-                .web(WebApplicationType.NONE)
-                .run("--store.db.dir=" + lifecycleDbDir.toAbsolutePath())) {
+        try (ConfigurableApplicationContext restartWithoutPrep = runPersistenceValidateContext(config)) {
             InventoryRepository invRepo = restartWithoutPrep.getBean(InventoryRepository.class);
             ProductRepository prodRepo = restartWithoutPrep.getBean(ProductRepository.class);
 
@@ -250,9 +253,7 @@ class H2StartupWipeAndSeedIntegrationTest {
         StoreDatabasePreparer.prepare(lifecycleDbDir);
         assertThat(Files.exists(betweenRunsMarker)).isFalse();
 
-        try (ConfigurableApplicationContext freshRun = new SpringApplicationBuilder(StoreApplication.class)
-                .web(WebApplicationType.NONE)
-                .run("--store.db.dir=" + lifecycleDbDir.toAbsolutePath())) {
+        try (ConfigurableApplicationContext freshRun = runPersistenceValidateContext(config)) {
             InventoryRepository invRepo = freshRun.getBean(InventoryRepository.class);
             ProductRepository prodRepo = freshRun.getBean(ProductRepository.class);
 
@@ -260,5 +261,20 @@ class H2StartupWipeAndSeedIntegrationTest {
             assertThat(invRepo.findBySku(StoreDatabasePreparer.SEED_ACTIVE_SKU).orElseThrow().getAvailableQuantity())
                     .isEqualTo(100_000);
         }
+    }
+
+    private static ConfigurableApplicationContext runPersistenceValidateContext(StoreDatabaseConfig config) {
+        return new SpringApplicationBuilder(PersistenceValidateTestConfiguration.class)
+                .web(WebApplicationType.NONE)
+                .bannerMode(Banner.Mode.OFF)
+                .registerShutdownHook(false)
+                .run(
+                        "--spring.datasource.url=" + config.jdbcUrl(),
+                        "--spring.datasource.driver-class-name=" + config.driverClassName(),
+                        "--spring.datasource.username=" + config.username(),
+                        "--spring.datasource.password=" + config.password(),
+                        "--spring.jpa.open-in-view=false",
+                        "--spring.jpa.hibernate.ddl-auto=validate",
+                        "--spring.jpa.properties.hibernate.jdbc.time_zone=UTC");
     }
 }

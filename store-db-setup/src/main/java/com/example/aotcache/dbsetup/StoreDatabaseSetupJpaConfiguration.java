@@ -16,9 +16,10 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.data.jpa.repository.config.EnableJpaRepositories;
 
 /**
- * Minimal non-web Spring Boot JPA configuration scanning {@code :store-app}'s {@code @Entity} and
- * {@code @Repository} definitions so Hibernate automatically generates the relational schema
- * ({@code ddl-auto=create}) and Spring Data JPA persists deterministic seed entities.
+ * Minimal non-web Spring Boot JPA configuration scanning {@code :store-persistence}'s
+ * {@code @Entity} and {@code @Repository} definitions so Hibernate automatically generates the
+ * relational schema ({@code ddl-auto=create}) and Spring Data JPA persists deterministic seed
+ * entities.
  */
 @SpringBootConfiguration(proxyBeanMethods = false)
 @ImportAutoConfiguration({
