@@ -1,14 +1,16 @@
 package com.example.aotcache.store.support;
 
+import static com.example.aotcache.contract.CustomerTier.STANDARD;
+import static com.example.aotcache.contract.CustomerTier.VIP;
+import static com.example.aotcache.contract.OrderStatus.CONFIRMED;
+import static com.example.aotcache.contract.OrderStatus.EXPEDITED_VIP;
 import static com.example.aotcache.contract.ProductStatus.ACTIVE;
 import static com.example.aotcache.contract.ProductStatus.DISCONTINUED;
 import static java.util.Objects.requireNonNull;
 
 import com.example.aotcache.contract.ContractJson;
-import com.example.aotcache.contract.CustomerTier;
 import com.example.aotcache.contract.OrderLineResponse;
 import com.example.aotcache.contract.OrderResponse;
-import com.example.aotcache.contract.OrderStatus;
 import com.example.aotcache.store.domain.InventoryItemEntity;
 import com.example.aotcache.store.domain.OrderEntity;
 import com.example.aotcache.store.domain.OrderItemEntity;
@@ -328,8 +330,8 @@ public enum StoreTestFixtures {
                 SEED_REPLAY_IDEMPOTENCY_KEY,
                 true,
                 "cust-ord-replay",
-                CustomerTier.STANDARD,
-                OrderStatus.CONFIRMED,
+                STANDARD,
+                CONFIRMED,
                 false,
                 79,
                 List.of(line),
@@ -350,8 +352,8 @@ public enum StoreTestFixtures {
         var order = new OrderEntity(
                 SEED_ORDER_ID,
                 "cust-ord-replay",
-                CustomerTier.STANDARD,
-                OrderStatus.CONFIRMED,
+                STANDARD,
+                CONFIRMED,
                 false,
                 SEED_REPLAY_IDEMPOTENCY_KEY,
                 null,
@@ -373,8 +375,8 @@ public enum StoreTestFixtures {
         var order = new OrderEntity(
                 orderId,
                 "cust-" + orderId,
-                vipExpedited ? CustomerTier.VIP : CustomerTier.STANDARD,
-                vipExpedited ? OrderStatus.EXPEDITED_VIP : OrderStatus.CONFIRMED,
+                vipExpedited ? VIP : STANDARD,
+                vipExpedited ? EXPEDITED_VIP : CONFIRMED,
                 vipExpedited,
                 "idem-" + orderId,
                 null,

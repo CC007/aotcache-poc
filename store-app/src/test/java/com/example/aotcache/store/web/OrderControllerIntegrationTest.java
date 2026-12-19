@@ -9,6 +9,15 @@ import static com.example.aotcache.contract.ApiPaths.PRODUCTS;
 import static com.example.aotcache.contract.ApiPaths.inventoryBySku;
 import static com.example.aotcache.contract.ApiPaths.orderById;
 import static com.example.aotcache.contract.ApiPaths.productBySku;
+import static com.example.aotcache.contract.CustomerTier.STANDARD;
+import static com.example.aotcache.contract.CustomerTier.VIP;
+import static com.example.aotcache.contract.ExecutionBranch.ORDER_CREATED_EXPEDITED_VIP;
+import static com.example.aotcache.contract.ExecutionBranch.ORDER_CREATED_STANDARD;
+import static com.example.aotcache.contract.ExecutionBranch.ORDER_IDEMPOTENT_REPLAY;
+import static com.example.aotcache.contract.ExecutionBranch.ORDER_REJECTED_INSUFFICIENT_STOCK;
+import static com.example.aotcache.contract.ExecutionBranch.ORDER_VALIDATION_ERROR;
+import static com.example.aotcache.contract.OrderStatus.CONFIRMED;
+import static com.example.aotcache.contract.OrderStatus.EXPEDITED_VIP;
 import static com.example.aotcache.store.support.StoreTestFixtures.SEED_ACTIVE_SKU;
 import static com.example.aotcache.store.support.StoreTestFixtures.SEED_DISCONTINUED_SKU;
 import static com.example.aotcache.store.support.StoreTestFixtures.SEED_EXPIRED_PROMO_CODE;
@@ -26,14 +35,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.example.aotcache.contract.ApiErrorResponse;
 import com.example.aotcache.contract.CatalogPageResponse;
 import com.example.aotcache.contract.CreateOrderRequest;
-import com.example.aotcache.contract.CustomerTier;
 import com.example.aotcache.contract.ExecutionBranch;
 import com.example.aotcache.contract.InventoryReserveRequest;
 import com.example.aotcache.contract.InventoryReserveResponse;
 import com.example.aotcache.contract.InventoryStatusResponse;
 import com.example.aotcache.contract.OrderItemRequest;
 import com.example.aotcache.contract.OrderResponse;
-import com.example.aotcache.contract.OrderStatus;
 import com.example.aotcache.contract.PriceQuoteRequest;
 import com.example.aotcache.contract.PriceQuoteResponse;
 import com.example.aotcache.contract.ProductDetailResponse;
@@ -103,7 +110,7 @@ class OrderControllerIntegrationTest {
 
         var stdRequest = new CreateOrderRequest(
                 "cust-ord-std-1",
-                CustomerTier.STANDARD,
+                STANDARD,
                 null,
                 "tok_live_valid_std_001",
                 false,
@@ -113,14 +120,14 @@ class OrderControllerIntegrationTest {
 
         assertThat(stdResponse.getStatusCode()).isEqualTo(HttpStatus.CREATED);
         assertThat(stdResponse.getHeaders().getFirst(EXECUTION_BRANCH))
-                .isEqualTo(ExecutionBranch.ORDER_CREATED_STANDARD.headerValue());
+                .isEqualTo(ORDER_CREATED_STANDARD.headerValue());
 
         var stdBody = stdResponse.getBody();
         assertThat(stdBody).isNotNull();
         assertThat(stdBody.orderId()).startsWith("ORD-");
         assertThat(stdBody.idempotencyKey()).isEqualTo("idem-int-std-001");
         assertThat(stdBody.idempotentReplay()).isFalse();
-        assertThat(stdBody.status()).isEqualTo(OrderStatus.CONFIRMED);
+        assertThat(stdBody.status()).isEqualTo(CONFIRMED);
         assertThat(stdBody.expedited()).isFalse();
         assertThat(stdBody.lines()).hasSize(1);
 
@@ -136,7 +143,7 @@ class OrderControllerIntegrationTest {
         var fetchedStd = restTemplate.getForEntity(orderById(stdBody.orderId()), OrderResponse.class);
         assertThat(fetchedStd.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(fetchedStd.getHeaders().getFirst(EXECUTION_BRANCH))
-                .isEqualTo(ExecutionBranch.ORDER_CREATED_STANDARD.headerValue());
+                .isEqualTo(ORDER_CREATED_STANDARD.headerValue());
         assertThat(fetchedStd.getBody()).isNotNull();
         assertThat(fetchedStd.getBody().orderId()).isEqualTo(stdBody.orderId());
         assertThat(fetchedStd.getBody().grandTotal()).isEqualByComparingTo(stdBody.grandTotal());
@@ -147,7 +154,7 @@ class OrderControllerIntegrationTest {
         var initialVipAvailable = inventoryRepository.findBySku(vipSku).orElseThrow().getAvailableQuantity();
         var vipRequest = new CreateOrderRequest(
                 "cust-ord-vip-1",
-                CustomerTier.VIP,
+                VIP,
                 SEED_VALID_PROMO_CODE,
                 "tok_valid_vip_0",
                 true,
@@ -157,11 +164,11 @@ class OrderControllerIntegrationTest {
 
         assertThat(vipResponse.getStatusCode()).isEqualTo(HttpStatus.CREATED);
         assertThat(vipResponse.getHeaders().getFirst(EXECUTION_BRANCH))
-                .isEqualTo(ExecutionBranch.ORDER_CREATED_EXPEDITED_VIP.headerValue());
+                .isEqualTo(ORDER_CREATED_EXPEDITED_VIP.headerValue());
 
         var vipBody = vipResponse.getBody();
         assertThat(vipBody).isNotNull();
-        assertThat(vipBody.status()).isEqualTo(OrderStatus.EXPEDITED_VIP);
+        assertThat(vipBody.status()).isEqualTo(EXPEDITED_VIP);
         assertThat(vipBody.expedited()).isTrue();
         assertThat(vipBody.shippingFee()).isEqualByComparingTo("0.00");
         assertThat(vipBody.discountTotal()).isPositive();
@@ -173,12 +180,12 @@ class OrderControllerIntegrationTest {
         var fetchedVip = restTemplate.getForEntity(orderById(vipBody.orderId()), OrderResponse.class);
         assertThat(fetchedVip.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(fetchedVip.getHeaders().getFirst(EXECUTION_BRANCH))
-                .isEqualTo(ExecutionBranch.ORDER_CREATED_EXPEDITED_VIP.headerValue());
+                .isEqualTo(ORDER_CREATED_EXPEDITED_VIP.headerValue());
 
         var seedOrderOneResp = restTemplate.getForEntity(orderById(SEED_ORDER_ID), OrderResponse.class);
         assertThat(seedOrderOneResp.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(seedOrderOneResp.getHeaders().getFirst(EXECUTION_BRANCH))
-                .isEqualTo(ExecutionBranch.ORDER_CREATED_STANDARD.headerValue());
+                .isEqualTo(ORDER_CREATED_STANDARD.headerValue());
         assertThat(seedOrderOneResp.getBody()).isNotNull();
         assertThat(seedOrderOneResp.getBody().orderId()).isEqualTo(SEED_ORDER_ID);
         assertThat(seedOrderOneResp.getBody().lines()).hasSize(1);
@@ -197,7 +204,7 @@ class OrderControllerIntegrationTest {
         var missingResp = restTemplate.getForEntity(orderById(SEED_MISSING_ORDER_ID), ApiErrorResponse.class);
         assertThat(missingResp.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
         assertThat(missingResp.getHeaders().getFirst(EXECUTION_BRANCH))
-                .isEqualTo(ExecutionBranch.ORDER_VALIDATION_ERROR.headerValue());
+                .isEqualTo(ORDER_VALIDATION_ERROR.headerValue());
         assertThat(missingResp.getBody()).isNotNull();
         assertThat(missingResp.getBody().status()).isEqualTo(404);
         assertThat(missingResp.getBody().errorCode()).isEqualTo("ORDER_NOT_FOUND");
@@ -213,7 +220,7 @@ class OrderControllerIntegrationTest {
 
         var request = new CreateOrderRequest(
                 "cust-replay-test",
-                CustomerTier.STANDARD,
+                STANDARD,
                 null,
                 "tok_live_replay_777",
                 false,
@@ -223,7 +230,7 @@ class OrderControllerIntegrationTest {
         var initialResp = postOrder(request, "idem-dedup-key-777", OrderResponse.class);
         assertThat(initialResp.getStatusCode()).isEqualTo(HttpStatus.CREATED);
         assertThat(initialResp.getHeaders().getFirst(EXECUTION_BRANCH))
-                .isEqualTo(ExecutionBranch.ORDER_CREATED_STANDARD.headerValue());
+                .isEqualTo(ORDER_CREATED_STANDARD.headerValue());
         assertThat(initialResp.getBody()).isNotNull();
         assertThat(initialResp.getBody().idempotentReplay()).isFalse();
 
@@ -235,7 +242,7 @@ class OrderControllerIntegrationTest {
         var replayResp = postOrder(request, "idem-dedup-key-777", OrderResponse.class);
         assertThat(replayResp.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(replayResp.getHeaders().getFirst(EXECUTION_BRANCH))
-                .isEqualTo(ExecutionBranch.ORDER_IDEMPOTENT_REPLAY.headerValue());
+                .isEqualTo(ORDER_IDEMPOTENT_REPLAY.headerValue());
         assertThat(replayResp.getBody()).isNotNull();
         assertThat(replayResp.getBody().orderId()).isEqualTo(initialResp.getBody().orderId());
         assertThat(replayResp.getBody().idempotentReplay()).isTrue();
@@ -253,7 +260,7 @@ class OrderControllerIntegrationTest {
         var seededReplayResp = postOrder(
                 new CreateOrderRequest(
                         "cust-ord-replay",
-                        CustomerTier.STANDARD,
+                        STANDARD,
                         null,
                         "tok_valid_replay_001",
                         false,
@@ -262,7 +269,7 @@ class OrderControllerIntegrationTest {
                 OrderResponse.class);
         assertThat(seededReplayResp.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(seededReplayResp.getHeaders().getFirst(EXECUTION_BRANCH))
-                .isEqualTo(ExecutionBranch.ORDER_IDEMPOTENT_REPLAY.headerValue());
+                .isEqualTo(ORDER_IDEMPOTENT_REPLAY.headerValue());
         assertThat(seededReplayResp.getBody()).isNotNull();
         assertThat(seededReplayResp.getBody().orderId()).isEqualTo(SEED_ORDER_ID);
         assertThat(seededReplayResp.getBody().idempotentReplay()).isTrue();
@@ -286,7 +293,7 @@ class OrderControllerIntegrationTest {
 
         var multiItemFailRequest = new CreateOrderRequest(
                 "cust-rollback-test",
-                CustomerTier.STANDARD,
+                STANDARD,
                 null,
                 "tok_live_rollback_1",
                 false,
@@ -298,10 +305,10 @@ class OrderControllerIntegrationTest {
 
         assertThat(conflictResp.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
         assertThat(conflictResp.getHeaders().getFirst(EXECUTION_BRANCH))
-                .isEqualTo(ExecutionBranch.ORDER_REJECTED_INSUFFICIENT_STOCK.headerValue());
+                .isEqualTo(ORDER_REJECTED_INSUFFICIENT_STOCK.headerValue());
         assertThat(conflictResp.getBody()).isNotNull();
         assertThat(conflictResp.getBody().errorCode()).isEqualTo("INSUFFICIENT_STOCK");
-        assertThat(conflictResp.getBody().branch()).isEqualTo(ExecutionBranch.ORDER_REJECTED_INSUFFICIENT_STOCK);
+        assertThat(conflictResp.getBody().branch()).isEqualTo(ORDER_REJECTED_INSUFFICIENT_STOCK);
         assertThat(conflictResp.getBody().details()).containsEntry("sku", exhaustedSecondSku);
 
         // Assert transaction rolled back: earlier item stock & version untouched, and no order/idempotency record saved
@@ -319,7 +326,7 @@ class OrderControllerIntegrationTest {
         // 1. Spring @Valid MethodArgumentNotValidException (blank customerId, blank paymentToken, non-positive quantity)
         var invalidBeanValRequest = new CreateOrderRequest(
                 "   ",
-                CustomerTier.STANDARD,
+                STANDARD,
                 null,
                 "",
                 false,
@@ -328,17 +335,17 @@ class OrderControllerIntegrationTest {
         var beanValResp = postOrder(invalidBeanValRequest, "idem-invalid-0", ApiErrorResponse.class);
         assertThat(beanValResp.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
         assertThat(beanValResp.getHeaders().getFirst(EXECUTION_BRANCH))
-                .isEqualTo(ExecutionBranch.ORDER_VALIDATION_ERROR.headerValue());
+                .isEqualTo(ORDER_VALIDATION_ERROR.headerValue());
         assertThat(beanValResp.getBody()).isNotNull();
         assertThat(beanValResp.getBody().errorCode()).isEqualTo("VALIDATION_ERROR");
-        assertThat(beanValResp.getBody().branch()).isEqualTo(ExecutionBranch.ORDER_VALIDATION_ERROR);
+        assertThat(beanValResp.getBody().branch()).isEqualTo(ORDER_VALIDATION_ERROR);
         assertThat(beanValResp.getBody().details())
                 .containsKeys("customerId", "paymentToken", "items[0].quantity");
 
         // 2. Service-level payment token invariant check -> 400 ORDER_VALIDATION_ERROR
         var badTokenRequest = new CreateOrderRequest(
                 "cust-val-2",
-                CustomerTier.STANDARD,
+                STANDARD,
                 null,
                 "tok_declined_card",
                 false,
@@ -347,10 +354,10 @@ class OrderControllerIntegrationTest {
         var badTokenResp = postOrder(badTokenRequest, null, ApiErrorResponse.class);
         assertThat(badTokenResp.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
         assertThat(badTokenResp.getHeaders().getFirst(EXECUTION_BRANCH))
-                .isEqualTo(ExecutionBranch.ORDER_VALIDATION_ERROR.headerValue());
+                .isEqualTo(ORDER_VALIDATION_ERROR.headerValue());
         assertThat(badTokenResp.getBody()).isNotNull();
         assertThat(badTokenResp.getBody().errorCode()).isEqualTo("INVALID_PAYMENT_TOKEN");
-        assertThat(badTokenResp.getBody().branch()).isEqualTo(ExecutionBranch.ORDER_VALIDATION_ERROR);
+        assertThat(badTokenResp.getBody().branch()).isEqualTo(ORDER_VALIDATION_ERROR);
 
         // 3. Malformed JSON -> HttpMessageNotReadableException -> 400 ORDER_VALIDATION_ERROR
         var rawHeaders = new HttpHeaders();
@@ -362,9 +369,9 @@ class OrderControllerIntegrationTest {
                 ApiErrorResponse.class);
         assertThat(malformedJsonResp.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
         assertThat(malformedJsonResp.getHeaders().getFirst(EXECUTION_BRANCH))
-                .isEqualTo(ExecutionBranch.ORDER_VALIDATION_ERROR.headerValue());
+                .isEqualTo(ORDER_VALIDATION_ERROR.headerValue());
         assertThat(malformedJsonResp.getBody()).isNotNull();
-        assertThat(malformedJsonResp.getBody().branch()).isEqualTo(ExecutionBranch.ORDER_VALIDATION_ERROR);
+        assertThat(malformedJsonResp.getBody().branch()).isEqualTo(ORDER_VALIDATION_ERROR);
     }
 
     @Test
@@ -388,7 +395,7 @@ class OrderControllerIntegrationTest {
                 PRICING_QUOTE,
                 new PriceQuoteRequest(
                         "cust-std-101",
-                        CustomerTier.STANDARD,
+                        STANDARD,
                         null,
                         List.of(new QuoteItemRequest(SEED_ACTIVE_SKU, 1))),
                 PriceQuoteResponse.class));
@@ -396,7 +403,7 @@ class OrderControllerIntegrationTest {
                 PRICING_QUOTE,
                 new PriceQuoteRequest(
                         "cust-vip-202",
-                        CustomerTier.VIP,
+                        VIP,
                         null,
                         List.of(new QuoteItemRequest(SEED_ACTIVE_SKU, 2))),
                 PriceQuoteResponse.class));
@@ -404,7 +411,7 @@ class OrderControllerIntegrationTest {
                 PRICING_QUOTE,
                 new PriceQuoteRequest(
                         "cust-std-103",
-                        CustomerTier.STANDARD,
+                        STANDARD,
                         SEED_VALID_PROMO_CODE,
                         List.of(new QuoteItemRequest(SEED_ACTIVE_SKU, 2))),
                 PriceQuoteResponse.class));
@@ -412,7 +419,7 @@ class OrderControllerIntegrationTest {
                 PRICING_QUOTE,
                 new PriceQuoteRequest(
                         "cust-std-104",
-                        CustomerTier.STANDARD,
+                        STANDARD,
                         null,
                         List.of(new QuoteItemRequest(SEED_SECONDARY_ACTIVE_SKU, 6))),
                 PriceQuoteResponse.class));
@@ -420,7 +427,7 @@ class OrderControllerIntegrationTest {
                 PRICING_QUOTE,
                 new PriceQuoteRequest(
                         "cust-std-105",
-                        CustomerTier.STANDARD,
+                        STANDARD,
                         SEED_EXPIRED_PROMO_CODE,
                         List.of(new QuoteItemRequest(SEED_ACTIVE_SKU, 1))),
                 ApiErrorResponse.class));
@@ -447,7 +454,7 @@ class OrderControllerIntegrationTest {
         recordBranch(observedBranches, postOrder(
                 new CreateOrderRequest(
                         "cust-ord-std-0",
-                        CustomerTier.STANDARD,
+                        STANDARD,
                         null,
                         "tok_valid_std_0",
                         false,
@@ -457,7 +464,7 @@ class OrderControllerIntegrationTest {
         recordBranch(observedBranches, postOrder(
                 new CreateOrderRequest(
                         "cust-ord-vip-0",
-                        CustomerTier.VIP,
+                        VIP,
                         SEED_VALID_PROMO_CODE,
                         "tok_valid_vip_0",
                         true,
@@ -467,7 +474,7 @@ class OrderControllerIntegrationTest {
         recordBranch(observedBranches, postOrder(
                 new CreateOrderRequest(
                         "cust-ord-replay",
-                        CustomerTier.STANDARD,
+                        STANDARD,
                         null,
                         "tok_valid_replay_001",
                         false,
@@ -477,7 +484,7 @@ class OrderControllerIntegrationTest {
         recordBranch(observedBranches, postOrder(
                 new CreateOrderRequest(
                         "cust-ord-oos-0",
-                        CustomerTier.STANDARD,
+                        STANDARD,
                         null,
                         "tok_valid_oos_0",
                         false,
@@ -487,7 +494,7 @@ class OrderControllerIntegrationTest {
         recordBranch(observedBranches, postOrder(
                 new CreateOrderRequest(
                         "cust-ord-invalid-0",
-                        CustomerTier.STANDARD,
+                        STANDARD,
                         null,
                         "",
                         false,
