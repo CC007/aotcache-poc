@@ -1,0 +1,31 @@
+package com.example.aotcache.store.web;
+
+import static com.example.aotcache.contract.ApiPaths.HEALTH;
+
+import com.example.aotcache.contract.HealthMetadataResponse;
+import com.example.aotcache.store.service.HealthService;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+/**
+ * Lightweight readiness and runtime metadata probe endpoint ({@code GET /api/health})
+ * polled by standalone integration tests and cold-start TTFR benchmarks.
+ */
+@RestController
+public class HealthController {
+
+    private final HealthService healthService;
+
+    public HealthController(HealthService healthService) {
+        this.healthService = healthService;
+    }
+
+    @GetMapping(HEALTH)
+    public ResponseEntity<HealthMetadataResponse> health() {
+        var metadata = healthService.checkHealth();
+        var status = "UP".equals(metadata.status()) ? HttpStatus.OK : HttpStatus.SERVICE_UNAVAILABLE;
+        return ResponseEntity.status(status).body(metadata);
+    }
+}

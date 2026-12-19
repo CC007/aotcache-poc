@@ -15,5 +15,4 @@ public record ProductCatalogProjection(
         ProductStatus status,
         boolean featured,
         int popularityScore,
-        int availableQuantity) {
-}
+        int availableQuantity) {}
