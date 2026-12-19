@@ -1,6 +1,5 @@
 package com.example.aotcache.store.config;
 
-import com.example.aotcache.contract.ApiPaths;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -14,6 +13,8 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.core.Ordered;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.filter.OncePerRequestFilter;
+
+import static com.example.aotcache.contract.ApiPaths.ACTUATOR_SHUTDOWN;
 
 /**
  * Restricts {@code /actuator/shutdown} exclusively to loopback requests so standalone local AOT
@@ -35,8 +36,8 @@ public class LocalhostShutdownFilterConfig {
                     FilterChain filterChain) throws ServletException, IOException {
                 var path = request.getRequestURI();
                 if (path != null
-                        && (path.equals(ApiPaths.ACTUATOR_SHUTDOWN)
-                                || path.endsWith(ApiPaths.ACTUATOR_SHUTDOWN))) {
+                        && (path.equals(ACTUATOR_SHUTDOWN)
+                                || path.endsWith(ACTUATOR_SHUTDOWN))) {
                     if (!isLoopback(request.getRemoteAddr())) {
                         response.sendError(HttpStatus.FORBIDDEN.value(), "Shutdown endpoint is restricted to localhost");
                         return;
@@ -45,7 +46,7 @@ public class LocalhostShutdownFilterConfig {
                 filterChain.doFilter(request, response);
             }
         });
-        registration.addUrlPatterns(ApiPaths.ACTUATOR_SHUTDOWN);
+        registration.addUrlPatterns(ACTUATOR_SHUTDOWN);
         registration.setOrder(Ordered.HIGHEST_PRECEDENCE);
         return registration;
     }
