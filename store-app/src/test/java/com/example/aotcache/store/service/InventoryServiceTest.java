@@ -1,5 +1,7 @@
 package com.example.aotcache.store.service;
 
+import static com.example.aotcache.store.domain.InventoryItemEntity.MAX_PARTIAL_RESERVATION_UNITS;
+import static com.example.aotcache.store.service.InventoryService.RESERVATION_TTL;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -83,10 +85,10 @@ class InventoryServiceTest {
 
         assertThat(partial.branch()).isEqualTo(ExecutionBranch.RESERVE_PARTIAL_ALLOWED);
         assertThat(partial.body().status()).isEqualTo(ReservationStatus.RESERVED_PARTIAL);
-        assertThat(partial.body().reservedQuantity()).isEqualTo(InventoryItemEntity.MAX_PARTIAL_RESERVATION_UNITS);
+        assertThat(partial.body().reservedQuantity()).isEqualTo(MAX_PARTIAL_RESERVATION_UNITS);
         assertThat(partial.body().remainingAvailable())
-                .isEqualTo(1_000 - InventoryItemEntity.MAX_PARTIAL_RESERVATION_UNITS);
-        assertThat(partial.body().expiresAt()).isEqualTo(FIXED_NOW.plus(InventoryService.RESERVATION_TTL));
+                .isEqualTo(1_000 - MAX_PARTIAL_RESERVATION_UNITS);
+        assertThat(partial.body().expiresAt()).isEqualTo(FIXED_NOW.plus(RESERVATION_TTL));
         verify(inventoryRepository).saveAndFlush(poolItem);
     }
 
