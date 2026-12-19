@@ -3,8 +3,7 @@ package com.example.aotcache.dbsetup;
 import static java.util.Objects.requireNonNull;
 import static java.util.function.Predicate.not;
 
-import com.example.aotcache.store.domain.ProductEntity;
-import com.example.aotcache.store.repository.ProductRepository;
+import com.example.aotcache.store.config.StorePersistenceConfig;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
@@ -13,9 +12,8 @@ import java.util.Comparator;
 import org.springframework.boot.Banner;
 import org.springframework.boot.WebApplicationType;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
-import org.springframework.boot.autoconfigure.domain.EntityScan;
 import org.springframework.boot.builder.SpringApplicationBuilder;
-import org.springframework.data.jpa.repository.config.EnableJpaRepositories;
+import org.springframework.context.annotation.Import;
 
 /**
  * Standalone non-web Spring Boot application ({@code store-db-setup.jar} / {@code :store-db-setup:bootRun})
@@ -24,9 +22,8 @@ import org.springframework.data.jpa.repository.config.EnableJpaRepositories;
  * deterministically seeds the retail fixtures, and closes its context so all JDBC connections and
  * file locks are released before {@code store-app} starts.
  */
-@SpringBootApplication(proxyBeanMethods = false)
-@EntityScan(basePackageClasses = ProductEntity.class)
-@EnableJpaRepositories(basePackageClasses = ProductRepository.class)
+@SpringBootApplication
+@Import(StorePersistenceConfig.class)
 public class StoreDatabasePreparerMain {
 
     public static void main(String[] args) {
