@@ -56,24 +56,26 @@ class StoreDatabasePreparerMainTest {
     }
 
     @Test
-    void parseArgsResolvesDefaultsAndExplicitJdbcFlags(@TempDir Path tempDir) {
+    void parseArgsResolvesDefaultsAndExplicitDatasourceFlags(@TempDir Path tempDir) {
         StoreDatabaseConfig defaultConfig = StoreDatabasePreparerMain.parseArgs(new String[] {
-            "--store.data.dir=" + tempDir
+            "--store.db.dir=" + tempDir
         });
         assertThat(defaultConfig.dbDir()).isEqualTo(tempDir.toAbsolutePath().normalize());
         assertThat(defaultConfig.driverClassName()).isEqualTo(StoreDatabaseConfig.H2_DRIVER_CLASS_NAME);
+        assertThat(defaultConfig.hibernateDialectClassName()).isEqualTo(StoreDatabaseConfig.H2_DIALECT_CLASS_NAME);
         assertThat(defaultConfig.username()).isEqualTo(StoreDatabaseConfig.DEFAULT_H2_USERNAME);
         assertThat(defaultConfig.password()).isEmpty();
         assertThat(defaultConfig.isSqlite()).isFalse();
 
         Path sqliteFile = tempDir.resolve("custom.db");
-        StoreDatabaseConfig explicitJdbc = StoreDatabasePreparerMain.parseArgs(new String[] {
+        StoreDatabaseConfig explicitSqlite = StoreDatabasePreparerMain.parseArgs(new String[] {
             "--store.db.dir=" + tempDir,
-            "--jdbc.url=jdbc:sqlite:" + sqliteFile
+            "--spring.datasource.url=jdbc:sqlite:" + sqliteFile
         });
-        assertThat(explicitJdbc.isSqlite()).isTrue();
-        assertThat(explicitJdbc.driverClassName()).isEqualTo(StoreDatabaseConfig.SQLITE_DRIVER_CLASS_NAME);
-        assertThat(explicitJdbc.username()).isEmpty();
+        assertThat(explicitSqlite.isSqlite()).isTrue();
+        assertThat(explicitSqlite.driverClassName()).isEqualTo(StoreDatabaseConfig.SQLITE_DRIVER_CLASS_NAME);
+        assertThat(explicitSqlite.hibernateDialectClassName()).isEqualTo(StoreDatabaseConfig.SQLITE_DIALECT_CLASS_NAME);
+        assertThat(explicitSqlite.username()).isEmpty();
 
         assertThatThrownBy(() -> new StoreDatabaseConfig(tempDir, "   ", null, null, null))
                 .isInstanceOf(IllegalArgumentException.class);
