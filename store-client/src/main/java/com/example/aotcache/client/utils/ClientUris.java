@@ -2,14 +2,13 @@ package com.example.aotcache.client.utils;
 
 import com.example.aotcache.contract.ApiPaths;
 import com.example.aotcache.contract.ProductSort;
-
 import java.math.BigDecimal;
 import java.net.URI;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
-import java.util.List;
 import java.util.Objects;
+import org.jspecify.annotations.Nullable;
 
 /**
  * Stateless utility enum for pure URI normalization, query parameter encoding,
@@ -26,11 +25,17 @@ public enum ClientUris {
         if (uri.getScheme() == null || uri.getHost() == null) {
             throw new IllegalArgumentException("baseUri must specify scheme and host: " + uri);
         }
-        String raw = uri.toString();
-        while (raw.endsWith("/")) {
-            raw = raw.substring(0, raw.length() - 1);
+        var raw = uri.toString();
+        return URI.create(stripTrailingSlashes(raw));
+    }
+
+    private static String stripTrailingSlashes(String raw) {
+        for (var i = raw.length(); i > 0; i--) {
+            if (raw.charAt(i - 1) != '/') {
+                return raw.substring(0, i);
+            }
         }
-        return URI.create(raw);
+        return "";
     }
 
     /**
@@ -49,7 +54,7 @@ public enum ClientUris {
     public static URI resolvePath(URI normalizedBaseUri, String pathAndQuery) {
         Objects.requireNonNull(normalizedBaseUri, "normalizedBaseUri");
         Objects.requireNonNull(pathAndQuery, "pathAndQuery");
-        String normalizedPath = pathAndQuery.startsWith("/") ? pathAndQuery : "/" + pathAndQuery;
+        var normalizedPath = pathAndQuery.startsWith("/") ? pathAndQuery : "/" + pathAndQuery;
         return URI.create(normalizedBaseUri + normalizedPath);
     }
 
@@ -73,15 +78,15 @@ public enum ClientUris {
      * Builds the {@code /api/products} request path with optional filter, sort, and pagination parameters.
      */
     public static String catalogProductsPath(
-            Boolean featuredOnly,
-            String category,
-            BigDecimal minPrice,
-            BigDecimal maxPrice,
-            ProductSort sort,
-            Integer page,
-            Integer size
+            @Nullable Boolean featuredOnly,
+            @Nullable String category,
+            @Nullable BigDecimal minPrice,
+            @Nullable BigDecimal maxPrice,
+            @Nullable ProductSort sort,
+            @Nullable Integer page,
+            @Nullable Integer size
     ) {
-        List<String> queryParams = new ArrayList<>();
+        var queryParams = new ArrayList<String>();
         if (featuredOnly != null) {
             queryParams.add("featuredOnly=" + featuredOnly);
         }

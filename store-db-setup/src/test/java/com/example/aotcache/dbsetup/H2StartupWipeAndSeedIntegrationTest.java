@@ -1,5 +1,28 @@
 package com.example.aotcache.dbsetup;
 
+import static com.example.aotcache.dbsetup.StoreDbSetupTestSupport.DEFAULT_H2_PASSWORD;
+import static com.example.aotcache.dbsetup.StoreDbSetupTestSupport.DEFAULT_H2_USERNAME;
+import static com.example.aotcache.dbsetup.StoreDbSetupTestSupport.H2_DRIVER_CLASS_NAME;
+import static com.example.aotcache.dbsetup.StoreDbSetupTestSupport.h2JdbcUrl;
+import static com.example.aotcache.dbsetup.StoreDbSetupTestSupport.openH2ValidateContext;
+import static com.example.aotcache.dbsetup.StoreDbSetupTestSupport.runDatabaseSetupContext;
+import static com.example.aotcache.dbsetup.StoreSeedDataInitializer.FEATURED_PRODUCT_COUNT;
+import static com.example.aotcache.dbsetup.StoreSeedDataInitializer.SEED_ACTIVE_SKU;
+import static com.example.aotcache.dbsetup.StoreSeedDataInitializer.SEED_DISCONTINUED_SKU;
+import static com.example.aotcache.dbsetup.StoreSeedDataInitializer.SEED_EXPIRED_PROMO_CODE;
+import static com.example.aotcache.dbsetup.StoreSeedDataInitializer.SEED_LOW_STOCK_SKU;
+import static com.example.aotcache.dbsetup.StoreSeedDataInitializer.SEED_MISSING_ORDER_ID;
+import static com.example.aotcache.dbsetup.StoreSeedDataInitializer.SEED_ORDER_ID;
+import static com.example.aotcache.dbsetup.StoreSeedDataInitializer.SEED_OUT_OF_STOCK_SKU;
+import static com.example.aotcache.dbsetup.StoreSeedDataInitializer.SEED_REPLAY_IDEMPOTENCY_KEY;
+import static com.example.aotcache.dbsetup.StoreSeedDataInitializer.SEED_SCARCE_RESERVE_SKU;
+import static com.example.aotcache.dbsetup.StoreSeedDataInitializer.SEED_SECONDARY_ACTIVE_SKU;
+import static com.example.aotcache.dbsetup.StoreSeedDataInitializer.SEED_VALID_PROMO_CODE;
+import static com.example.aotcache.dbsetup.StoreSeedDataInitializer.TOTAL_PRODUCT_COUNT;
+import static java.util.Objects.requireNonNull;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
 import com.example.aotcache.contract.ContractJson;
 import com.example.aotcache.contract.OrderResponse;
 import com.example.aotcache.store.config.StorePersistenceConfig;
@@ -9,7 +32,6 @@ import com.example.aotcache.store.domain.ProductEntity;
 import com.example.aotcache.store.domain.ProductStatus;
 import com.example.aotcache.store.repository.InventoryRepository;
 import com.example.aotcache.store.repository.OrderRepository;
-import com.example.aotcache.store.repository.ProductCatalogProjection;
 import com.example.aotcache.store.repository.ProductRepository;
 import com.example.aotcache.store.repository.PromoCodeRepository;
 import java.io.IOException;
@@ -36,28 +58,6 @@ import org.springframework.data.domain.Sort;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 
-import static com.example.aotcache.dbsetup.StoreDbSetupTestSupport.DEFAULT_H2_PASSWORD;
-import static com.example.aotcache.dbsetup.StoreDbSetupTestSupport.DEFAULT_H2_USERNAME;
-import static com.example.aotcache.dbsetup.StoreDbSetupTestSupport.H2_DRIVER_CLASS_NAME;
-import static com.example.aotcache.dbsetup.StoreDbSetupTestSupport.h2JdbcUrl;
-import static com.example.aotcache.dbsetup.StoreDbSetupTestSupport.openH2ValidateContext;
-import static com.example.aotcache.dbsetup.StoreDbSetupTestSupport.runDatabaseSetupContext;
-import static com.example.aotcache.dbsetup.StoreSeedDataInitializer.FEATURED_PRODUCT_COUNT;
-import static com.example.aotcache.dbsetup.StoreSeedDataInitializer.SEED_ACTIVE_SKU;
-import static com.example.aotcache.dbsetup.StoreSeedDataInitializer.SEED_DISCONTINUED_SKU;
-import static com.example.aotcache.dbsetup.StoreSeedDataInitializer.SEED_EXPIRED_PROMO_CODE;
-import static com.example.aotcache.dbsetup.StoreSeedDataInitializer.SEED_LOW_STOCK_SKU;
-import static com.example.aotcache.dbsetup.StoreSeedDataInitializer.SEED_MISSING_ORDER_ID;
-import static com.example.aotcache.dbsetup.StoreSeedDataInitializer.SEED_ORDER_ID;
-import static com.example.aotcache.dbsetup.StoreSeedDataInitializer.SEED_OUT_OF_STOCK_SKU;
-import static com.example.aotcache.dbsetup.StoreSeedDataInitializer.SEED_REPLAY_IDEMPOTENCY_KEY;
-import static com.example.aotcache.dbsetup.StoreSeedDataInitializer.SEED_SCARCE_RESERVE_SKU;
-import static com.example.aotcache.dbsetup.StoreSeedDataInitializer.SEED_SECONDARY_ACTIVE_SKU;
-import static com.example.aotcache.dbsetup.StoreSeedDataInitializer.SEED_VALID_PROMO_CODE;
-import static com.example.aotcache.dbsetup.StoreSeedDataInitializer.TOTAL_PRODUCT_COUNT;
-import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
-
 /**
  * Verifies the two-phase H2 database setup and runtime validation workflow:
  *
@@ -77,6 +77,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 @SpringBootTest(
         classes = H2StartupWipeAndSeedIntegrationTest.PersistenceValidateTestApplication.class,
         webEnvironment = SpringBootTest.WebEnvironment.NONE)
+@SuppressWarnings({"NullAway.Init", "NonFinalStaticField"})
 class H2StartupWipeAndSeedIntegrationTest {
 
     /**
@@ -271,7 +272,7 @@ class H2StartupWipeAndSeedIntegrationTest {
         assertThat(foundOrder.getCachedResponsePayload()).isNotBlank();
 
         var cachedReplay = ContractJson.mapper()
-                .readValue(foundOrder.getCachedResponsePayload(), OrderResponse.class);
+                .readValue(requireNonNull(foundOrder.getCachedResponsePayload()), OrderResponse.class);
         assertThat(cachedReplay.orderId()).isEqualTo(SEED_ORDER_ID);
         assertThat(cachedReplay.idempotencyKey()).isEqualTo(SEED_REPLAY_IDEMPOTENCY_KEY);
         assertThat(cachedReplay.idempotentReplay()).isTrue();

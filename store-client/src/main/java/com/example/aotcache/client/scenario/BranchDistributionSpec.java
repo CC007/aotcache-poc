@@ -4,7 +4,6 @@ import com.example.aotcache.client.scenario.template.BranchScenarioTemplate;
 import com.example.aotcache.client.utils.BranchDistributionValidator;
 import com.example.aotcache.contract.BranchCategory;
 import com.example.aotcache.contract.ExecutionBranch;
-
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.EnumMap;
@@ -55,14 +54,14 @@ public enum BranchDistributionSpec {
     private static final int[] CUMULATIVE_BASIS_POINTS;
 
     static {
-        EnumMap<BranchCategory, Double> categoryMap = new EnumMap<>(BranchCategory.class);
+        var categoryMap = new EnumMap<BranchCategory, Double>(BranchCategory.class);
         categoryMap.put(BranchCategory.CATALOG, CATALOG_WEIGHT);
         categoryMap.put(BranchCategory.PRICING, PRICING_WEIGHT);
         categoryMap.put(BranchCategory.INVENTORY, INVENTORY_WEIGHT);
         categoryMap.put(BranchCategory.ORDERS, ORDERS_WEIGHT);
         CATEGORY_WEIGHTS = Collections.unmodifiableMap(categoryMap);
 
-        List<ScenarioSpec> specs = List.of(
+        var specs = List.of(
                 // 1. Catalog Domain: 7,000 / 10,000 = 0.7000
                 createSpec(ExecutionBranch.CATALOG_FAST_HOT_LIST, 2_600,
                         "Unfiltered featured/hot products fast catalog query"),
@@ -114,18 +113,17 @@ public enum BranchDistributionSpec {
 
         ORDERED_SCENARIOS = specs;
 
-        EnumMap<ExecutionBranch, ScenarioSpec> byBranch = new EnumMap<>(ExecutionBranch.class);
-        EnumMap<ExecutionBranch, Double> probByBranch = new EnumMap<>(ExecutionBranch.class);
-        EnumMap<ExecutionBranch, Integer> bpByBranch = new EnumMap<>(ExecutionBranch.class);
-        List<BranchWeight> weightRecords = new ArrayList<>(specs.size());
+        var byBranch = new EnumMap<ExecutionBranch, ScenarioSpec>(ExecutionBranch.class);
+        var probByBranch = new EnumMap<ExecutionBranch, Double>(ExecutionBranch.class);
+        var bpByBranch = new EnumMap<ExecutionBranch, Integer>(ExecutionBranch.class);
+        var weightRecords = new ArrayList<BranchWeight>(specs.size());
 
-        ExecutionBranch[] cumulativeBranches = new ExecutionBranch[specs.size()];
-        int[] cumulativeBp = new int[specs.size()];
-        int runningBp = 0;
+        var cumulativeBranches = new ExecutionBranch[specs.size()];
+        var cumulativeBp = new int[specs.size()];
 
-        for (int i = 0; i < specs.size(); i++) {
-            ScenarioSpec spec = specs.get(i);
-            ScenarioSpec previous = byBranch.put(spec.branch(), spec);
+        for (var i = 0; i < specs.size(); i++) {
+            var spec = specs.get(i);
+            var previous = byBranch.put(spec.branch(), spec);
             if (previous != null) {
                 throw new IllegalStateException("Duplicate ScenarioSpec for branch " + spec.branch());
             }
@@ -139,10 +137,12 @@ public enum BranchDistributionSpec {
                     spec.withinCategoryShare()
             ));
 
-            runningBp += spec.basisPoints();
+            var priorBp = i == 0 ? 0 : cumulativeBp[i - 1];
             cumulativeBranches[i] = spec.branch();
-            cumulativeBp[i] = runningBp;
+            cumulativeBp[i] = priorBp + spec.basisPoints();
         }
+
+        var runningBp = cumulativeBp[cumulativeBp.length - 1];
 
         if (byBranch.size() != ExecutionBranch.values().length) {
             throw new IllegalStateException("BranchDistributionSpec must cover all ExecutionBranch constants");
@@ -161,9 +161,9 @@ public enum BranchDistributionSpec {
     }
 
     private static ScenarioSpec createSpec(ExecutionBranch branch, int basisPoints, String summary) {
-        double targetProbability = (double) basisPoints / BASIS_POINTS_SCALE;
-        double categoryWeight = CATEGORY_WEIGHTS.get(branch.category());
-        double withinCategoryShare = targetProbability / categoryWeight;
+        var targetProbability = (double) basisPoints / BASIS_POINTS_SCALE;
+        double categoryWeight = Objects.requireNonNull(CATEGORY_WEIGHTS.get(branch.category()));
+        var withinCategoryShare = targetProbability / categoryWeight;
         return new ScenarioSpec(
                 branch,
                 branch.category(),
@@ -187,7 +187,7 @@ public enum BranchDistributionSpec {
 
     public static ScenarioSpec scenarioFor(ExecutionBranch branch) {
         Objects.requireNonNull(branch, "branch");
-        return SCENARIOS_BY_BRANCH.get(branch);
+        return Objects.requireNonNull(SCENARIOS_BY_BRANCH.get(branch));
     }
 
     public static BranchScenarioTemplate templateFor(ExecutionBranch branch) {
@@ -208,7 +208,7 @@ public enum BranchDistributionSpec {
 
     public static double domainWeight(BranchCategory category) {
         Objects.requireNonNull(category, "category");
-        return CATEGORY_WEIGHTS.get(category);
+        return Objects.requireNonNull(CATEGORY_WEIGHTS.get(category));
     }
 
     public static Map<BranchCategory, Double> domainWeights() {
@@ -243,8 +243,8 @@ public enum BranchDistributionSpec {
         if (count == 0) {
             return List.of();
         }
-        List<ExecutionBranch> sequence = new ArrayList<>(count);
-        for (int i = 0; i < count; i++) {
+        var sequence = new ArrayList<ExecutionBranch>(count);
+        for (var i = 0; i < count; i++) {
             sequence.add(sampleBranch(random));
         }
         return Collections.unmodifiableList(sequence);
@@ -269,9 +269,9 @@ public enum BranchDistributionSpec {
      * requests using {@code random}.
      */
     public static List<BranchScenarioTemplate> sampleScenarioSequence(int count, RandomGenerator random) {
-        List<ExecutionBranch> branches = sampleSequence(count, random);
-        List<BranchScenarioTemplate> templates = new ArrayList<>(branches.size());
-        for (int i = 0; i < branches.size(); i++) {
+        var branches = sampleSequence(count, random);
+        var templates = new ArrayList<BranchScenarioTemplate>(branches.size());
+        for (var i = 0; i < branches.size(); i++) {
             templates.add(BranchScenarioTemplate.forBranch(branches.get(i), i));
         }
         return Collections.unmodifiableList(templates);
@@ -316,7 +316,7 @@ public enum BranchDistributionSpec {
     }
 
     private static ExecutionBranch selectByBasisPointRoll(int roll) {
-        for (int i = 0; i < CUMULATIVE_BASIS_POINTS.length; i++) {
+        for (var i = 0; i < CUMULATIVE_BASIS_POINTS.length; i++) {
             if (roll < CUMULATIVE_BASIS_POINTS[i]) {
                 return CUMULATIVE_BRANCHES[i];
             }

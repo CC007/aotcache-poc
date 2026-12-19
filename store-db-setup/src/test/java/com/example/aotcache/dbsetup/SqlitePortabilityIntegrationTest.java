@@ -1,5 +1,19 @@
 package com.example.aotcache.dbsetup;
 
+import static com.example.aotcache.dbsetup.H2StartupWipeAndSeedIntegrationTest.PersistenceValidateTestApplication;
+import static com.example.aotcache.dbsetup.StoreDbSetupTestSupport.SQLITE_DIALECT_CLASS_NAME;
+import static com.example.aotcache.dbsetup.StoreDbSetupTestSupport.SQLITE_DRIVER_CLASS_NAME;
+import static com.example.aotcache.dbsetup.StoreDbSetupTestSupport.runDatabaseSetupContext;
+import static com.example.aotcache.dbsetup.StoreDbSetupTestSupport.sqliteJdbcUrl;
+import static com.example.aotcache.dbsetup.StoreSeedDataInitializer.FEATURED_PRODUCT_COUNT;
+import static com.example.aotcache.dbsetup.StoreSeedDataInitializer.SEED_ACTIVE_SKU;
+import static com.example.aotcache.dbsetup.StoreSeedDataInitializer.SEED_ORDER_COUNT;
+import static com.example.aotcache.dbsetup.StoreSeedDataInitializer.SEED_PROMO_CODE_COUNT;
+import static com.example.aotcache.dbsetup.StoreSeedDataInitializer.TOTAL_PRODUCT_COUNT;
+import static java.util.Objects.requireNonNull;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
 import com.example.aotcache.store.domain.CustomerTier;
 import com.example.aotcache.store.domain.OrderEntity;
 import com.example.aotcache.store.domain.OrderItemEntity;
@@ -29,19 +43,6 @@ import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 
-import static com.example.aotcache.dbsetup.H2StartupWipeAndSeedIntegrationTest.PersistenceValidateTestApplication;
-import static com.example.aotcache.dbsetup.StoreDbSetupTestSupport.SQLITE_DIALECT_CLASS_NAME;
-import static com.example.aotcache.dbsetup.StoreDbSetupTestSupport.SQLITE_DRIVER_CLASS_NAME;
-import static com.example.aotcache.dbsetup.StoreDbSetupTestSupport.runDatabaseSetupContext;
-import static com.example.aotcache.dbsetup.StoreDbSetupTestSupport.sqliteJdbcUrl;
-import static com.example.aotcache.dbsetup.StoreSeedDataInitializer.FEATURED_PRODUCT_COUNT;
-import static com.example.aotcache.dbsetup.StoreSeedDataInitializer.SEED_ACTIVE_SKU;
-import static com.example.aotcache.dbsetup.StoreSeedDataInitializer.SEED_ORDER_COUNT;
-import static com.example.aotcache.dbsetup.StoreSeedDataInitializer.SEED_PROMO_CODE_COUNT;
-import static com.example.aotcache.dbsetup.StoreSeedDataInitializer.TOTAL_PRODUCT_COUNT;
-import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
-
 /**
  * Verifies cross-database JPA portability against SQLite using a two-phase Spring Boot context
  * lifecycle without vendor-specific SQL:
@@ -63,6 +64,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 @SpringBootTest(
         classes = PersistenceValidateTestApplication.class,
         webEnvironment = SpringBootTest.WebEnvironment.NONE)
+@SuppressWarnings({"NullAway.Init", "NonFinalStaticField"})
 class SqlitePortabilityIntegrationTest {
 
     @TempDir
@@ -143,7 +145,7 @@ class SqlitePortabilityIntegrationTest {
         var reservedByA = snapshotA.reserveUpTo(5, false, Instant.parse("2026-03-01T15:00:00Z"));
         assertThat(reservedByA).isEqualTo(5);
         var updated = inventoryRepository.saveAndFlush(snapshotA);
-        assertThat(updated.getVersion()).isGreaterThan(snapshotB.getVersion());
+        assertThat(requireNonNull(updated.getVersion())).isGreaterThan(requireNonNull(snapshotB.getVersion()));
 
         snapshotB.reserveUpTo(3, false, Instant.parse("2026-03-01T15:00:01Z"));
         assertThatThrownBy(() -> inventoryRepository.saveAndFlush(snapshotB))
