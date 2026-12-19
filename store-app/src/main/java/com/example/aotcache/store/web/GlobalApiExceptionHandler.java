@@ -4,6 +4,7 @@ import static com.example.aotcache.contract.ApiPaths.ORDERS;
 import static com.example.aotcache.contract.ApiPaths.PRODUCTS;
 import static com.example.aotcache.contract.ExecutionBranch.ORDER_VALIDATION_ERROR;
 import static com.example.aotcache.contract.ExecutionBranch.PRODUCT_NOT_FOUND;
+import static com.example.aotcache.store.web.OrderController.ORDER_NOT_FOUND_BRANCH;
 
 import com.example.aotcache.contract.ApiErrorResponse;
 import com.example.aotcache.contract.ApiHeaders;
@@ -140,14 +141,14 @@ public class GlobalApiExceptionHandler {
                 && "GET".equalsIgnoreCase(request.getMethod())
                 && path.startsWith(ORDERS + "/")) {
             var body = new ApiErrorResponse(
-                    "ORDER_NOT_FOUND",
+                    ORDER_NOT_FOUND_BRANCH,
                     "Order was not found",
                     HttpStatus.NOT_FOUND.value(),
                     path,
-                    ORDER_VALIDATION_ERROR,
+                    null,
                     Instant.now(),
                     Map.of("orderId", ""));
-            return BranchResponse.status(HttpStatus.NOT_FOUND, ORDER_VALIDATION_ERROR, body);
+            return BranchResponse.status(HttpStatus.NOT_FOUND, ORDER_NOT_FOUND_BRANCH, body);
         }
         var body = new ApiErrorResponse(
                 "NOT_FOUND",
