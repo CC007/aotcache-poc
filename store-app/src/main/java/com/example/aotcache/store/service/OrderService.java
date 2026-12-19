@@ -147,7 +147,7 @@ public class OrderService {
         var totalQuantity = 0;
 
         for (var line : validated.lines()) {
-            var product = productsBySku.get(line.sku());
+            var product = requireNonNull(productsBySku.get(line.sku()));
             var unitPrice = scaleMoney(product.getUnitPrice());
             var lineTotal = scaleMoney(unitPrice.multiply(BigDecimal.valueOf(line.quantity())));
             subtotal = subtotal.add(lineTotal);
@@ -283,7 +283,7 @@ public class OrderService {
         }
 
         var paymentToken = normalizeOptional(request.paymentToken());
-        if (!isValidPaymentToken(paymentToken)) {
+        if (paymentToken == null || !isValidPaymentToken(paymentToken)) {
             var details = new LinkedHashMap<String, String>();
             details.put("field", "paymentToken");
             if (paymentToken != null) {
