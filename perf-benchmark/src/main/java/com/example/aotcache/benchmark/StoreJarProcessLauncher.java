@@ -205,9 +205,11 @@ public final class StoreJarProcessLauncher implements TargetProcessLauncher {
                         try {
                             Files.deleteIfExists(path);
                         } catch (IOException ignored) {
+                            // Best-effort temporary directory cleanup on shutdown
                         }
                     });
         } catch (IOException ignored) {
+            // Best-effort temporary directory cleanup on shutdown
         }
     }
 }
