@@ -49,13 +49,19 @@ import com.example.aotcache.store.repository.ProductRepository;
 import com.example.aotcache.store.repository.PromoCodeRepository;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.time.Clock;
 import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.test.web.client.TestRestTemplate;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Import;
+import org.springframework.context.annotation.Primary;
 import org.springframework.http.HttpStatus;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
 
@@ -68,7 +74,20 @@ import org.springframework.orm.ObjectOptimisticLockingFailureException;
             "spring.datasource.password=",
             "spring.jpa.hibernate.ddl-auto=create-drop"
         })
+@Import(PricingAndInventoryControllerIntegrationTest.FixedClockTestConfig.class)
 class PricingAndInventoryControllerIntegrationTest {
+
+    private static final Instant FIXED_TEST_INSTANT = Instant.parse("2026-06-15T12:00:00Z");
+
+    @TestConfiguration(proxyBeanMethods = false)
+    static class FixedClockTestConfig {
+
+        @Bean
+        @Primary
+        Clock testFixedClock() {
+            return Clock.fixed(FIXED_TEST_INSTANT, ZoneOffset.UTC);
+        }
+    }
 
     @Autowired
     private TestRestTemplate restTemplate;
@@ -358,7 +377,11 @@ class PricingAndInventoryControllerIntegrationTest {
     }
 
     @Test
-    void postInventoryReservePartialBranchAllocatesAvailableAndReturns409OnceDepleted() {
+    void postInventoryReservePartialBranchAllocatesAvailableAndMutatesCounts() {
+        var beforePartial = inventoryRepository.findBySku("SKU-0241").orElseThrow();
+        assertThat(beforePartial.getAvailableQuantity()).isEqualTo(4);
+        assertThat(beforePartial.getReservedQuantity()).isEqualTo(1);
+
         var partialScarceReq = new InventoryReserveRequest("SKU-0241", 6, true, "cust-res-2");
         var partialScarceResp = restTemplate.postForEntity(
                 INVENTORY_RESERVE, partialScarceReq, InventoryReserveResponse.class);
@@ -372,13 +395,26 @@ class PricingAndInventoryControllerIntegrationTest {
         assertThat(partialScarceResp.getBody().reservedQuantity()).isEqualTo(4);
         assertThat(partialScarceResp.getBody().remainingAvailable()).isZero();
 
+        var afterPartial = inventoryRepository.findBySku("SKU-0241").orElseThrow();
+        assertThat(afterPartial.getAvailableQuantity()).isZero();
+        assertThat(afterPartial.getReservedQuantity()).isEqualTo(5);
+    }
+
+    @Test
+    void postInventoryReserveOutOfStockBranchReturns409WhenStockIsZeroEvenWithAllowPartialTrue() {
+        var zeroStockReq = new InventoryReserveRequest(SEED_OUT_OF_STOCK_SKU, 2, true, "cust-res-zero");
         var exhaustedResp = restTemplate.postForEntity(
-                INVENTORY_RESERVE, partialScarceReq, ApiErrorResponse.class);
+                INVENTORY_RESERVE, zeroStockReq, ApiErrorResponse.class);
+
         assertThat(exhaustedResp.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
         assertThat(exhaustedResp.getHeaders().getFirst(EXECUTION_BRANCH))
                 .isEqualTo(RESERVE_OUT_OF_STOCK.headerValue());
         assertThat(exhaustedResp.getBody()).isNotNull();
         assertThat(exhaustedResp.getBody().branch()).isEqualTo(RESERVE_OUT_OF_STOCK);
+
+        var untouched = inventoryRepository.findBySku(SEED_OUT_OF_STOCK_SKU).orElseThrow();
+        assertThat(untouched.getAvailableQuantity()).isZero();
+        assertThat(untouched.getReservedQuantity()).isEqualTo(12);
     }
 
     @Test
@@ -407,7 +443,7 @@ class PricingAndInventoryControllerIntegrationTest {
     }
 
     @Test
-    void canonicalPricingScenarioFixturesTriggerAllFivePricingBranches() {
+    void canonicalQuoteStandardScenarioSelectsQuoteStandardBranch() {
         var stdQuote = restTemplate.postForEntity(
                 PRICING_QUOTE,
                 new PriceQuoteRequest(
@@ -416,10 +452,16 @@ class PricingAndInventoryControllerIntegrationTest {
                         null,
                         List.of(new QuoteItemRequest(SEED_ACTIVE_SKU, 1))),
                 PriceQuoteResponse.class);
+
         assertThat(stdQuote.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(stdQuote.getHeaders().getFirst(EXECUTION_BRANCH))
                 .isEqualTo(QUOTE_STANDARD.headerValue());
+        assertThat(stdQuote.getBody()).isNotNull();
+        assertThat(stdQuote.getBody().quotedAt()).isEqualTo(FIXED_TEST_INSTANT);
+    }
 
+    @Test
+    void canonicalQuoteVipTierScenarioSelectsQuoteVipTierBranch() {
         var vipQuote = restTemplate.postForEntity(
                 PRICING_QUOTE,
                 new PriceQuoteRequest(
@@ -428,10 +470,14 @@ class PricingAndInventoryControllerIntegrationTest {
                         null,
                         List.of(new QuoteItemRequest(SEED_ACTIVE_SKU, 2))),
                 PriceQuoteResponse.class);
+
         assertThat(vipQuote.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(vipQuote.getHeaders().getFirst(EXECUTION_BRANCH))
                 .isEqualTo(QUOTE_VIP_TIER.headerValue());
+    }
 
+    @Test
+    void canonicalQuotePromoAppliedScenarioSelectsQuotePromoAppliedBranch() {
         var promoQuote = restTemplate.postForEntity(
                 PRICING_QUOTE,
                 new PriceQuoteRequest(
@@ -440,10 +486,14 @@ class PricingAndInventoryControllerIntegrationTest {
                         SEED_VALID_PROMO_CODE,
                         List.of(new QuoteItemRequest(SEED_ACTIVE_SKU, 2))),
                 PriceQuoteResponse.class);
+
         assertThat(promoQuote.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(promoQuote.getHeaders().getFirst(EXECUTION_BRANCH))
                 .isEqualTo(QUOTE_PROMO_APPLIED.headerValue());
+    }
 
+    @Test
+    void canonicalQuoteBulkDiscountScenarioSelectsQuoteBulkDiscountBranch() {
         var bulkQuote = restTemplate.postForEntity(
                 PRICING_QUOTE,
                 new PriceQuoteRequest(
@@ -452,10 +502,14 @@ class PricingAndInventoryControllerIntegrationTest {
                         null,
                         List.of(new QuoteItemRequest(SEED_SECONDARY_ACTIVE_SKU, 6))),
                 PriceQuoteResponse.class);
+
         assertThat(bulkQuote.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(bulkQuote.getHeaders().getFirst(EXECUTION_BRANCH))
                 .isEqualTo(QUOTE_BULK_DISCOUNT.headerValue());
+    }
 
+    @Test
+    void canonicalQuotePromoRejectedScenarioSelectsQuotePromoRejectedBranch() {
         var rejectedQuote = restTemplate.postForEntity(
                 PRICING_QUOTE,
                 new PriceQuoteRequest(
@@ -464,35 +518,48 @@ class PricingAndInventoryControllerIntegrationTest {
                         SEED_EXPIRED_PROMO_CODE,
                         List.of(new QuoteItemRequest(SEED_ACTIVE_SKU, 1))),
                 ApiErrorResponse.class);
+
         assertThat(rejectedQuote.getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_ENTITY);
         assertThat(rejectedQuote.getHeaders().getFirst(EXECUTION_BRANCH))
                 .isEqualTo(QUOTE_PROMO_REJECTED.headerValue());
     }
 
     @Test
-    void canonicalInventoryScenarioFixturesTriggerAllFiveInventoryBranches() {
+    void canonicalInventoryInStockScenarioSelectsInventoryInStockBranch() {
         var inStock = restTemplate.getForEntity(
                 inventoryBySku(SEED_ACTIVE_SKU),
                 InventoryStatusResponse.class);
+
         assertThat(inStock.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(inStock.getHeaders().getFirst(EXECUTION_BRANCH))
                 .isEqualTo(INVENTORY_IN_STOCK.headerValue());
+    }
 
+    @Test
+    void canonicalInventoryLowStockAlertScenarioSelectsInventoryLowStockAlertBranch() {
         var lowStock = restTemplate.getForEntity(
                 inventoryBySku(SEED_LOW_STOCK_SKU),
                 InventoryStatusResponse.class);
+
         assertThat(lowStock.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(lowStock.getHeaders().getFirst(EXECUTION_BRANCH))
                 .isEqualTo(INVENTORY_LOW_STOCK_ALERT.headerValue());
+    }
 
+    @Test
+    void canonicalReserveFullScenarioSelectsReserveFullBranch() {
         var reserveFull = restTemplate.postForEntity(
                 INVENTORY_RESERVE,
                 new InventoryReserveRequest(SEED_ACTIVE_SKU, 1, false, "cust-res-0"),
                 InventoryReserveResponse.class);
+
         assertThat(reserveFull.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(reserveFull.getHeaders().getFirst(EXECUTION_BRANCH))
                 .isEqualTo(RESERVE_FULL.headerValue());
+    }
 
+    @Test
+    void canonicalReservePartialAllowedScenarioRationsScarcePoolAcrossRepeatedCalls() {
         for (var i = 0; i < 25; i++) {
             var reservePartial = restTemplate.postForEntity(
                     INVENTORY_RESERVE,
@@ -502,11 +569,15 @@ class PricingAndInventoryControllerIntegrationTest {
             assertThat(reservePartial.getHeaders().getFirst(EXECUTION_BRANCH))
                     .isEqualTo(RESERVE_PARTIAL_ALLOWED.headerValue());
         }
+    }
 
+    @Test
+    void canonicalReserveOutOfStockScenarioSelectsReserveOutOfStockBranch() {
         var reserveOos = restTemplate.postForEntity(
                 INVENTORY_RESERVE,
                 new InventoryReserveRequest(SEED_OUT_OF_STOCK_SKU, 2, false, "cust-oos-0"),
                 ApiErrorResponse.class);
+
         assertThat(reserveOos.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
         assertThat(reserveOos.getHeaders().getFirst(EXECUTION_BRANCH))
                 .isEqualTo(RESERVE_OUT_OF_STOCK.headerValue());
