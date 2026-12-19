@@ -357,11 +357,14 @@ class PricingServiceTest {
     }
 
     @Test
-    void rejectsEmptyOrNonPositiveLineItems() {
+    void rejectsEmptyLineItems() {
         assertThatThrownBy(() -> pricingService.calculateQuote(
                 new PriceQuoteRequest("c1", STANDARD, null, List.of())))
                 .isInstanceOf(IllegalArgumentException.class);
+    }
 
+    @Test
+    void rejectsNonPositiveLineItemQuantity() {
         assertThatThrownBy(() -> pricingService.calculateQuote(
                 new PriceQuoteRequest("c1", STANDARD, null, List.of(new QuoteItemRequest("SKU-FIFTY", 0)))))
                 .isInstanceOf(IllegalArgumentException.class);

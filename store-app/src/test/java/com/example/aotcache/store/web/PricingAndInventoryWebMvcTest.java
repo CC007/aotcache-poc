@@ -66,6 +66,13 @@ import org.springframework.test.web.servlet.MockMvc;
 class PricingAndInventoryWebMvcTest {
 
     private static final Instant FIXED_INSTANT = Instant.parse("2026-06-15T12:00:00Z");
+    private static final String VALID_QUOTE_JSON = """
+            {
+              "customerId": "cust-1",
+              "customerTier": "STANDARD",
+              "items": [{"sku": "SKU-HOT-001", "quantity": 1}]
+            }
+            """;
 
     @Autowired
     private MockMvc mockMvc;
@@ -77,31 +84,56 @@ class PricingAndInventoryWebMvcTest {
     private InventoryService inventoryService;
 
     @Test
-    void pricingQuoteControllerEmitsSuccessExecutionBranches() throws Exception {
+    void pricingQuoteControllerEmitsQuoteStandardBranch() throws Exception {
         when(pricingService.calculateQuote(any()))
-                .thenReturn(BranchResult.of(QUOTE_STANDARD, sampleQuote(QUOTE_STANDARD, STANDARD, null)))
-                .thenReturn(BranchResult.of(QUOTE_VIP_TIER, sampleQuote(QUOTE_VIP_TIER, VIP, null)))
+                .thenReturn(BranchResult.of(QUOTE_STANDARD, sampleQuote(QUOTE_STANDARD, STANDARD, null)));
+
+        mockMvc.perform(post(PRICING_QUOTE)
+                        .contentType(APPLICATION_JSON)
+                        .content(VALID_QUOTE_JSON))
+                .andExpect(status().isOk())
+                .andExpect(header().string(EXECUTION_BRANCH, QUOTE_STANDARD.headerValue()))
+                .andExpect(jsonPath("$.appliedBranch").value(QUOTE_STANDARD.name()));
+    }
+
+    @Test
+    void pricingQuoteControllerEmitsQuoteVipTierBranch() throws Exception {
+        when(pricingService.calculateQuote(any()))
+                .thenReturn(BranchResult.of(QUOTE_VIP_TIER, sampleQuote(QUOTE_VIP_TIER, VIP, null)));
+
+        mockMvc.perform(post(PRICING_QUOTE)
+                        .contentType(APPLICATION_JSON)
+                        .content(VALID_QUOTE_JSON))
+                .andExpect(status().isOk())
+                .andExpect(header().string(EXECUTION_BRANCH, QUOTE_VIP_TIER.headerValue()))
+                .andExpect(jsonPath("$.appliedBranch").value(QUOTE_VIP_TIER.name()));
+    }
+
+    @Test
+    void pricingQuoteControllerEmitsQuotePromoAppliedBranch() throws Exception {
+        when(pricingService.calculateQuote(any()))
                 .thenReturn(BranchResult.of(
-                        QUOTE_PROMO_APPLIED, sampleQuote(QUOTE_PROMO_APPLIED, STANDARD, SEED_VALID_PROMO_CODE)))
+                        QUOTE_PROMO_APPLIED, sampleQuote(QUOTE_PROMO_APPLIED, STANDARD, SEED_VALID_PROMO_CODE)));
+
+        mockMvc.perform(post(PRICING_QUOTE)
+                        .contentType(APPLICATION_JSON)
+                        .content(VALID_QUOTE_JSON))
+                .andExpect(status().isOk())
+                .andExpect(header().string(EXECUTION_BRANCH, QUOTE_PROMO_APPLIED.headerValue()))
+                .andExpect(jsonPath("$.appliedBranch").value(QUOTE_PROMO_APPLIED.name()));
+    }
+
+    @Test
+    void pricingQuoteControllerEmitsQuoteBulkDiscountBranch() throws Exception {
+        when(pricingService.calculateQuote(any()))
                 .thenReturn(BranchResult.of(QUOTE_BULK_DISCOUNT, sampleQuote(QUOTE_BULK_DISCOUNT, STANDARD, null)));
 
-        var validJson = """
-                {
-                  "customerId": "cust-1",
-                  "customerTier": "STANDARD",
-                  "items": [{"sku": "SKU-HOT-001", "quantity": 1}]
-                }
-                """;
-
-        for (var expectedBranch : List.of(
-                QUOTE_STANDARD, QUOTE_VIP_TIER, QUOTE_PROMO_APPLIED, QUOTE_BULK_DISCOUNT)) {
-            mockMvc.perform(post(PRICING_QUOTE)
-                            .contentType(APPLICATION_JSON)
-                            .content(validJson))
-                    .andExpect(status().isOk())
-                    .andExpect(header().string(EXECUTION_BRANCH, expectedBranch.headerValue()))
-                    .andExpect(jsonPath("$.appliedBranch").value(expectedBranch.name()));
-        }
+        mockMvc.perform(post(PRICING_QUOTE)
+                        .contentType(APPLICATION_JSON)
+                        .content(VALID_QUOTE_JSON))
+                .andExpect(status().isOk())
+                .andExpect(header().string(EXECUTION_BRANCH, QUOTE_BULK_DISCOUNT.headerValue()))
+                .andExpect(jsonPath("$.appliedBranch").value(QUOTE_BULK_DISCOUNT.name()));
     }
 
     @Test
@@ -130,7 +162,7 @@ class PricingAndInventoryWebMvcTest {
     }
 
     @Test
-    void pricingQuoteControllerRejectsMalformedPayloadsWith400ValidationError() throws Exception {
+    void pricingQuoteControllerRejectsEmptyItemsWith400ValidationError() throws Exception {
         mockMvc.perform(post(PRICING_QUOTE)
                         .contentType(APPLICATION_JSON)
                         .content("""
@@ -143,7 +175,10 @@ class PricingAndInventoryWebMvcTest {
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.errorCode").value("VALIDATION_ERROR"))
                 .andExpect(jsonPath("$.details.items").exists());
+    }
 
+    @Test
+    void pricingQuoteControllerRejectsBlankSkuAndZeroQuantityWith400ValidationError() throws Exception {
         mockMvc.perform(post(PRICING_QUOTE)
                         .contentType(APPLICATION_JSON)
                         .content("""
@@ -157,31 +192,39 @@ class PricingAndInventoryWebMvcTest {
     }
 
     @Test
-    void getInventoryStatusEmitsInStockLowStockAndNotFoundBranches() throws Exception {
+    void getInventoryStatusEmitsInStockBranch() throws Exception {
         when(inventoryService.getInventoryStatus(SEED_ACTIVE_SKU))
                 .thenReturn(BranchResult.of(
                         INVENTORY_IN_STOCK,
                         new InventoryStatusResponse(SEED_ACTIVE_SKU, 120, 2, 25, false, FIXED_INSTANT)));
+
+        mockMvc.perform(get(inventoryBySku(SEED_ACTIVE_SKU)))
+                .andExpect(status().isOk())
+                .andExpect(header().string(EXECUTION_BRANCH, INVENTORY_IN_STOCK.headerValue()))
+                .andExpect(jsonPath("$.lowStockAlert").value(false));
+    }
+
+    @Test
+    void getInventoryStatusEmitsLowStockAlertBranch() throws Exception {
         when(inventoryService.getInventoryStatus(SEED_LOW_STOCK_SKU))
                 .thenReturn(BranchResult.of(
                         INVENTORY_LOW_STOCK_ALERT,
                         new InventoryStatusResponse(SEED_LOW_STOCK_SKU, 5, 1, 15, true, FIXED_INSTANT)));
+
+        mockMvc.perform(get(inventoryBySku(SEED_LOW_STOCK_SKU)))
+                .andExpect(status().isOk())
+                .andExpect(header().string(EXECUTION_BRANCH, INVENTORY_LOW_STOCK_ALERT.headerValue()))
+                .andExpect(jsonPath("$.lowStockAlert").value(true));
+    }
+
+    @Test
+    void getInventoryStatusEmitsProductNotFoundBranch() throws Exception {
         when(inventoryService.getInventoryStatus("SKU-MISSING-999"))
                 .thenThrow(new BranchBusinessException(
                         PRODUCT_NOT_FOUND,
                         "PRODUCT_NOT_FOUND",
                         "Inventory record for SKU 'SKU-MISSING-999' was not found",
                         Map.of("sku", "SKU-MISSING-999")));
-
-        mockMvc.perform(get(inventoryBySku(SEED_ACTIVE_SKU)))
-                .andExpect(status().isOk())
-                .andExpect(header().string(EXECUTION_BRANCH, INVENTORY_IN_STOCK.headerValue()))
-                .andExpect(jsonPath("$.lowStockAlert").value(false));
-
-        mockMvc.perform(get(inventoryBySku(SEED_LOW_STOCK_SKU)))
-                .andExpect(status().isOk())
-                .andExpect(header().string(EXECUTION_BRANCH, INVENTORY_LOW_STOCK_ALERT.headerValue()))
-                .andExpect(jsonPath("$.lowStockAlert").value(true));
 
         mockMvc.perform(get(inventoryBySku("SKU-MISSING-999")))
                 .andExpect(status().isNotFound())
@@ -190,21 +233,12 @@ class PricingAndInventoryWebMvcTest {
     }
 
     @Test
-    void postInventoryReserveEmitsFullPartialAndOutOfStockBranches() throws Exception {
+    void postInventoryReserveEmitsReserveFullBranch() throws Exception {
         when(inventoryService.reserveStock(any()))
                 .thenReturn(BranchResult.of(
                         RESERVE_FULL,
                         new InventoryReserveResponse(
-                                "resv-1", SEED_ACTIVE_SKU, 2, 2, 98, RESERVED_FULL, FIXED_INSTANT)))
-                .thenReturn(BranchResult.of(
-                        RESERVE_PARTIAL_ALLOWED,
-                        new InventoryReserveResponse(
-                                "resv-2", SEED_SCARCE_RESERVE_SKU, 10, 4, 0, RESERVED_PARTIAL, FIXED_INSTANT)))
-                .thenThrow(new BranchBusinessException(
-                        RESERVE_OUT_OF_STOCK,
-                        "OUT_OF_STOCK",
-                        "Insufficient stock",
-                        Map.of("sku", SEED_OUT_OF_STOCK_SKU)));
+                                "resv-1", SEED_ACTIVE_SKU, 2, 2, 98, RESERVED_FULL, FIXED_INSTANT)));
 
         mockMvc.perform(post(INVENTORY_RESERVE)
                         .contentType(APPLICATION_JSON)
@@ -214,6 +248,15 @@ class PricingAndInventoryWebMvcTest {
                 .andExpect(status().isOk())
                 .andExpect(header().string(EXECUTION_BRANCH, RESERVE_FULL.headerValue()))
                 .andExpect(jsonPath("$.status").value("RESERVED_FULL"));
+    }
+
+    @Test
+    void postInventoryReserveEmitsReservePartialAllowedBranch() throws Exception {
+        when(inventoryService.reserveStock(any()))
+                .thenReturn(BranchResult.of(
+                        RESERVE_PARTIAL_ALLOWED,
+                        new InventoryReserveResponse(
+                                "resv-2", SEED_SCARCE_RESERVE_SKU, 10, 4, 0, RESERVED_PARTIAL, FIXED_INSTANT)));
 
         mockMvc.perform(post(INVENTORY_RESERVE)
                         .contentType(APPLICATION_JSON)
@@ -223,6 +266,16 @@ class PricingAndInventoryWebMvcTest {
                 .andExpect(status().isOk())
                 .andExpect(header().string(EXECUTION_BRANCH, RESERVE_PARTIAL_ALLOWED.headerValue()))
                 .andExpect(jsonPath("$.status").value("RESERVED_PARTIAL"));
+    }
+
+    @Test
+    void postInventoryReserveEmitsReserveOutOfStockBranch() throws Exception {
+        when(inventoryService.reserveStock(any()))
+                .thenThrow(new BranchBusinessException(
+                        RESERVE_OUT_OF_STOCK,
+                        "OUT_OF_STOCK",
+                        "Insufficient stock",
+                        Map.of("sku", SEED_OUT_OF_STOCK_SKU)));
 
         mockMvc.perform(post(INVENTORY_RESERVE)
                         .contentType(APPLICATION_JSON)
