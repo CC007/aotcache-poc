@@ -9,13 +9,10 @@ import static org.mockito.Mockito.when;
 
 import com.example.aotcache.contract.ExecutionBranch;
 import com.example.aotcache.contract.InventoryReserveRequest;
-import com.example.aotcache.contract.InventoryReserveResponse;
-import com.example.aotcache.contract.InventoryStatusResponse;
 import com.example.aotcache.contract.ReservationStatus;
 import com.example.aotcache.store.domain.InventoryItemEntity;
 import com.example.aotcache.store.repository.InventoryRepository;
 import com.example.aotcache.store.web.BranchBusinessException;
-import com.example.aotcache.store.web.BranchResult;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
@@ -42,20 +39,20 @@ class InventoryServiceTest {
 
     @Test
     void getInventoryStatusDistinguishesInStockFromLowStockThresholdBoundary() {
-        InventoryItemEntity aboveThreshold = new InventoryItemEntity(
+        var aboveThreshold = new InventoryItemEntity(
                 "inv-1", "SKU-HEALTHY", 11, 2, 10, "WH-EAST", FIXED_NOW);
         when(inventoryRepository.findBySku("SKU-HEALTHY")).thenReturn(Optional.of(aboveThreshold));
 
-        BranchResult<InventoryStatusResponse> healthyResult = inventoryService.getInventoryStatus("SKU-HEALTHY");
+        var healthyResult = inventoryService.getInventoryStatus("SKU-HEALTHY");
         assertThat(healthyResult.branch()).isEqualTo(ExecutionBranch.INVENTORY_IN_STOCK);
         assertThat(healthyResult.body().lowStockAlert()).isFalse();
 
         // Exact boundary available == lowStockThreshold triggers INVENTORY_LOW_STOCK_ALERT
-        InventoryItemEntity atThreshold = new InventoryItemEntity(
+        var atThreshold = new InventoryItemEntity(
                 "inv-2", "SKU-BOUNDARY", 10, 3, 10, "WH-WEST", FIXED_NOW);
         when(inventoryRepository.findBySku("SKU-BOUNDARY")).thenReturn(Optional.of(atThreshold));
 
-        BranchResult<InventoryStatusResponse> alertResult = inventoryService.getInventoryStatus("SKU-BOUNDARY");
+        var alertResult = inventoryService.getInventoryStatus("SKU-BOUNDARY");
         assertThat(alertResult.branch()).isEqualTo(ExecutionBranch.INVENTORY_LOW_STOCK_ALERT);
         assertThat(alertResult.body().lowStockAlert()).isTrue();
     }
@@ -63,11 +60,11 @@ class InventoryServiceTest {
     @Test
     void reserveStockAllocatesScarceRemainderOrCapsFlashPoolAndFlushesOptimisticLockedEntity() {
         // Scarce item (available <= lowStockThreshold): allocates full remaining 4 units
-        InventoryItemEntity scarceItem = new InventoryItemEntity(
+        var scarceItem = new InventoryItemEntity(
                 "inv-scarce", "SKU-SCARCE", 4, 1, 10, "WH-EAST", FIXED_NOW.minusSeconds(60));
         when(inventoryRepository.findBySku("SKU-SCARCE")).thenReturn(Optional.of(scarceItem));
 
-        BranchResult<InventoryReserveResponse> scarcePartial = inventoryService.reserveStock(
+        var scarcePartial = inventoryService.reserveStock(
                 new InventoryReserveRequest("SKU-SCARCE", 6, true, "cust-0"));
 
         assertThat(scarcePartial.branch()).isEqualTo(ExecutionBranch.RESERVE_PARTIAL_ALLOWED);
@@ -77,11 +74,11 @@ class InventoryServiceTest {
         verify(inventoryRepository).saveAndFlush(scarceItem);
 
         // Flash-pool item (available > lowStockThreshold, requested > available): rations MAX_PARTIAL_RESERVATION_UNITS
-        InventoryItemEntity poolItem = new InventoryItemEntity(
+        var poolItem = new InventoryItemEntity(
                 "inv-pool", "SKU-POOL", 1_000, 0, 10, "WH-CENTRAL", FIXED_NOW.minusSeconds(60));
         when(inventoryRepository.findBySku("SKU-POOL")).thenReturn(Optional.of(poolItem));
 
-        BranchResult<InventoryReserveResponse> partial = inventoryService.reserveStock(
+        var partial = inventoryService.reserveStock(
                 new InventoryReserveRequest("SKU-POOL", 2_000, true, "cust-1"));
 
         assertThat(partial.branch()).isEqualTo(ExecutionBranch.RESERVE_PARTIAL_ALLOWED);
