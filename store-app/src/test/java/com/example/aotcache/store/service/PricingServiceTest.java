@@ -156,6 +156,24 @@ class PricingServiceTest {
     }
 
     @Test
+    void bulkTierOneDiscountAppliesEightPercentAcrossMultipleLinesMeetingTotalThreshold() {
+        var multiLineBulk = pricingService.calculateQuote(new PriceQuoteRequest(
+                "cust-bulk-multi",
+                STANDARD,
+                null,
+                List.of(
+                        new QuoteItemRequest("SKU-FIFTY", 2),
+                        new QuoteItemRequest("SKU-TWENTY", 3))));
+
+        assertThat(multiLineBulk.branch()).isEqualTo(QUOTE_BULK_DISCOUNT);
+        assertThat(multiLineBulk.body().subtotal()).isEqualByComparingTo("160.00");
+        assertThat(multiLineBulk.body().bulkDiscountTotal()).isEqualByComparingTo("12.80");
+        assertThat(multiLineBulk.body().shippingFee()).isEqualByComparingTo("0.00");
+        assertThat(multiLineBulk.body().taxAmount()).isEqualByComparingTo("11.78");
+        assertThat(multiLineBulk.body().grandTotal()).isEqualByComparingTo("158.98");
+    }
+
+    @Test
     void bulkTierTwoDiscountAppliesTwelvePercentAtTenUnitsAndTakesPrecedenceOverVipTier() {
         var bulkTen = pricingService.calculateQuote(new PriceQuoteRequest(
                 "cust-bulk-10",
