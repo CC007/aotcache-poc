@@ -1,11 +1,11 @@
 package com.example.aotcache.dbsetup;
 
-import com.example.aotcache.contract.CustomerTier;
-import com.example.aotcache.contract.OrderStatus;
-import com.example.aotcache.contract.ProductStatus;
+import com.example.aotcache.store.domain.CustomerTier;
 import com.example.aotcache.store.domain.OrderEntity;
 import com.example.aotcache.store.domain.OrderItemEntity;
+import com.example.aotcache.store.domain.OrderStatus;
 import com.example.aotcache.store.domain.OrderTotals;
+import com.example.aotcache.store.domain.ProductStatus;
 import com.example.aotcache.store.repository.InventoryRepository;
 import com.example.aotcache.store.repository.OrderRepository;
 import com.example.aotcache.store.repository.ProductRepository;

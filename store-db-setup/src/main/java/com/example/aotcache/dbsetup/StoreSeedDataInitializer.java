@@ -1,16 +1,16 @@
 package com.example.aotcache.dbsetup;
 
 import com.example.aotcache.contract.ContractJson;
-import com.example.aotcache.contract.CustomerTier;
 import com.example.aotcache.contract.OrderLineResponse;
 import com.example.aotcache.contract.OrderResponse;
-import com.example.aotcache.contract.OrderStatus;
-import com.example.aotcache.contract.ProductStatus;
+import com.example.aotcache.store.domain.CustomerTier;
 import com.example.aotcache.store.domain.InventoryItemEntity;
 import com.example.aotcache.store.domain.OrderEntity;
 import com.example.aotcache.store.domain.OrderItemEntity;
+import com.example.aotcache.store.domain.OrderStatus;
 import com.example.aotcache.store.domain.OrderTotals;
 import com.example.aotcache.store.domain.ProductEntity;
+import com.example.aotcache.store.domain.ProductStatus;
 import com.example.aotcache.store.domain.PromoCodeEntity;
 import com.example.aotcache.store.repository.InventoryRepository;
 import com.example.aotcache.store.repository.OrderRepository;
@@ -487,8 +487,8 @@ class StoreSeedDataInitializer implements ApplicationRunner {
                     idempotencyKey,
                     true,
                     customerId,
-                    tier,
-                    status,
+                    toWireCustomerTier(tier),
+                    toWireOrderStatus(status),
                     expedited,
                     loyaltyPoints,
                     responseLines,
@@ -523,6 +523,23 @@ class StoreSeedDataInitializer implements ApplicationRunner {
             orders.add(order);
         }
         return orders;
+    }
+
+    private static com.example.aotcache.contract.CustomerTier toWireCustomerTier(CustomerTier tier) {
+        return switch (tier) {
+            case STANDARD -> com.example.aotcache.contract.CustomerTier.STANDARD;
+            case VIP -> com.example.aotcache.contract.CustomerTier.VIP;
+            case PLATINUM -> com.example.aotcache.contract.CustomerTier.PLATINUM;
+        };
+    }
+
+    private static com.example.aotcache.contract.OrderStatus toWireOrderStatus(OrderStatus status) {
+        return switch (status) {
+            case CONFIRMED -> com.example.aotcache.contract.OrderStatus.CONFIRMED;
+            case EXPEDITED_VIP -> com.example.aotcache.contract.OrderStatus.EXPEDITED_VIP;
+            case REJECTED_OUT_OF_STOCK -> com.example.aotcache.contract.OrderStatus.REJECTED_OUT_OF_STOCK;
+            case CANCELLED -> com.example.aotcache.contract.OrderStatus.CANCELLED;
+        };
     }
 
     private static String serializeOrderReplayPayload(OrderResponse response) {
