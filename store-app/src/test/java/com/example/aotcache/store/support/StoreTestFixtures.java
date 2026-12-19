@@ -1,7 +1,7 @@
 package com.example.aotcache.store.support;
 
-import static com.example.aotcache.contract.ProductStatus.ACTIVE;
-import static com.example.aotcache.contract.ProductStatus.DISCONTINUED;
+import static com.example.aotcache.store.domain.ProductStatus.ACTIVE;
+import static com.example.aotcache.store.domain.ProductStatus.DISCONTINUED;
 import static java.util.Objects.requireNonNull;
 
 import com.example.aotcache.store.domain.InventoryItemEntity;
