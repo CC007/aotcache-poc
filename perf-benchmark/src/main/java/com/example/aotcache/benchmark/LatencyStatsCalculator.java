@@ -1,13 +1,12 @@
 package com.example.aotcache.benchmark;
 
-import com.fasterxml.jackson.annotation.JsonProperty;
+import static java.util.Objects.requireNonNull;
 
+import com.fasterxml.jackson.annotation.JsonProperty;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
-
-import static java.util.Objects.requireNonNull;
 
 /**
  * Computes nanosecond/millisecond latency percentiles, summary aggregates, and rolling moving-average curves.
@@ -51,9 +50,9 @@ public enum LatencyStatsCalculator {
         if (samples.isEmpty()) {
             return LatencySummaryStats.empty();
         }
-        long[] latencies = new long[samples.size()];
-        for (int i = 0; i < samples.size(); i++) {
-            RequestSample sample = requireNonNull(samples.get(i), "samples must not contain null elements");
+        var latencies = new long[samples.size()];
+        for (var i = 0; i < samples.size(); i++) {
+            var sample = requireNonNull(samples.get(i), "samples must not contain null elements");
             latencies[i] = sample.latencyNanos();
         }
         return calculateFromNanos(latencies);
@@ -65,23 +64,22 @@ public enum LatencyStatsCalculator {
             return LatencySummaryStats.empty();
         }
 
-        long[] sorted = Arrays.copyOf(rawLatenciesNanos, rawLatenciesNanos.length);
-        double totalNanos = 0.0;
-        for (long value : sorted) {
+        var sorted = Arrays.copyOf(rawLatenciesNanos, rawLatenciesNanos.length);
+        for (var value : sorted) {
             if (value < 0L) {
                 throw new IllegalArgumentException("Latency values must be >= 0, got: " + value);
             }
-            totalNanos += value;
         }
+        var totalNanos = Arrays.stream(sorted).asDoubleStream().sum();
         Arrays.sort(sorted);
 
-        long minNanos = sorted[0];
-        long maxNanos = sorted[sorted.length - 1];
-        double meanNanos = totalNanos / sorted.length;
-        long p50Nanos = nearestRankPercentile(sorted, 0.50);
-        long p90Nanos = nearestRankPercentile(sorted, 0.90);
-        long p95Nanos = nearestRankPercentile(sorted, 0.95);
-        long p99Nanos = nearestRankPercentile(sorted, 0.99);
+        var minNanos = sorted[0];
+        var maxNanos = sorted[sorted.length - 1];
+        var meanNanos = totalNanos / sorted.length;
+        var p50Nanos = nearestRankPercentile(sorted, 0.50);
+        var p90Nanos = nearestRankPercentile(sorted, 0.90);
+        var p95Nanos = nearestRankPercentile(sorted, 0.95);
+        var p99Nanos = nearestRankPercentile(sorted, 0.99);
 
         return new LatencySummaryStats(
                 sorted.length,
@@ -113,8 +111,8 @@ public enum LatencyStatsCalculator {
         if (!Double.isFinite(quantile) || quantile <= 0.0 || quantile > 1.0) {
             throw new IllegalArgumentException("quantile must be in (0.0, 1.0], got: " + quantile);
         }
-        int rank = (int) Math.ceil(quantile * sortedLatenciesNanos.length);
-        int index = Math.clamp(rank - 1, 0, sortedLatenciesNanos.length - 1);
+        var rank = (int) Math.ceil(quantile * sortedLatenciesNanos.length);
+        var index = Math.clamp(rank - 1, 0, sortedLatenciesNanos.length - 1);
         return sortedLatenciesNanos[index];
     }
 
@@ -131,19 +129,18 @@ public enum LatencyStatsCalculator {
             return List.of();
         }
 
-        List<Double> movingAverages = new ArrayList<>(latenciesNanos.length);
-        double windowSumNanos = 0.0;
-        for (int i = 0; i < latenciesNanos.length; i++) {
-            long value = latenciesNanos[i];
+        var prefixSums = new double[latenciesNanos.length + 1];
+        var movingAverages = new ArrayList<Double>(latenciesNanos.length);
+        for (var i = 0; i < latenciesNanos.length; i++) {
+            var value = latenciesNanos[i];
             if (value < 0L) {
                 throw new IllegalArgumentException("Latency values must be >= 0, got: " + value);
             }
-            windowSumNanos += value;
-            if (i >= windowSize) {
-                windowSumNanos -= latenciesNanos[i - windowSize];
-            }
-            int activeWindowCount = Math.min(i + 1, windowSize);
-            double avgMillis = (windowSumNanos / activeWindowCount) / NANOS_PER_MILLI;
+            prefixSums[i + 1] = prefixSums[i] + value;
+            var startIdx = Math.max(0, i + 1 - windowSize);
+            var windowSumNanos = prefixSums[i + 1] - prefixSums[startIdx];
+            var activeWindowCount = i + 1 - startIdx;
+            var avgMillis = (windowSumNanos / activeWindowCount) / NANOS_PER_MILLI;
             movingAverages.add(avgMillis);
         }
         return Collections.unmodifiableList(movingAverages);
@@ -157,13 +154,13 @@ public enum LatencyStatsCalculator {
         if (samples.isEmpty()) {
             return List.of();
         }
-        long[] latencies = new long[samples.size()];
-        for (int i = 0; i < samples.size(); i++) {
+        var latencies = new long[samples.size()];
+        for (var i = 0; i < samples.size(); i++) {
             latencies[i] = requireNonNull(samples.get(i), "sample").latencyNanos();
         }
-        List<Double> movingAverages = computeMovingAverageMillis(latencies, windowSize);
-        List<RequestSample> enriched = new ArrayList<>(samples.size());
-        for (int i = 0; i < samples.size(); i++) {
+        var movingAverages = computeMovingAverageMillis(latencies, windowSize);
+        var enriched = new ArrayList<RequestSample>(samples.size());
+        for (var i = 0; i < samples.size(); i++) {
             enriched.add(samples.get(i).withMovingAverageMillis(movingAverages.get(i)));
         }
         return Collections.unmodifiableList(enriched);
