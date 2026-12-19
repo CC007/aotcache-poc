@@ -63,26 +63,26 @@ public enum StoreTestFixtures {
         inventoryRepository.deleteAllInBatch();
         productRepository.deleteAllInBatch();
 
-        List<ProductEntity> products = new ArrayList<>();
-        List<InventoryItemEntity> inventoryItems = new ArrayList<>();
+        var products = new ArrayList<ProductEntity>();
+        var inventoryItems = new ArrayList<InventoryItemEntity>();
 
         // 1..30: Featured active catalog products (including SKU-HOT-001, SKU-HOT-002, SKU-0003, SKU-0004, SKU-0009)
-        for (int idx = 1; idx <= FEATURED_PRODUCT_COUNT; idx++) {
-            String sku = switch (idx) {
+        for (var idx = 1; idx <= FEATURED_PRODUCT_COUNT; idx++) {
+            var sku = switch (idx) {
                 case 1 -> SEED_ACTIVE_SKU;
                 case 2 -> SEED_SECONDARY_ACTIVE_SKU;
                 default -> String.format("SKU-%04d", idx);
             };
-            String category = idx <= 2 ? "ELECTRONICS" : CATEGORIES.get((idx - 1) % CATEGORIES.size());
-            BigDecimal unitPrice = switch (idx) {
+            var category = idx <= 2 ? "ELECTRONICS" : CATEGORIES.get((idx - 1) % CATEGORIES.size());
+            var unitPrice = switch (idx) {
                 case 1 -> new BigDecimal("79.99");
                 case 2 -> new BigDecimal("129.99");
                 case 3 -> new BigDecimal("49.99");
                 case 4 -> new BigDecimal("59.99");
                 default -> BigDecimal.valueOf(2_499L + (idx * 700L), 2);
             };
-            int popularityScore = 1_000 - (idx * 10);
-            Instant createdAt = SEED_TIMESTAMP.plusSeconds(idx * 60L);
+            var popularityScore = 1_000 - (idx * 10);
+            var createdAt = SEED_TIMESTAMP.plusSeconds(idx * 60L);
 
             products.add(new ProductEntity(
                     deterministicId("product:" + sku),
@@ -98,7 +98,7 @@ public enum StoreTestFixtures {
                     List.of(),
                     createdAt));
 
-            int available = idx <= 2 ? 100_000 : (500 + idx * 15);
+            var available = idx <= 2 ? 100_000 : (500 + idx * 15);
             inventoryItems.add(new InventoryItemEntity(
                     deterministicId("inventory:" + sku),
                     sku,
@@ -159,7 +159,7 @@ public enum StoreTestFixtures {
         productRepository.saveAllAndFlush(products);
         inventoryRepository.saveAllAndFlush(inventoryItems);
 
-        List<PromoCodeEntity> promos = List.of(
+        var promos = List.of(
                 new PromoCodeEntity(
                         deterministicId("promo:" + SEED_VALID_PROMO_CODE),
                         SEED_VALID_PROMO_CODE,
