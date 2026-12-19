@@ -1,7 +1,7 @@
 package com.example.aotcache.store.repository;
 
-import com.example.aotcache.contract.ProductStatus;
 import com.example.aotcache.store.domain.ProductEntity;
+import com.example.aotcache.store.domain.ProductStatus;
 import java.math.BigDecimal;
 import java.util.Collection;
 import java.util.List;

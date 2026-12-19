@@ -1,14 +1,14 @@
 package com.example.aotcache.store.repository;
 
-import com.example.aotcache.contract.CustomerTier;
-import com.example.aotcache.contract.OrderStatus;
-import com.example.aotcache.contract.ProductStatus;
 import com.example.aotcache.store.config.StorePersistenceConfig;
+import com.example.aotcache.store.domain.CustomerTier;
 import com.example.aotcache.store.domain.InventoryItemEntity;
 import com.example.aotcache.store.domain.OrderEntity;
 import com.example.aotcache.store.domain.OrderItemEntity;
+import com.example.aotcache.store.domain.OrderStatus;
 import com.example.aotcache.store.domain.OrderTotals;
 import com.example.aotcache.store.domain.ProductEntity;
+import com.example.aotcache.store.domain.ProductStatus;
 import com.example.aotcache.store.domain.PromoCodeEntity;
 import jakarta.persistence.Embeddable;
 import jakarta.persistence.EntityManager;
@@ -38,7 +38,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
         })
 class StoreJpaRepositoriesSliceTest {
 
-    @SpringBootConfiguration(proxyBeanMethods = false)
+    @SpringBootConfiguration
     @EnableAutoConfiguration
     @Import(StorePersistenceConfig.class)
     static class PersistenceSliceTestApplication {}

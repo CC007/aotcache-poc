@@ -10,7 +10,7 @@ import org.springframework.data.jpa.repository.config.EnableJpaRepositories;
  * Shared persistence configuration anchoring JPA {@code @EntityScan} and Spring Data
  * {@code @EnableJpaRepositories} on {@code :store-persistence}'s domain and repository packages.
  */
-@Configuration(proxyBeanMethods = false)
+@Configuration
 @EntityScan(basePackageClasses = ProductEntity.class)
 @EnableJpaRepositories(basePackageClasses = ProductRepository.class)
 public class StorePersistenceConfig {

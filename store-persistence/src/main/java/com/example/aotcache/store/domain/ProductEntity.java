@@ -1,6 +1,5 @@
 package com.example.aotcache.store.domain;
 
-import com.example.aotcache.contract.ProductStatus;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;

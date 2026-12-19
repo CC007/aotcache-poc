@@ -1,7 +1,5 @@
 package com.example.aotcache.store.domain;
 
-import com.example.aotcache.contract.CustomerTier;
-import com.example.aotcache.contract.OrderStatus;
 import jakarta.persistence.CascadeType;
 import jakarta.persistence.Column;
 import jakarta.persistence.Embedded;
