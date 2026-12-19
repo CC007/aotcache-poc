@@ -21,6 +21,13 @@ import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import static com.example.aotcache.dbsetup.StoreDbSetupTestSupport.DEFAULT_H2_PASSWORD;
+import static com.example.aotcache.dbsetup.StoreDbSetupTestSupport.DEFAULT_H2_USERNAME;
+import static com.example.aotcache.dbsetup.StoreDbSetupTestSupport.H2_DRIVER_CLASS_NAME;
+import static com.example.aotcache.dbsetup.StoreDbSetupTestSupport.SQLITE_DIALECT_CLASS_NAME;
+import static com.example.aotcache.dbsetup.StoreDbSetupTestSupport.SQLITE_DRIVER_CLASS_NAME;
+import static com.example.aotcache.dbsetup.StoreDbSetupTestSupport.h2JdbcUrl;
+import static com.example.aotcache.dbsetup.StoreDbSetupTestSupport.sqliteJdbcUrl;
 import static com.example.aotcache.dbsetup.StoreSeedDataInitializer.FEATURED_PRODUCT_COUNT;
 import static com.example.aotcache.dbsetup.StoreSeedDataInitializer.SEED_ACTIVE_SKU;
 import static com.example.aotcache.dbsetup.StoreSeedDataInitializer.SEED_DISCONTINUED_SKU;
@@ -40,18 +47,11 @@ import static com.example.aotcache.dbsetup.StoreSeedDataInitializer.skuForIndex;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+/**
+ * Dedicated CLI entry-point tests for {@link StoreDatabasePreparerMain#main(String[])}, verifying
+ * command-line property binding and clean release of JDBC connections and file locks on exit.
+ */
 class StoreDatabasePreparerMainTest {
-
-    static final String H2_DRIVER_CLASS_NAME = "org.h2.Driver";
-    static final String DEFAULT_H2_USERNAME = "sa";
-    static final String DEFAULT_H2_PASSWORD = "";
-    static final String SQLITE_DRIVER_CLASS_NAME = "org.sqlite.JDBC";
-    static final String SQLITE_DIALECT_CLASS_NAME = "org.hibernate.community.dialect.SQLiteDialect";
-
-    static String h2JdbcUrl(Path dbDir) {
-        var normalizedDir = dbDir.toAbsolutePath().normalize();
-        return "jdbc:h2:file:" + normalizedDir.resolve("retail") + ";AUTO_SERVER=FALSE";
-    }
 
     @Test
     void cliMainWipesStaleFilesSeedsH2ViaApplicationYmlDefaultsAndReleasesFileLocks(@TempDir Path tempDir)
@@ -112,7 +112,7 @@ class StoreDatabasePreparerMainTest {
 
         var sqliteFile = tempDir.resolve("cli-retail.sqlite");
         Files.writeString(sqliteFile, "INVALID_SQLITE_PLACEHOLDER", StandardCharsets.UTF_8);
-        var jdbcUrl = "jdbc:sqlite:" + sqliteFile.toAbsolutePath();
+        var jdbcUrl = sqliteJdbcUrl(sqliteFile);
 
         StoreDatabasePreparerMain.main(new String[] {
             "--store.db.dir=" + tempDir.toAbsolutePath(),
