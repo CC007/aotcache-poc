@@ -119,6 +119,12 @@ public class OrderService {
 
     @Transactional
     public BranchResult<OrderResponse> createOrder(CreateOrderRequest request, String rawIdempotencyKey) {
+        if (rawIdempotencyKey != null && rawIdempotencyKey.isBlank()) {
+            throw validationError(
+                    "INVALID_IDEMPOTENCY_KEY",
+                    "Idempotency-Key header must not be blank when provided",
+                    Map.of("field", "Idempotency-Key"));
+        }
         var idempotencyKey = normalizeOptional(rawIdempotencyKey);
         if (idempotencyKey != null && idempotencyKey.length() > MAX_IDEMPOTENCY_KEY_LENGTH) {
             throw validationError(
@@ -271,20 +277,14 @@ public class OrderService {
     }
 
     @Transactional(readOnly = true)
-    public Optional<BranchResult<OrderResponse>> findOrderById(String rawOrderId) {
+    public Optional<OrderResponse> findOrderById(String rawOrderId) {
         var orderId = normalizeOptional(rawOrderId);
         if (orderId == null) {
             return Optional.empty();
         }
 
         return orderRepository.findWithItemsById(orderId)
-                .map(order -> {
-                    var response = toOrderResponse(order, false);
-                    var branch = order.isExpedited()
-                            ? ORDER_CREATED_EXPEDITED_VIP
-                            : ORDER_CREATED_STANDARD;
-                    return BranchResult.of(branch, response);
-                });
+                .map(order -> toOrderResponse(order, false));
     }
 
     private ValidatedOrderInput validateOrderRequest(CreateOrderRequest request) {

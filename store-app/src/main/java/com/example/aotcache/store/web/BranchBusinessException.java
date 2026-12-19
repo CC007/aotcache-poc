@@ -27,23 +27,9 @@ public class BranchBusinessException extends RuntimeException {
             String errorCode,
             String message,
             Map<String, String> details) {
-        this(
-                branch,
-                HttpStatus.valueOf(requireNonNull(branch, "branch").expectedHttpStatus()),
-                errorCode,
-                message,
-                details);
-    }
-
-    public BranchBusinessException(
-            ExecutionBranch branch,
-            HttpStatus httpStatus,
-            String errorCode,
-            String message,
-            Map<String, String> details) {
         super(requireNonNull(message, "message"));
         this.branch = requireNonNull(branch, "branch");
-        this.httpStatus = requireNonNull(httpStatus, "httpStatus");
+        this.httpStatus = HttpStatus.valueOf(branch.expectedHttpStatus());
         this.errorCode = requireNonNull(errorCode, "errorCode");
         this.details = details == null ? Map.of() : Map.copyOf(details);
     }
