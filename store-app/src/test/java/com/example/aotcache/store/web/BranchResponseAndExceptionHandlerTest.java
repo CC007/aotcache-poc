@@ -15,6 +15,7 @@ import static com.example.aotcache.contract.ExecutionBranch.QUOTE_PROMO_REJECTED
 import static com.example.aotcache.contract.ExecutionBranch.RESERVE_OUT_OF_STOCK;
 import static com.example.aotcache.store.web.OrderController.ORDER_FOUND_BRANCH;
 import static com.example.aotcache.store.web.OrderController.ORDER_NOT_FOUND_BRANCH;
+import static java.util.Objects.requireNonNull;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.example.aotcache.contract.ExecutionBranch;
@@ -116,9 +117,9 @@ class BranchResponseAndExceptionHandlerTest {
         assertThat(orderError.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
         assertThat(orderError.getHeaders().getFirst(EXECUTION_BRANCH))
                 .isEqualTo(ORDER_VALIDATION_ERROR.headerValue());
-        assertThat(orderError.getBody()).isNotNull();
-        assertThat(orderError.getBody().branch()).isEqualTo(ORDER_VALIDATION_ERROR);
-        assertThat(orderError.getBody().path()).isEqualTo(ORDERS);
+        var orderErrorBody = requireNonNull(orderError.getBody());
+        assertThat(orderErrorBody.branch()).isEqualTo(ORDER_VALIDATION_ERROR);
+        assertThat(orderErrorBody.path()).isEqualTo(ORDERS);
 
         var invalidPayload = new OrderController.ValidatedOrderPayload(
                 "",
@@ -140,10 +141,10 @@ class BranchResponseAndExceptionHandlerTest {
         assertThat(manveResp.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
         assertThat(manveResp.getHeaders().getFirst(EXECUTION_BRANCH))
                 .isEqualTo(ORDER_VALIDATION_ERROR.headerValue());
-        assertThat(manveResp.getBody()).isNotNull();
-        assertThat(manveResp.getBody().errorCode()).isEqualTo("VALIDATION_ERROR");
-        assertThat(manveResp.getBody().branch()).isEqualTo(ORDER_VALIDATION_ERROR);
-        assertThat(manveResp.getBody().details()).containsKeys("customerId", "items");
+        var manveBody = requireNonNull(manveResp.getBody());
+        assertThat(manveBody.errorCode()).isEqualTo("VALIDATION_ERROR");
+        assertThat(manveBody.branch()).isEqualTo(ORDER_VALIDATION_ERROR);
+        assertThat(manveBody.details()).containsKeys("customerId", "items");
 
         var bindEx = new BindException(bindingResult);
         var bindResp = handler.handleBindAndMethodArgumentNotValid(bindEx, ordersRequest);
@@ -157,8 +158,8 @@ class BranchResponseAndExceptionHandlerTest {
                 catalogRequest);
         assertThat(catalogError.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
         assertThat(catalogError.getHeaders().getFirst(EXECUTION_BRANCH)).isNull();
-        assertThat(catalogError.getBody()).isNotNull();
-        assertThat(catalogError.getBody().branch()).isNull();
+        var catalogErrorBody = requireNonNull(catalogError.getBody());
+        assertThat(catalogErrorBody.branch()).isNull();
     }
 
     @Test
@@ -171,8 +172,8 @@ class BranchResponseAndExceptionHandlerTest {
         assertThat(productMiss.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
         assertThat(productMiss.getHeaders().getFirst(EXECUTION_BRANCH))
                 .isEqualTo(PRODUCT_NOT_FOUND.headerValue());
-        assertThat(productMiss.getBody()).isNotNull();
-        assertThat(productMiss.getBody().branch()).isEqualTo(PRODUCT_NOT_FOUND);
+        var productMissBody = requireNonNull(productMiss.getBody());
+        assertThat(productMissBody.branch()).isEqualTo(PRODUCT_NOT_FOUND);
 
         var orderMissRequest = new MockHttpServletRequest("GET", "/api/orders/");
         var orderMiss = handler.handleNoResourceFound(
@@ -182,9 +183,9 @@ class BranchResponseAndExceptionHandlerTest {
         assertThat(orderMiss.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
         assertThat(orderMiss.getHeaders().getFirst(EXECUTION_BRANCH))
                 .isEqualTo(ORDER_NOT_FOUND_BRANCH);
-        assertThat(orderMiss.getBody()).isNotNull();
-        assertThat(orderMiss.getBody().errorCode()).isEqualTo(ORDER_NOT_FOUND_BRANCH);
-        assertThat(orderMiss.getBody().branch()).isNull();
+        var orderMissBody = requireNonNull(orderMiss.getBody());
+        assertThat(orderMissBody.errorCode()).isEqualTo(ORDER_NOT_FOUND_BRANCH);
+        assertThat(orderMissBody.branch()).isNull();
     }
 
     private void assertBranchExceptionResponse(
@@ -203,8 +204,7 @@ class BranchResponseAndExceptionHandlerTest {
         assertThat(response.getHeaders().getFirst(EXECUTION_BRANCH))
                 .isEqualTo(branch.headerValue());
 
-        var body = response.getBody();
-        assertThat(body).isNotNull();
+        var body = requireNonNull(response.getBody());
         assertThat(body.errorCode()).isEqualTo(errorCode);
         assertThat(body.message()).isEqualTo(message);
         assertThat(body.status()).isEqualTo(expectedStatus.value());
