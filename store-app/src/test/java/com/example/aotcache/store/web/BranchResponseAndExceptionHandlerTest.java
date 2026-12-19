@@ -123,7 +123,7 @@ class BranchResponseAndExceptionHandlerTest {
     }
 
     @Test
-    void badRequestAndBindingExceptionsOnOrdersEndpointEmitOrderValidationErrorBranch() throws Exception {
+    void badRequestExceptionOnOrdersEndpointEmitsOrderValidationErrorBranch() {
         var ordersRequest = new MockHttpServletRequest("POST", ORDERS);
 
         var orderError = handler.handleBadRequestException(
@@ -136,7 +136,11 @@ class BranchResponseAndExceptionHandlerTest {
         assertThat(orderError.getBody()).isNotNull();
         assertThat(orderError.getBody().branch()).isEqualTo(ORDER_VALIDATION_ERROR);
         assertThat(orderError.getBody().path()).isEqualTo(ORDERS);
+    }
 
+    @Test
+    void methodArgumentNotValidAndBindExceptionsOnOrdersEndpointEmitOrderValidationErrorBranch() throws Exception {
+        var ordersRequest = new MockHttpServletRequest("POST", ORDERS);
         var invalidPayload = new OrderController.ValidatedOrderPayload(
                 "",
                 null,

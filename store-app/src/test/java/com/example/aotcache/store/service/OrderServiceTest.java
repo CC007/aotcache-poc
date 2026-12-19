@@ -23,6 +23,8 @@ import static org.mockito.Mockito.when;
 import com.example.aotcache.contract.ContractJson;
 import com.example.aotcache.contract.CreateOrderRequest;
 import com.example.aotcache.contract.OrderItemRequest;
+import com.example.aotcache.contract.OrderLineResponse;
+import com.example.aotcache.contract.OrderResponse;
 import com.example.aotcache.store.domain.InventoryItemEntity;
 import com.example.aotcache.store.domain.OrderEntity;
 import com.example.aotcache.store.domain.OrderItemEntity;
@@ -158,7 +160,71 @@ class OrderServiceTest {
     }
 
     @Test
-    void idempotentReplayReturnsMappedOrderWithoutTouchingInventory() {
+    void idempotentReplayDeserializesCachedJsonSnapshotWithoutMutatingInventory() throws Exception {
+        var snapshot = new OrderResponse(
+                "ORD-CACHED-1",
+                "idem-cached-1",
+                false,
+                "cust-std-1",
+                STANDARD,
+                CONFIRMED,
+                false,
+                50,
+                List.of(new OrderLineResponse(
+                        "SKU-FIFTY",
+                        "Precision Mouse",
+                        1,
+                        new BigDecimal("50.00"),
+                        new BigDecimal("50.00"))),
+                new BigDecimal("50.00"),
+                new BigDecimal("0.00"),
+                new BigDecimal("7.99"),
+                new BigDecimal("4.00"),
+                new BigDecimal("61.99"),
+                FIXED_NOW.minusSeconds(120));
+        var cachedJson = ContractJson.mapper().writeValueAsString(snapshot);
+
+        var persisted = new OrderEntity(
+                "ORD-CACHED-1",
+                "cust-std-1",
+                com.example.aotcache.store.domain.CustomerTier.STANDARD,
+                com.example.aotcache.store.domain.OrderStatus.CONFIRMED,
+                false,
+                "idem-cached-1",
+                null,
+                new OrderTotals(
+                        new BigDecimal("50.00"),
+                        new BigDecimal("0.00"),
+                        new BigDecimal("4.00"),
+                        new BigDecimal("7.99"),
+                        new BigDecimal("61.99")),
+                50,
+                cachedJson,
+                FIXED_NOW.minusSeconds(120));
+
+        when(orderRepository.findByIdempotencyKey("idem-cached-1")).thenReturn(Optional.of(persisted));
+
+        var replay = orderService.createOrder(
+                new CreateOrderRequest(
+                        "cust-std-1",
+                        STANDARD,
+                        null,
+                        "tok_visa_valid_1234",
+                        false,
+                        List.of(new OrderItemRequest("SKU-FIFTY", 1))),
+                "idem-cached-1");
+
+        assertThat(replay.branch()).isEqualTo(ORDER_IDEMPOTENT_REPLAY);
+        assertThat(replay.body().orderId()).isEqualTo("ORD-CACHED-1");
+        assertThat(replay.body().idempotentReplay()).isTrue();
+        assertThat(replay.body().grandTotal()).isEqualByComparingTo("61.99");
+        assertThat(fiftyDollarInventory.getAvailableQuantity()).isEqualTo(25);
+        verify(inventoryRepository, never()).saveAndFlush(any());
+        verify(orderRepository, never()).saveAndFlush(any());
+    }
+
+    @Test
+    void idempotentReplayFallsBackToEntityMappingWhenCachedJsonSnapshotIsAbsent() {
         var persisted = new OrderEntity(
                 "ORD-EXISTING-1",
                 "cust-std-1",
@@ -199,20 +265,8 @@ class OrderServiceTest {
         assertThat(replay.branch()).isEqualTo(ORDER_IDEMPOTENT_REPLAY);
         assertThat(replay.body().orderId()).isEqualTo("ORD-EXISTING-1");
         assertThat(replay.body().idempotentReplay()).isTrue();
-        assertThat(orderService.findIdempotentReplay("idem-existing-1"))
-                .hasValueSatisfying(cached -> {
-                    assertThat(cached.orderId()).isEqualTo("ORD-EXISTING-1");
-                    assertThat(cached.idempotentReplay()).isTrue();
-                });
         verify(inventoryRepository, never()).saveAndFlush(any());
         verify(orderRepository, never()).saveAndFlush(any());
-    }
-
-    @Test
-    void findIdempotentReplayReturnsEmptyForMissingBlankOrOversizedKeys() {
-        assertThat(orderService.findIdempotentReplay(null)).isEmpty();
-        assertThat(orderService.findIdempotentReplay("   ")).isEmpty();
-        assertThat(orderService.findIdempotentReplay("k".repeat(129))).isEmpty();
     }
 
     @Test
@@ -252,6 +306,25 @@ class OrderServiceTest {
                 .isInstanceOfSatisfying(BranchBusinessException.class, ex -> {
                     assertThat(ex.getBranch()).isEqualTo(ORDER_VALIDATION_ERROR);
                     assertThat(ex.getErrorCode()).isEqualTo("INVALID_PAYMENT_TOKEN");
+                });
+    }
+
+    @Test
+    void createOrderRejectsUnknownSkuWithOrderValidationError() {
+        when(productRepository.findBySkuIn(List.of("SKU-UNKNOWN"))).thenReturn(List.of());
+
+        assertThatThrownBy(() -> orderService.createOrder(
+                new CreateOrderRequest(
+                        "cust-1",
+                        STANDARD,
+                        null,
+                        "tok_live_valid_1",
+                        false,
+                        List.of(new OrderItemRequest("SKU-UNKNOWN", 1))),
+                null))
+                .isInstanceOfSatisfying(BranchBusinessException.class, ex -> {
+                    assertThat(ex.getBranch()).isEqualTo(ORDER_VALIDATION_ERROR);
+                    assertThat(ex.getErrorCode()).isEqualTo("INVALID_SKU");
                 });
     }
 
@@ -334,11 +407,33 @@ class OrderServiceTest {
     }
 
     @Test
-    void findOrderByIdMapsPersistedOrderOrReturnsEmptyWhenMissing() {
+    void createOrderRejectsOversizedIdempotencyKeyWithOrderValidationError() {
+        assertThatThrownBy(() -> orderService.createOrder(
+                new CreateOrderRequest(
+                        "cust-1",
+                        STANDARD,
+                        null,
+                        "tok_live_valid_1",
+                        false,
+                        List.of(new OrderItemRequest("SKU-FIFTY", 1))),
+                "k".repeat(129)))
+                .isInstanceOfSatisfying(BranchBusinessException.class, ex -> {
+                    assertThat(ex.getBranch()).isEqualTo(ORDER_VALIDATION_ERROR);
+                    assertThat(ex.getErrorCode()).isEqualTo("INVALID_IDEMPOTENCY_KEY");
+                });
+    }
+
+    @Test
+    void findOrderByIdReturnsEmptyForMissingOrBlankOrderId() {
         when(orderRepository.findWithItemsById("ORD-MISSING")).thenReturn(Optional.empty());
+
         assertThat(orderService.findOrderById("ORD-MISSING")).isEmpty();
         assertThat(orderService.findOrderById("   ")).isEmpty();
+        assertThat(orderService.findOrderById(null)).isEmpty();
+    }
 
+    @Test
+    void findOrderByIdMapsPersistedOrderEntityToResponse() {
         var foundEntity = new OrderEntity(
                 "ORD-FOUND-1",
                 "cust-1",
@@ -366,6 +461,7 @@ class OrderServiceTest {
         when(orderRepository.findWithItemsById("ORD-FOUND-1")).thenReturn(Optional.of(foundEntity));
 
         var foundResult = orderService.findOrderById("ORD-FOUND-1");
+
         assertThat(foundResult).isPresent();
         assertThat(foundResult.orElseThrow().orderId()).isEqualTo("ORD-FOUND-1");
         assertThat(foundResult.orElseThrow().customerTier()).isEqualTo(VIP);
