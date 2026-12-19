@@ -9,6 +9,7 @@ import static com.example.aotcache.contract.ExecutionBranch.RESERVE_PARTIAL_ALLO
 import static com.example.aotcache.contract.ReservationStatus.RESERVED_FULL;
 import static com.example.aotcache.contract.ReservationStatus.RESERVED_PARTIAL;
 import static java.util.Objects.requireNonNull;
+import static java.util.function.Predicate.not;
 
 import com.example.aotcache.contract.InventoryReserveRequest;
 import com.example.aotcache.contract.InventoryReserveResponse;
@@ -21,8 +22,8 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -40,11 +41,6 @@ public class InventoryService {
     private final InventoryRepository inventoryRepository;
     private final Clock clock;
 
-    @Autowired
-    public InventoryService(InventoryRepository inventoryRepository) {
-        this(inventoryRepository, Clock.systemUTC());
-    }
-
     public InventoryService(InventoryRepository inventoryRepository, Clock clock) {
         this.inventoryRepository = requireNonNull(inventoryRepository, "inventoryRepository");
         this.clock = requireNonNull(clock, "clock");
@@ -52,10 +48,7 @@ public class InventoryService {
 
     @Transactional(readOnly = true)
     public BranchResult<InventoryStatusResponse> getInventoryStatus(String rawSku) {
-        var sku = normalizeOptional(rawSku);
-        if (sku == null) {
-            throw productNotFound("");
-        }
+        var sku = normalizeOptional(rawSku).orElseThrow(() -> productNotFound(""));
 
         var item = inventoryRepository.findBySku(sku)
                 .orElseThrow(() -> productNotFound(sku));
@@ -80,10 +73,8 @@ public class InventoryService {
         if (request == null) {
             throw new IllegalArgumentException("Inventory reservation request payload must not be null");
         }
-        var sku = normalizeOptional(request.sku());
-        if (sku == null) {
-            throw new IllegalArgumentException("Inventory reservation SKU must not be blank");
-        }
+        var sku = normalizeOptional(request.sku()).orElseThrow(
+                () -> new IllegalArgumentException("Inventory reservation SKU must not be blank"));
         if (request.requestedQuantity() <= 0) {
             throw new IllegalArgumentException("requestedQuantity must be positive");
         }
@@ -147,11 +138,9 @@ public class InventoryService {
                 Map.of("sku", sku));
     }
 
-    private static String normalizeOptional(String value) {
-        if (value == null) {
-            return null;
-        }
-        var trimmed = value.trim();
-        return trimmed.isEmpty() ? null : trimmed;
+    private static Optional<String> normalizeOptional(String value) {
+        return Optional.ofNullable(value)
+                .map(String::trim)
+                .filter(not(String::isEmpty));
     }
 }
