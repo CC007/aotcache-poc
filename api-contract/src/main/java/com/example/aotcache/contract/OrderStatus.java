@@ -1,8 +1,8 @@
 package com.example.aotcache.contract;
 
 import com.fasterxml.jackson.annotation.JsonCreator;
-
 import java.util.Locale;
+import org.jspecify.annotations.Nullable;
 
 /**
  * Persisted order lifecycle status.
@@ -15,7 +15,7 @@ public enum OrderStatus {
     CANCELLED;
 
     @JsonCreator
-    public static OrderStatus fromString(String value) {
+    public static OrderStatus fromString(@Nullable String value) {
         if (value == null || value.isBlank()) {
             throw new IllegalArgumentException("OrderStatus must not be null or blank");
         }

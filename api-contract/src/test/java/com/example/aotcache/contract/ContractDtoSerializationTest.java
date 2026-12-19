@@ -1,15 +1,14 @@
 package com.example.aotcache.contract;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
-import org.junit.jupiter.api.Test;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
-
-import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import org.junit.jupiter.api.Test;
 
 class ContractDtoSerializationTest {
 
@@ -17,7 +16,7 @@ class ContractDtoSerializationTest {
 
     @Test
     void roundTripsCatalogDtosIncludingDiscontinuedReplacements() throws Exception {
-        ProductSummaryResponse summary = new ProductSummaryResponse(
+        var summary = new ProductSummaryResponse(
                 "SKU-HOT-001",
                 "Ultra Mechanical Keyboard",
                 "PERIPHERALS",
@@ -27,7 +26,7 @@ class ContractDtoSerializationTest {
                 98,
                 42
         );
-        CatalogPageResponse catalogPage = new CatalogPageResponse(
+        var catalogPage = new CatalogPageResponse(
                 List.of(summary),
                 1L,
                 "PERIPHERALS",
@@ -37,11 +36,11 @@ class ContractDtoSerializationTest {
                 false
         );
 
-        String catalogJson = mapper.writeValueAsString(catalogPage);
-        CatalogPageResponse deserializedPage = mapper.readValue(catalogJson, CatalogPageResponse.class);
+        var catalogJson = mapper.writeValueAsString(catalogPage);
+        var deserializedPage = mapper.readValue(catalogJson, CatalogPageResponse.class);
         assertThat(deserializedPage).isEqualTo(catalogPage);
 
-        ProductDetailResponse discontinuedDetail = new ProductDetailResponse(
+        var discontinuedDetail = new ProductDetailResponse(
                 "SKU-OLD-009",
                 "Legacy Dock Gen1",
                 "Discontinued USB-C dock",
@@ -54,26 +53,26 @@ class ContractDtoSerializationTest {
                 false,
                 List.of("SKU-DOCK-010", "SKU-DOCK-011")
         );
-        String detailJson = mapper.writeValueAsString(discontinuedDetail);
-        ProductDetailResponse deserializedDetail = mapper.readValue(detailJson, ProductDetailResponse.class);
+        var detailJson = mapper.writeValueAsString(discontinuedDetail);
+        var deserializedDetail = mapper.readValue(detailJson, ProductDetailResponse.class);
         assertThat(deserializedDetail).isEqualTo(discontinuedDetail);
         assertThat(deserializedDetail.replacementSkus()).containsExactly("SKU-DOCK-010", "SKU-DOCK-011");
     }
 
     @Test
     void roundTripsPricingQuoteDtosWithExactBigDecimalAndInstantPrecision() throws Exception {
-        QuoteItemRequest quoteItem = new QuoteItemRequest("SKU-HOT-001", 6);
-        PriceQuoteRequest priceQuoteRequest = new PriceQuoteRequest(
+        var quoteItem = new QuoteItemRequest("SKU-HOT-001", 6);
+        var priceQuoteRequest = new PriceQuoteRequest(
                 "cust-vip-42",
                 CustomerTier.VIP,
                 "FLASH10",
                 List.of(quoteItem)
         );
-        String priceReqJson = mapper.writeValueAsString(priceQuoteRequest);
+        var priceReqJson = mapper.writeValueAsString(priceQuoteRequest);
         assertThat(mapper.readValue(priceReqJson, PriceQuoteRequest.class)).isEqualTo(priceQuoteRequest);
-        assertThat(priceQuoteRequest.customerTier().isVipOrHigher()).isTrue();
+        assertThat(java.util.Objects.requireNonNull(priceQuoteRequest.customerTier()).isVipOrHigher()).isTrue();
 
-        QuoteLineBreakdown lineBreakdown = new QuoteLineBreakdown(
+        var lineBreakdown = new QuoteLineBreakdown(
                 "SKU-HOT-001",
                 "Ultra Mechanical Keyboard",
                 6,
@@ -83,7 +82,7 @@ class ContractDtoSerializationTest {
                 new BigDecimal("855.00")
         );
 
-        PriceQuoteResponse priceQuoteResponse = new PriceQuoteResponse(
+        var priceQuoteResponse = new PriceQuoteResponse(
                 "cust-vip-42",
                 CustomerTier.VIP,
                 "FLASH10",
@@ -99,16 +98,16 @@ class ContractDtoSerializationTest {
                 "USD",
                 Instant.parse("2026-06-12T10:15:30.123456789Z")
         );
-        String priceRespJson = mapper.writeValueAsString(priceQuoteResponse);
+        var priceRespJson = mapper.writeValueAsString(priceQuoteResponse);
         assertThat(priceRespJson).contains("2026-06-12T10:15:30.123456789Z");
-        PriceQuoteResponse roundTrippedPriceResp = mapper.readValue(priceRespJson, PriceQuoteResponse.class);
+        var roundTrippedPriceResp = mapper.readValue(priceRespJson, PriceQuoteResponse.class);
         assertThat(roundTrippedPriceResp).isEqualTo(priceQuoteResponse);
         assertThat(roundTrippedPriceResp.grandTotal()).isEqualByComparingTo("789.50");
     }
 
     @Test
     void roundTripsInventoryStatusAndReserveDtos() throws Exception {
-        InventoryStatusResponse status = new InventoryStatusResponse(
+        var status = new InventoryStatusResponse(
                 "SKU-FLASH-77",
                 4,
                 11,
@@ -119,7 +118,7 @@ class ContractDtoSerializationTest {
         assertThat(mapper.readValue(mapper.writeValueAsString(status), InventoryStatusResponse.class))
                 .isEqualTo(status);
 
-        InventoryReserveRequest reserveRequest = new InventoryReserveRequest(
+        var reserveRequest = new InventoryReserveRequest(
                 "SKU-FLASH-77",
                 6,
                 true,
@@ -128,7 +127,7 @@ class ContractDtoSerializationTest {
         assertThat(mapper.readValue(mapper.writeValueAsString(reserveRequest), InventoryReserveRequest.class))
                 .isEqualTo(reserveRequest);
 
-        InventoryReserveResponse reserveResponse = new InventoryReserveResponse(
+        var reserveResponse = new InventoryReserveResponse(
                 "resv-9001",
                 "SKU-FLASH-77",
                 6,
@@ -143,8 +142,8 @@ class ContractDtoSerializationTest {
 
     @Test
     void roundTripsOrderCreateAndDetailDtos() throws Exception {
-        OrderItemRequest item = new OrderItemRequest("SKU-HOT-001", 2);
-        CreateOrderRequest createOrderRequest = new CreateOrderRequest(
+        var item = new OrderItemRequest("SKU-HOT-001", 2);
+        var createOrderRequest = new CreateOrderRequest(
                 "cust-plat-7",
                 CustomerTier.PLATINUM,
                 "SUMMER20",
@@ -155,7 +154,7 @@ class ContractDtoSerializationTest {
         assertThat(mapper.readValue(mapper.writeValueAsString(createOrderRequest), CreateOrderRequest.class))
                 .isEqualTo(createOrderRequest);
 
-        OrderResponse orderResponse = new OrderResponse(
+        var orderResponse = new OrderResponse(
                 "ord-2026-0001",
                 "idem-abc-123",
                 false,
@@ -184,7 +183,7 @@ class ContractDtoSerializationTest {
 
     @Test
     void roundTripsApiErrorAndHealthMetadataDtosAndHandlesNullCollections() throws Exception {
-        ApiErrorResponse errorResponse = new ApiErrorResponse(
+        var errorResponse = new ApiErrorResponse(
                 "PROMO_EXPIRED",
                 "Promo code EXPIRED99 is no longer active",
                 422,
@@ -201,7 +200,7 @@ class ContractDtoSerializationTest {
         assertThatThrownBy(() -> mapper.readValue("\"UNKNOWN_BRANCH\"", ExecutionBranch.class))
                 .isInstanceOf(Exception.class);
 
-        HealthMetadataResponse health = new HealthMetadataResponse(
+        var health = new HealthMetadataResponse(
                 "UP",
                 1_781_260_000_000L,
                 987_654_321_000L,
@@ -212,12 +211,12 @@ class ContractDtoSerializationTest {
                 true,
                 List.of("-XX:AOTCache=/workspace/integration-tests/build/aot/store-app.aot")
         );
-        String healthJson = mapper.writeValueAsString(health);
+        var healthJson = mapper.writeValueAsString(health);
         assertThat(healthJson).doesNotContain("databaseEngine", "databaseFilePath");
         assertThat(healthJson).contains("databaseUrl", "databaseDriver");
         assertThat(mapper.readValue(healthJson, HealthMetadataResponse.class)).isEqualTo(health);
 
-        HealthMetadataResponse healthWithoutDb = new HealthMetadataResponse(
+        var healthWithoutDb = new HealthMetadataResponse(
                 "UP",
                 1_781_260_000_000L,
                 987_654_321_000L,
@@ -228,7 +227,7 @@ class ContractDtoSerializationTest {
                 false,
                 null
         );
-        String healthWithoutDbJson = mapper.writeValueAsString(healthWithoutDb);
+        var healthWithoutDbJson = mapper.writeValueAsString(healthWithoutDb);
         assertThat(healthWithoutDbJson).doesNotContain("databaseUrl", "databaseDriver");
         assertThat(mapper.readValue(healthWithoutDbJson, HealthMetadataResponse.class)).isEqualTo(healthWithoutDb);
 

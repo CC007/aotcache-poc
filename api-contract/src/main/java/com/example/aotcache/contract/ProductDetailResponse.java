@@ -2,9 +2,9 @@ package com.example.aotcache.contract;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
-
 import java.math.BigDecimal;
 import java.util.List;
+import org.jspecify.annotations.Nullable;
 
 /**
  * Detailed product representation for {@code GET /api/products/{sku}}, including replacement
@@ -22,9 +22,15 @@ public record ProductDetailResponse(
         @JsonProperty("popularityScore") int popularityScore,
         @JsonProperty("availableStock") int availableStock,
         @JsonProperty("lowStock") boolean lowStock,
-        @JsonProperty("replacementSkus") List<String> replacementSkus
+        @JsonProperty("replacementSkus") @Nullable List<String> replacementSkus
 ) {
+    @SuppressWarnings("Var")
     public ProductDetailResponse {
         replacementSkus = replacementSkus == null ? List.of() : List.copyOf(replacementSkus);
+    }
+
+    @Override
+    public List<String> replacementSkus() {
+        return replacementSkus == null ? List.of() : replacementSkus;
     }
 }
