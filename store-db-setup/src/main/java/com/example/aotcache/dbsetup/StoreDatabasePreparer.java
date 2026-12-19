@@ -5,7 +5,6 @@ import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Comparator;
-import java.util.stream.Stream;
 
 import static java.util.Objects.requireNonNull;
 import static java.util.function.Predicate.not;
@@ -13,8 +12,8 @@ import static java.util.function.Predicate.not;
 /**
  * Programmatic facade and canonical fixture constants for pre-startup store database preparation.
  *
- * <p>Executes outside {@code :store-app} by delegating to {@link StoreDatabasePreparerMain}, a
- * non-web Spring Boot application scanning {@code :store-persistence}'s {@code @Entity} and
+ * <p>Executes outside {@code :store-app} by bootstrapping the non-web Spring Boot application
+ * {@link StoreDatabasePreparerMain}, scanning {@code :store-persistence}'s {@code @Entity} and
  * {@code @Repository} definitions with {@code spring.jpa.hibernate.ddl-auto=create}. This avoids
  * duplicating SQL DDL or raw JDBC insert statements while keeping {@code :store-app} and
  * {@code :store-db-setup} completely decoupled from one another.
@@ -46,10 +45,9 @@ public enum StoreDatabasePreparer {
      */
     public static void prepare(Path dbDir) {
         requireNonNull(dbDir, "dbDir");
-        Path normalizedDir = dbDir.toAbsolutePath().normalize();
-        StoreDatabasePreparerMain.main(new String[] {
-            "--store.db.dir=" + normalizedDir
-        });
+        var normalizedDir = dbDir.toAbsolutePath().normalize();
+        StoreDatabasePreparerMain.runAndClose(
+                "--store.db.dir=" + normalizedDir);
     }
 
     /**
@@ -60,14 +58,13 @@ public enum StoreDatabasePreparer {
      */
     public static void prepare(StoreDatabaseConfig config) {
         requireNonNull(config, "config");
-        StoreDatabasePreparerMain.main(new String[] {
-            "--store.db.dir=" + config.dbDir(),
-            "--spring.datasource.url=" + config.jdbcUrl(),
-            "--spring.datasource.driver-class-name=" + config.driverClassName(),
-            "--spring.datasource.username=" + config.username(),
-            "--spring.datasource.password=" + config.password(),
-            "--spring.jpa.database-platform=" + config.hibernateDialectClassName()
-        });
+        StoreDatabasePreparerMain.runAndClose(
+                "--store.db.dir=" + config.dbDir(),
+                "--spring.datasource.url=" + config.jdbcUrl(),
+                "--spring.datasource.driver-class-name=" + config.driverClassName(),
+                "--spring.datasource.username=" + config.username(),
+                "--spring.datasource.password=" + config.password(),
+                "--spring.jpa.database-platform=" + config.hibernateDialectClassName());
     }
 
     /**
@@ -76,10 +73,10 @@ public enum StoreDatabasePreparer {
      */
     public static void cleanDatabaseDirectory(Path dbDir) {
         requireNonNull(dbDir, "dbDir");
-        Path normalizedDir = dbDir.toAbsolutePath().normalize();
+        var normalizedDir = dbDir.toAbsolutePath().normalize();
         try {
             if (Files.exists(normalizedDir)) {
-                try (Stream<Path> walk = Files.walk(normalizedDir)) {
+                try (var walk = Files.walk(normalizedDir)) {
                     walk.sorted(Comparator.reverseOrder())
                             .filter(not(normalizedDir::equals))
                             .forEach(StoreDatabasePreparer::deleteOrFail);

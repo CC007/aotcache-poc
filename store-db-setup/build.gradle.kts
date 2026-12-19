@@ -1,7 +1,11 @@
+import org.gradle.jvm.tasks.Jar
+import org.springframework.boot.gradle.tasks.bundling.BootJar
+import org.springframework.boot.gradle.tasks.run.BootRun
+
 plugins {
-    application
     `java-library`
     id("aotcache.java-conventions")
+    alias(libs.plugins.spring.boot)
 }
 
 dependencies {
@@ -19,18 +23,18 @@ dependencies {
     testImplementation(libs.spring.boot.starter.test)
 }
 
-application {
-    mainClass = "com.example.aotcache.dbsetup.StoreDatabasePreparerMain"
+tasks.named<BootJar>("bootJar") {
+    enabled = false
+}
+
+tasks.named<Jar>("jar") {
+    archiveClassifier = ""
 }
 
 val defaultStoreDbDir = rootProject.layout.buildDirectory.dir("data/store-db")
 
-tasks.register<JavaExec>("prepareStoreDb") {
-    group = "application"
+tasks.named<BootRun>("bootRun") {
     description = "Wipes and deterministically seeds the file-backed store database prior to running store-app."
-    classpath = sourceSets.main.get().runtimeClasspath
-    mainClass = application.mainClass
-    javaLauncher = javaToolchains.launcherFor(java.toolchain)
     argumentProviders.add(CommandLineArgumentProvider {
         listOf("--store.db.dir=${defaultStoreDbDir.get().asFile.absolutePath}")
     })

@@ -5,7 +5,7 @@ plugins {
 tasks.register("prepareStoreDb") {
     group = "application"
     description = "Wipes and deterministically seeds the file-backed store database prior to running store-app."
-    dependsOn(":store-db-setup:prepareStoreDb")
+    dependsOn(":store-db-setup:bootRun")
 }
 
 tasks.register("perfTest") {

@@ -10,7 +10,6 @@ import org.springframework.beans.factory.config.BeanPostProcessor;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.boot.autoconfigure.domain.EntityScan;
-import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.context.annotation.Bean;
 import org.springframework.data.jpa.repository.config.EnableJpaRepositories;
 
@@ -26,9 +25,13 @@ import org.springframework.data.jpa.repository.config.EnableJpaRepositories;
 public class StoreDatabasePreparerMain {
 
     public static void main(String[] args) {
-        SpringApplication app = new SpringApplication(StoreDatabasePreparerMain.class);
+        runAndClose(args);
+    }
+
+    static void runAndClose(String... args) {
+        var app = new SpringApplication(StoreDatabasePreparerMain.class);
         app.setRegisterShutdownHook(false);
-        try (ConfigurableApplicationContext ignored = app.run(args)) {
+        try (var ignored = app.run(args)) {
             // StoreSeedDataInitializer runs during context startup; closing the context shuts down
             // EntityManagerFactory and HikariDataSource cleanly.
         }
@@ -48,7 +51,7 @@ public class StoreDatabasePreparerMain {
                     StoreDatabasePreparer.cleanDatabaseDirectory(Path.of(dbDir));
                 }
                 if (bean instanceof HikariConfig hikariConfig && jdbcUrl.startsWith("jdbc:sqlite:")) {
-                    String initSql = hikariConfig.getConnectionInitSql();
+                    var initSql = hikariConfig.getConnectionInitSql();
                     if (initSql == null || initSql.isBlank()) {
                         hikariConfig.setConnectionInitSql("PRAGMA foreign_keys = ON");
                     }
