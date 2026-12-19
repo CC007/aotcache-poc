@@ -24,6 +24,7 @@ import java.util.List;
 import java.util.Map;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -34,8 +35,10 @@ import org.springframework.web.bind.annotation.RestController;
 /**
  * REST endpoints for the Orders domain ({@code POST /api/orders} across 5 checkout branches
  * and {@code GET /api/orders/{orderId}} across {@code ORDER_FOUND} and {@code ORDER_NOT_FOUND}),
- * emitting {@link ApiHeaders#EXECUTION_BRANCH} on every response.
+ * validating payloads via Jakarta Bean Validation and emitting {@link ApiHeaders#EXECUTION_BRANCH}
+ * on every response.
  */
+@Validated
 @RestController
 public class OrderController {
 
@@ -51,7 +54,7 @@ public class OrderController {
     @PostMapping(ORDERS)
     public ResponseEntity<OrderResponse> createOrder(
             @RequestHeader(name = IDEMPOTENCY_KEY, required = false) String idempotencyKey,
-            @Valid @RequestBody ValidatedOrderPayload payload) {
+            @Valid @NotNull @RequestBody ValidatedOrderPayload payload) {
         return BranchResponse.of(orderService.createOrder(payload.toContractRequest(), idempotencyKey));
     }
 
