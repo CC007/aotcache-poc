@@ -200,6 +200,14 @@ class OrderServiceTest {
         assertThat(replay.branch()).isEqualTo(ORDER_IDEMPOTENT_REPLAY);
         assertThat(replay.body().orderId()).isEqualTo("ORD-EXISTING-1");
         assertThat(replay.body().idempotentReplay()).isTrue();
+        assertThat(orderService.findIdempotentReplay("idem-existing-1"))
+                .hasValueSatisfying(cached -> {
+                    assertThat(cached.orderId()).isEqualTo("ORD-EXISTING-1");
+                    assertThat(cached.idempotentReplay()).isTrue();
+                });
+        assertThat(orderService.findIdempotentReplay(null)).isEmpty();
+        assertThat(orderService.findIdempotentReplay("   ")).isEmpty();
+        assertThat(orderService.findIdempotentReplay("k".repeat(129))).isEmpty();
         verify(inventoryRepository, never()).saveAndFlush(any());
         verify(orderRepository, never()).saveAndFlush(any());
     }
