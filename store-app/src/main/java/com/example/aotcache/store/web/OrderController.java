@@ -20,6 +20,8 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import org.jspecify.annotations.Nullable;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -45,7 +47,7 @@ public class OrderController {
 
     @PostMapping(ORDERS)
     public ResponseEntity<OrderResponse> createOrder(
-            @RequestHeader(name = IDEMPOTENCY_KEY, required = false) String idempotencyKey,
+            @RequestHeader(name = IDEMPOTENCY_KEY, required = false) @Nullable String idempotencyKey,
             @Valid @RequestBody ValidatedOrderPayload payload) {
         return BranchResponse.of(orderService.createOrder(payload.toContractRequest(), idempotencyKey));
     }
@@ -57,7 +59,7 @@ public class OrderController {
         return BranchResponse.status(HttpStatus.OK, result.branch(), result.body());
     }
 
-    private static BranchBusinessException orderNotFound(String rawOrderId) {
+    private static BranchBusinessException orderNotFound(@Nullable String rawOrderId) {
         var normalizedId = rawOrderId == null ? "" : rawOrderId.trim();
         return new BranchBusinessException(
                 ORDER_VALIDATION_ERROR,
@@ -74,25 +76,27 @@ public class OrderController {
      */
     public record ValidatedOrderPayload(
             @NotBlank(message = "customerId must not be blank")
-            @JsonProperty("customerId") String customerId,
+            @JsonProperty("customerId") @Nullable String customerId,
 
-            @JsonProperty("customerTier") CustomerTier customerTier,
+            @JsonProperty("customerTier") @Nullable CustomerTier customerTier,
 
-            @JsonProperty("promoCode") String promoCode,
+            @JsonProperty("promoCode") @Nullable String promoCode,
 
             @NotBlank(message = "paymentToken must not be blank")
-            @JsonProperty("paymentToken") String paymentToken,
+            @JsonProperty("paymentToken") @Nullable String paymentToken,
 
             @JsonProperty("expeditedShipping") boolean expeditedShipping,
 
             @NotEmpty(message = "items must contain at least one order line")
-            @JsonProperty("items") List<@NotNull(message = "order item must not be null") @Valid ValidatedOrderItem> items) {
+            @JsonProperty("items")
+            @Nullable List<@NotNull(message = "order item must not be null") @Valid ValidatedOrderItem> items) {
 
         public CreateOrderRequest toContractRequest() {
             var contractItems = items == null
                     ? List.<OrderItemRequest>of()
                     : items.stream()
-                            .map(item -> item == null ? null : new OrderItemRequest(item.sku(), item.quantity()))
+                            .filter(Objects::nonNull)
+                            .map(item -> new OrderItemRequest(item.sku(), item.quantity()))
                             .toList();
             return new CreateOrderRequest(
                     customerId,
@@ -106,7 +110,7 @@ public class OrderController {
 
     public record ValidatedOrderItem(
             @NotBlank(message = "sku must not be blank")
-            @JsonProperty("sku") String sku,
+            @JsonProperty("sku") @Nullable String sku,
 
             @Positive(message = "quantity must be positive")
             @JsonProperty("quantity") int quantity) {

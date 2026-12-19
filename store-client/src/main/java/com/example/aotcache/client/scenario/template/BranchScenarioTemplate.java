@@ -2,9 +2,9 @@ package com.example.aotcache.client.scenario.template;
 
 import com.example.aotcache.contract.BranchCategory;
 import com.example.aotcache.contract.ExecutionBranch;
-
 import java.util.Map;
 import java.util.Objects;
+import org.jspecify.annotations.Nullable;
 
 /**
  * Multi-tiered sealed scenario request template hierarchy for all 20 {@link ExecutionBranch} paths,
@@ -55,7 +55,7 @@ public sealed interface BranchScenarioTemplate
         return Map.of();
     }
 
-    default Object requestBody() {
+    default @Nullable Object requestBody() {
         return null;
     }
 

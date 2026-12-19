@@ -30,6 +30,7 @@ import static com.example.aotcache.store.support.StoreTestFixtures.SEED_SCARCE_R
 import static com.example.aotcache.store.support.StoreTestFixtures.SEED_SECONDARY_ACTIVE_SKU;
 import static com.example.aotcache.store.support.StoreTestFixtures.SEED_VALID_PROMO_CODE;
 import static com.example.aotcache.store.support.StoreTestFixtures.seedAllStoreFixtures;
+import static java.util.Objects.requireNonNull;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.example.aotcache.contract.ApiErrorResponse;
@@ -54,6 +55,7 @@ import java.math.RoundingMode;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Set;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -75,6 +77,7 @@ import org.springframework.http.ResponseEntity;
             "spring.datasource.password=",
             "spring.jpa.hibernate.ddl-auto=create-drop"
         })
+@SuppressWarnings("NullAway.Init")
 class OrderControllerIntegrationTest {
 
     @Autowired
@@ -122,8 +125,7 @@ class OrderControllerIntegrationTest {
         assertThat(stdResponse.getHeaders().getFirst(EXECUTION_BRANCH))
                 .isEqualTo(ORDER_CREATED_STANDARD.headerValue());
 
-        var stdBody = stdResponse.getBody();
-        assertThat(stdBody).isNotNull();
+        var stdBody = requireNonNull(stdResponse.getBody());
         assertThat(stdBody.orderId()).startsWith("ORD-");
         assertThat(stdBody.idempotencyKey()).isEqualTo("idem-int-std-001");
         assertThat(stdBody.idempotentReplay()).isFalse();
@@ -144,10 +146,10 @@ class OrderControllerIntegrationTest {
         assertThat(fetchedStd.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(fetchedStd.getHeaders().getFirst(EXECUTION_BRANCH))
                 .isEqualTo(ORDER_CREATED_STANDARD.headerValue());
-        assertThat(fetchedStd.getBody()).isNotNull();
-        assertThat(fetchedStd.getBody().orderId()).isEqualTo(stdBody.orderId());
-        assertThat(fetchedStd.getBody().grandTotal()).isEqualByComparingTo(stdBody.grandTotal());
-        assertThat(fetchedStd.getBody().lines()).hasSize(1);
+        var fetchedStdBody = requireNonNull(fetchedStd.getBody());
+        assertThat(fetchedStdBody.orderId()).isEqualTo(stdBody.orderId());
+        assertThat(fetchedStdBody.grandTotal()).isEqualByComparingTo(stdBody.grandTotal());
+        assertThat(fetchedStdBody.lines()).hasSize(1);
 
         // Expedited VIP order -> 201 Created with ORDER_CREATED_EXPEDITED_VIP and loyalty points
         var vipSku = "SKU-0227";
@@ -166,8 +168,7 @@ class OrderControllerIntegrationTest {
         assertThat(vipResponse.getHeaders().getFirst(EXECUTION_BRANCH))
                 .isEqualTo(ORDER_CREATED_EXPEDITED_VIP.headerValue());
 
-        var vipBody = vipResponse.getBody();
-        assertThat(vipBody).isNotNull();
+        var vipBody = requireNonNull(vipResponse.getBody());
         assertThat(vipBody.status()).isEqualTo(EXPEDITED_VIP);
         assertThat(vipBody.expedited()).isTrue();
         assertThat(vipBody.shippingFee()).isEqualByComparingTo("0.00");
@@ -186,18 +187,18 @@ class OrderControllerIntegrationTest {
         assertThat(seedOrderOneResp.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(seedOrderOneResp.getHeaders().getFirst(EXECUTION_BRANCH))
                 .isEqualTo(ORDER_CREATED_STANDARD.headerValue());
-        assertThat(seedOrderOneResp.getBody()).isNotNull();
-        assertThat(seedOrderOneResp.getBody().orderId()).isEqualTo(SEED_ORDER_ID);
-        assertThat(seedOrderOneResp.getBody().lines()).hasSize(1);
+        var seedOrderOneBody = requireNonNull(seedOrderOneResp.getBody());
+        assertThat(seedOrderOneBody.orderId()).isEqualTo(SEED_ORDER_ID);
+        assertThat(seedOrderOneBody.lines()).hasSize(1);
 
         for (var i = 2; i <= 5; i++) {
             var seedOrderId = String.format("ord-seed-%03d", i);
             var seededResp = restTemplate.getForEntity(orderById(seedOrderId), OrderResponse.class);
             assertThat(seededResp.getStatusCode()).isEqualTo(HttpStatus.OK);
             assertThat(seededResp.getHeaders().getFirst(EXECUTION_BRANCH)).isNotBlank();
-            assertThat(seededResp.getBody()).isNotNull();
-            assertThat(seededResp.getBody().orderId()).isEqualTo(seedOrderId);
-            assertThat(seededResp.getBody().lines()).hasSize(2);
+            var seededBody = requireNonNull(seededResp.getBody());
+            assertThat(seededBody.orderId()).isEqualTo(seedOrderId);
+            assertThat(seededBody.lines()).hasSize(2);
         }
 
         // GET /api/orders/{orderId} -> 404 Not Found
@@ -205,10 +206,10 @@ class OrderControllerIntegrationTest {
         assertThat(missingResp.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
         assertThat(missingResp.getHeaders().getFirst(EXECUTION_BRANCH))
                 .isEqualTo(ORDER_VALIDATION_ERROR.headerValue());
-        assertThat(missingResp.getBody()).isNotNull();
-        assertThat(missingResp.getBody().status()).isEqualTo(404);
-        assertThat(missingResp.getBody().errorCode()).isEqualTo("ORDER_NOT_FOUND");
-        assertThat(missingResp.getBody().details())
+        var missingBody = requireNonNull(missingResp.getBody());
+        assertThat(missingBody.status()).isEqualTo(404);
+        assertThat(missingBody.errorCode()).isEqualTo("ORDER_NOT_FOUND");
+        assertThat(missingBody.details())
                 .containsEntry("orderId", SEED_MISSING_ORDER_ID);
     }
 
@@ -231,8 +232,8 @@ class OrderControllerIntegrationTest {
         assertThat(initialResp.getStatusCode()).isEqualTo(HttpStatus.CREATED);
         assertThat(initialResp.getHeaders().getFirst(EXECUTION_BRANCH))
                 .isEqualTo(ORDER_CREATED_STANDARD.headerValue());
-        assertThat(initialResp.getBody()).isNotNull();
-        assertThat(initialResp.getBody().idempotentReplay()).isFalse();
+        var initialBody = requireNonNull(initialResp.getBody());
+        assertThat(initialBody.idempotentReplay()).isFalse();
 
         var stockAfterFirst = inventoryRepository.findBySku(sku).orElseThrow().getAvailableQuantity();
         assertThat(stockAfterFirst).isEqualTo(stockBeforeFirst - 4);
@@ -243,10 +244,10 @@ class OrderControllerIntegrationTest {
         assertThat(replayResp.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(replayResp.getHeaders().getFirst(EXECUTION_BRANCH))
                 .isEqualTo(ORDER_IDEMPOTENT_REPLAY.headerValue());
-        assertThat(replayResp.getBody()).isNotNull();
-        assertThat(replayResp.getBody().orderId()).isEqualTo(initialResp.getBody().orderId());
-        assertThat(replayResp.getBody().idempotentReplay()).isTrue();
-        assertThat(replayResp.getBody().grandTotal()).isEqualByComparingTo(initialResp.getBody().grandTotal());
+        var replayBody = requireNonNull(replayResp.getBody());
+        assertThat(replayBody.orderId()).isEqualTo(initialBody.orderId());
+        assertThat(replayBody.idempotentReplay()).isTrue();
+        assertThat(replayBody.grandTotal()).isEqualByComparingTo(initialBody.grandTotal());
 
         // Verify inventory was NOT double-deducted and no extra order row was inserted
         var stockAfterReplay = inventoryRepository.findBySku(sku).orElseThrow().getAvailableQuantity();
@@ -270,9 +271,9 @@ class OrderControllerIntegrationTest {
         assertThat(seededReplayResp.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(seededReplayResp.getHeaders().getFirst(EXECUTION_BRANCH))
                 .isEqualTo(ORDER_IDEMPOTENT_REPLAY.headerValue());
-        assertThat(seededReplayResp.getBody()).isNotNull();
-        assertThat(seededReplayResp.getBody().orderId()).isEqualTo(SEED_ORDER_ID);
-        assertThat(seededReplayResp.getBody().idempotentReplay()).isTrue();
+        var seededReplayBody = requireNonNull(seededReplayResp.getBody());
+        assertThat(seededReplayBody.orderId()).isEqualTo(SEED_ORDER_ID);
+        assertThat(seededReplayBody.idempotentReplay()).isTrue();
         assertThat(inventoryRepository.findBySku(SEED_ACTIVE_SKU).orElseThrow().getAvailableQuantity())
                 .isEqualTo(seedActiveStockBefore);
     }
@@ -306,10 +307,10 @@ class OrderControllerIntegrationTest {
         assertThat(conflictResp.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
         assertThat(conflictResp.getHeaders().getFirst(EXECUTION_BRANCH))
                 .isEqualTo(ORDER_REJECTED_INSUFFICIENT_STOCK.headerValue());
-        assertThat(conflictResp.getBody()).isNotNull();
-        assertThat(conflictResp.getBody().errorCode()).isEqualTo("INSUFFICIENT_STOCK");
-        assertThat(conflictResp.getBody().branch()).isEqualTo(ORDER_REJECTED_INSUFFICIENT_STOCK);
-        assertThat(conflictResp.getBody().details()).containsEntry("sku", exhaustedSecondSku);
+        var conflictBody = requireNonNull(conflictResp.getBody());
+        assertThat(conflictBody.errorCode()).isEqualTo("INSUFFICIENT_STOCK");
+        assertThat(conflictBody.branch()).isEqualTo(ORDER_REJECTED_INSUFFICIENT_STOCK);
+        assertThat(conflictBody.details()).containsEntry("sku", exhaustedSecondSku);
 
         // Assert transaction rolled back: earlier item stock & version untouched, and no order/idempotency record saved
         var firstAfter = inventoryRepository.findBySku(stockedFirstSku).orElseThrow();
@@ -336,10 +337,10 @@ class OrderControllerIntegrationTest {
         assertThat(beanValResp.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
         assertThat(beanValResp.getHeaders().getFirst(EXECUTION_BRANCH))
                 .isEqualTo(ORDER_VALIDATION_ERROR.headerValue());
-        assertThat(beanValResp.getBody()).isNotNull();
-        assertThat(beanValResp.getBody().errorCode()).isEqualTo("VALIDATION_ERROR");
-        assertThat(beanValResp.getBody().branch()).isEqualTo(ORDER_VALIDATION_ERROR);
-        assertThat(beanValResp.getBody().details())
+        var beanValBody = requireNonNull(beanValResp.getBody());
+        assertThat(beanValBody.errorCode()).isEqualTo("VALIDATION_ERROR");
+        assertThat(beanValBody.branch()).isEqualTo(ORDER_VALIDATION_ERROR);
+        assertThat(beanValBody.details())
                 .containsKeys("customerId", "paymentToken", "items[0].quantity");
 
         // 2. Service-level payment token invariant check -> 400 ORDER_VALIDATION_ERROR
@@ -355,9 +356,9 @@ class OrderControllerIntegrationTest {
         assertThat(badTokenResp.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
         assertThat(badTokenResp.getHeaders().getFirst(EXECUTION_BRANCH))
                 .isEqualTo(ORDER_VALIDATION_ERROR.headerValue());
-        assertThat(badTokenResp.getBody()).isNotNull();
-        assertThat(badTokenResp.getBody().errorCode()).isEqualTo("INVALID_PAYMENT_TOKEN");
-        assertThat(badTokenResp.getBody().branch()).isEqualTo(ORDER_VALIDATION_ERROR);
+        var badTokenBody = requireNonNull(badTokenResp.getBody());
+        assertThat(badTokenBody.errorCode()).isEqualTo("INVALID_PAYMENT_TOKEN");
+        assertThat(badTokenBody.branch()).isEqualTo(ORDER_VALIDATION_ERROR);
 
         // 3. Malformed JSON -> HttpMessageNotReadableException -> 400 ORDER_VALIDATION_ERROR
         var rawHeaders = new HttpHeaders();
@@ -370,8 +371,8 @@ class OrderControllerIntegrationTest {
         assertThat(malformedJsonResp.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
         assertThat(malformedJsonResp.getHeaders().getFirst(EXECUTION_BRANCH))
                 .isEqualTo(ORDER_VALIDATION_ERROR.headerValue());
-        assertThat(malformedJsonResp.getBody()).isNotNull();
-        assertThat(malformedJsonResp.getBody().branch()).isEqualTo(ORDER_VALIDATION_ERROR);
+        assertThat(requireNonNull(malformedJsonResp.getBody()).branch())
+                .isEqualTo(ORDER_VALIDATION_ERROR);
     }
 
     @Test
@@ -509,7 +510,7 @@ class OrderControllerIntegrationTest {
 
     private <T> ResponseEntity<T> postOrder(
             CreateOrderRequest payload,
-            String idempotencyKey,
+            @Nullable String idempotencyKey,
             Class<T> responseType) {
         var headers = new HttpHeaders();
         headers.setContentType(MediaType.APPLICATION_JSON);

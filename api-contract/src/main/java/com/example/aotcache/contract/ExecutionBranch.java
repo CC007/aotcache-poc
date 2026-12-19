@@ -1,12 +1,12 @@
 package com.example.aotcache.contract;
 
 import com.fasterxml.jackson.annotation.JsonCreator;
-
 import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
+import org.jspecify.annotations.Nullable;
 
 /**
  * Exhaustive enumeration of the 20 architectural execution branches reported via {@link ApiHeaders#EXECUTION_BRANCH},
@@ -90,12 +90,12 @@ public enum ExecutionBranch {
                 .toList();
     }
 
-    public static Optional<ExecutionBranch> findByHeaderValue(String headerValue) {
+    public static Optional<ExecutionBranch> findByHeaderValue(@Nullable String headerValue) {
         if (headerValue == null || headerValue.isBlank()) {
             return Optional.empty();
         }
-        String normalized = headerValue.trim().toUpperCase(Locale.ROOT);
-        for (ExecutionBranch branch : values()) {
+        var normalized = headerValue.trim().toUpperCase(Locale.ROOT);
+        for (var branch : values()) {
             if (branch.name().equals(normalized)) {
                 return Optional.of(branch);
             }
@@ -104,7 +104,7 @@ public enum ExecutionBranch {
     }
 
     @JsonCreator
-    private static ExecutionBranch fromJsonValue(String value) {
+    private static ExecutionBranch fromJsonValue(@Nullable String value) {
         if (value == null || value.isBlank()) {
             throw new IllegalArgumentException("ExecutionBranch JSON value must not be null or blank");
         }

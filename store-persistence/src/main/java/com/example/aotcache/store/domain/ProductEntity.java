@@ -1,5 +1,8 @@
 package com.example.aotcache.store.domain;
 
+import static java.util.Objects.requireNonNull;
+import static java.util.function.Predicate.not;
+
 import com.example.aotcache.contract.ProductStatus;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -13,9 +16,7 @@ import java.time.Instant;
 import java.util.Arrays;
 import java.util.List;
 import org.hibernate.annotations.Immutable;
-
-import static java.util.Objects.requireNonNull;
-import static java.util.function.Predicate.not;
+import org.jspecify.annotations.Nullable;
 
 /**
  * Read-only portable JPA entity representing a catalog product.
@@ -67,11 +68,12 @@ public class ProductEntity {
     private ProductStatus status;
 
     @Column(name = "replacement_skus_csv", length = 512, updatable = false)
-    private String replacementSkusCsv;
+    private @Nullable String replacementSkusCsv;
 
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 
+    @SuppressWarnings("NullAway.Init")
     protected ProductEntity() {
     }
 
@@ -86,7 +88,7 @@ public class ProductEntity {
             int popularityScore,
             boolean featured,
             ProductStatus status,
-            List<String> replacementSkus,
+            @Nullable List<String> replacementSkus,
             Instant createdAt) {
         this.id = requireNonNull(id, "id");
         this.sku = requireNonNull(sku, "sku");
@@ -102,7 +104,7 @@ public class ProductEntity {
         this.createdAt = requireNonNull(createdAt, "createdAt");
     }
 
-    private static String encodeReplacementSkus(List<String> replacementSkus) {
+    private static @Nullable String encodeReplacementSkus(@Nullable List<String> replacementSkus) {
         if (replacementSkus == null || replacementSkus.isEmpty()) {
             return null;
         }
@@ -149,7 +151,7 @@ public class ProductEntity {
         return status;
     }
 
-    public String getReplacementSkusCsv() {
+    public @Nullable String getReplacementSkusCsv() {
         return replacementSkusCsv;
     }
 
@@ -157,7 +159,7 @@ public class ProductEntity {
         if (replacementSkusCsv == null || replacementSkusCsv.isBlank()) {
             return List.of();
         }
-        return Arrays.stream(replacementSkusCsv.split(","))
+        return Arrays.stream(replacementSkusCsv.split(",", -1))
                 .map(String::trim)
                 .filter(not(String::isEmpty))
                 .toList();
