@@ -31,6 +31,7 @@ import org.springframework.http.HttpStatus;
             "spring.datasource.url=jdbc:h2:mem:storeappsmoke;DB_CLOSE_DELAY=-1",
             "spring.jpa.hibernate.ddl-auto=create-drop"
         })
+@SuppressWarnings("NullAway.Init")
 class StoreApplicationActuatorTest {
 
     @Autowired

@@ -12,6 +12,7 @@ import static com.example.aotcache.contract.ProductSort.POPULARITY;
 import static com.example.aotcache.contract.ProductSort.PRICE_ASC;
 import static com.example.aotcache.store.domain.ProductStatus.ACTIVE;
 import static com.example.aotcache.store.domain.ProductStatus.DISCONTINUED;
+import static java.util.Objects.requireNonNull;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
@@ -52,6 +53,7 @@ import org.springframework.test.web.servlet.MockMvc;
         })
 @AutoConfigureMockMvc
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
+@SuppressWarnings("NullAway.Init")
 class CatalogControllerIntegrationTest {
 
     private static final int FEATURED_PRODUCT_COUNT = 25;
@@ -161,8 +163,7 @@ class CatalogControllerIntegrationTest {
         assertThat(response.getHeaders().getFirst(EXECUTION_BRANCH))
                 .isEqualTo(CATALOG_FAST_HOT_LIST.headerValue());
 
-        var page = response.getBody();
-        assertThat(page).isNotNull();
+        var page = requireNonNull(response.getBody());
         assertThat(page.hotList()).isTrue();
         assertThat(page.totalElements()).isEqualTo(FEATURED_PRODUCT_COUNT);
         assertThat(page.items()).hasSize(FEATURED_PRODUCT_COUNT);
@@ -200,10 +201,10 @@ class CatalogControllerIntegrationTest {
         assertThat(explicitPopularityResponse.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(explicitPopularityResponse.getHeaders().getFirst(EXECUTION_BRANCH))
                 .isEqualTo(CATALOG_FAST_HOT_LIST.headerValue());
-        assertThat(explicitPopularityResponse.getBody()).isNotNull();
-        assertThat(explicitPopularityResponse.getBody().hotList()).isTrue();
-        assertThat(explicitPopularityResponse.getBody().sort()).isEqualTo(POPULARITY);
-        assertThat(explicitPopularityResponse.getBody().items()).hasSize(FEATURED_PRODUCT_COUNT);
+        var explicitPopularityBody = requireNonNull(explicitPopularityResponse.getBody());
+        assertThat(explicitPopularityBody.hotList()).isTrue();
+        assertThat(explicitPopularityBody.sort()).isEqualTo(POPULARITY);
+        assertThat(explicitPopularityBody.items()).hasSize(FEATURED_PRODUCT_COUNT);
     }
 
     @Test
@@ -215,8 +216,7 @@ class CatalogControllerIntegrationTest {
         assertThat(ascResponse.getHeaders().getFirst(EXECUTION_BRANCH))
                 .isEqualTo(CATALOG_FILTERED_SORTED.headerValue());
 
-        var ascPage = ascResponse.getBody();
-        assertThat(ascPage).isNotNull();
+        var ascPage = requireNonNull(ascResponse.getBody());
         assertThat(ascPage.hotList()).isFalse();
         assertThat(ascPage.categoryFilter()).isEqualTo("ELECTRONICS");
         assertThat(ascPage.minPrice()).isEqualByComparingTo("25.00");
@@ -253,10 +253,10 @@ class CatalogControllerIntegrationTest {
         assertThat(descResponse.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(descResponse.getHeaders().getFirst(EXECUTION_BRANCH))
                 .isEqualTo(CATALOG_FILTERED_SORTED.headerValue());
-        assertThat(descResponse.getBody()).isNotNull();
-        assertThat(descResponse.getBody().hotList()).isFalse();
-        assertThat(descResponse.getBody().items()).hasSize(ACTIVE_PRODUCT_COUNT);
-        assertThat(descResponse.getBody().items())
+        var descBody = requireNonNull(descResponse.getBody());
+        assertThat(descBody.hotList()).isFalse();
+        assertThat(descBody.items()).hasSize(ACTIVE_PRODUCT_COUNT);
+        assertThat(descBody.items())
                 .isSortedAccordingTo(Comparator.comparing(ProductSummaryResponse::unitPrice).reversed()
                         .thenComparing(ProductSummaryResponse::sku));
     }
@@ -270,9 +270,9 @@ class CatalogControllerIntegrationTest {
         assertThat(featuredFalseResponse.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(featuredFalseResponse.getHeaders().getFirst(EXECUTION_BRANCH))
                 .isEqualTo(CATALOG_FILTERED_SORTED.headerValue());
-        assertThat(featuredFalseResponse.getBody()).isNotNull();
-        assertThat(featuredFalseResponse.getBody().items()).hasSize(15);
-        assertThat(featuredFalseResponse.getBody().totalElements()).isEqualTo(ACTIVE_PRODUCT_COUNT);
+        var featuredFalseBody = requireNonNull(featuredFalseResponse.getBody());
+        assertThat(featuredFalseBody.items()).hasSize(15);
+        assertThat(featuredFalseBody.totalElements()).isEqualTo(ACTIVE_PRODUCT_COUNT);
     }
 
     @Test
@@ -324,8 +324,7 @@ class CatalogControllerIntegrationTest {
         assertThat(response.getHeaders().getFirst(EXECUTION_BRANCH))
                 .isEqualTo(PRODUCT_DETAIL_ACTIVE.headerValue());
 
-        var detail = response.getBody();
-        assertThat(detail).isNotNull();
+        var detail = requireNonNull(response.getBody());
         assertThat(detail.sku()).isEqualTo(SEED_ACTIVE_SKU);
         assertThat(detail.status()).isEqualTo(ProductStatus.ACTIVE);
         assertThat(detail.featured()).isTrue();
@@ -349,8 +348,7 @@ class CatalogControllerIntegrationTest {
         assertThat(response.getHeaders().getFirst(EXECUTION_BRANCH))
                 .isEqualTo(PRODUCT_DETAIL_DISCONTINUED.headerValue());
 
-        var detail = response.getBody();
-        assertThat(detail).isNotNull();
+        var detail = requireNonNull(response.getBody());
         assertThat(detail.sku()).isEqualTo(SEED_DISCONTINUED_SKU);
         assertThat(detail.status()).isEqualTo(ProductStatus.DISCONTINUED);
         assertThat(detail.availableStock()).isZero();
@@ -364,8 +362,7 @@ class CatalogControllerIntegrationTest {
             assertThat(replacementResp.getStatusCode()).isEqualTo(HttpStatus.OK);
             assertThat(replacementResp.getHeaders().getFirst(EXECUTION_BRANCH))
                     .isEqualTo(PRODUCT_DETAIL_ACTIVE.headerValue());
-            assertThat(replacementResp.getBody()).isNotNull();
-            assertThat(replacementResp.getBody().status()).isEqualTo(ProductStatus.ACTIVE);
+            assertThat(requireNonNull(replacementResp.getBody()).status()).isEqualTo(ProductStatus.ACTIVE);
         }
 
         mockMvc.perform(get(productBySku(SEED_DISCONTINUED_SKU)))
@@ -383,8 +380,7 @@ class CatalogControllerIntegrationTest {
         assertThat(response.getHeaders().getFirst(EXECUTION_BRANCH))
                 .isEqualTo(PRODUCT_NOT_FOUND.headerValue());
 
-        var error = response.getBody();
-        assertThat(error).isNotNull();
+        var error = requireNonNull(response.getBody());
         assertThat(error.status()).isEqualTo(404);
         assertThat(error.errorCode()).isEqualTo("PRODUCT_NOT_FOUND");
         assertThat(error.branch()).isEqualTo(PRODUCT_NOT_FOUND);
@@ -405,9 +401,9 @@ class CatalogControllerIntegrationTest {
                 ApiErrorResponse.class);
 
         assertThat(priceError.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
-        assertThat(priceError.getBody()).isNotNull();
-        assertThat(priceError.getBody().status()).isEqualTo(400);
-        assertThat(priceError.getBody().errorCode()).isEqualTo("BAD_REQUEST");
+        var priceErrorBody = requireNonNull(priceError.getBody());
+        assertThat(priceErrorBody.status()).isEqualTo(400);
+        assertThat(priceErrorBody.errorCode()).isEqualTo("BAD_REQUEST");
     }
 
     @Test
@@ -417,8 +413,7 @@ class CatalogControllerIntegrationTest {
                 ApiErrorResponse.class);
 
         assertThat(pageError.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
-        assertThat(pageError.getBody()).isNotNull();
-        assertThat(pageError.getBody().status()).isEqualTo(400);
+        assertThat(requireNonNull(pageError.getBody()).status()).isEqualTo(400);
     }
 
     @Test
@@ -428,8 +423,8 @@ class CatalogControllerIntegrationTest {
                 ApiErrorResponse.class);
 
         assertThat(sortError.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
-        assertThat(sortError.getBody()).isNotNull();
-        assertThat(sortError.getBody().status()).isEqualTo(400);
-        assertThat(sortError.getBody().errorCode()).isEqualTo("BAD_REQUEST");
+        var sortErrorBody = requireNonNull(sortError.getBody());
+        assertThat(sortErrorBody.status()).isEqualTo(400);
+        assertThat(sortErrorBody.errorCode()).isEqualTo("BAD_REQUEST");
     }
 }

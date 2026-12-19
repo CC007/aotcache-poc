@@ -4,6 +4,7 @@ import static java.util.Objects.requireNonNull;
 
 import com.example.aotcache.contract.ExecutionBranch;
 import java.util.Map;
+import org.jspecify.annotations.Nullable;
 
 /**
  * Business-rule exception associated with a deterministic {@link ExecutionBranch}
@@ -24,7 +25,7 @@ public class BranchBusinessException extends RuntimeException {
             ExecutionBranch branch,
             String errorCode,
             String message,
-            Map<String, String> details) {
+            @Nullable Map<String, String> details) {
         super(requireNonNull(message, "message"));
         this.branch = requireNonNull(branch, "branch");
         this.errorCode = requireNonNull(errorCode, "errorCode");
