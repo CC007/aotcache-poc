@@ -36,7 +36,6 @@ import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMock
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.client.TestRestTemplate;
 import org.springframework.http.HttpStatus;
-import org.springframework.http.ResponseEntity;
 import org.springframework.test.web.servlet.MockMvc;
 
 @SpringBootTest(
@@ -79,19 +78,19 @@ class CatalogAndHealthControllerIntegrationTest {
         inventoryRepository.deleteAllInBatch();
         productRepository.deleteAllInBatch();
 
-        List<ProductEntity> products = new ArrayList<>(ACTIVE_PRODUCT_COUNT + 2);
-        List<InventoryItemEntity> inventoryItems = new ArrayList<>(ACTIVE_PRODUCT_COUNT + 2);
+        var products = new ArrayList<ProductEntity>(ACTIVE_PRODUCT_COUNT + 2);
+        var inventoryItems = new ArrayList<InventoryItemEntity>(ACTIVE_PRODUCT_COUNT + 2);
 
-        for (int idx = 1; idx <= ACTIVE_PRODUCT_COUNT; idx++) {
-            String sku = switch (idx) {
+        for (var idx = 1; idx <= ACTIVE_PRODUCT_COUNT; idx++) {
+            var sku = switch (idx) {
                 case 1 -> SEED_ACTIVE_SKU;
                 case 2 -> SEED_SECONDARY_ACTIVE_SKU;
                 default -> String.format("SKU-%04d", idx);
             };
-            String category = idx <= 2 ? "ELECTRONICS" : CATEGORIES.get((idx - 1) % CATEGORIES.size());
-            boolean featured = idx <= FEATURED_PRODUCT_COUNT;
-            int popularityScore = featured ? 1_000 - (idx * 10) : 650 - (idx * 3);
-            BigDecimal unitPrice = switch (idx) {
+            var category = idx <= 2 ? "ELECTRONICS" : CATEGORIES.get((idx - 1) % CATEGORIES.size());
+            var featured = idx <= FEATURED_PRODUCT_COUNT;
+            var popularityScore = featured ? 1_000 - (idx * 10) : 650 - (idx * 3);
+            var unitPrice = switch (idx) {
                 case 1 -> new BigDecimal("79.99");
                 case 2 -> new BigDecimal("129.99");
                 default -> BigDecimal.valueOf(1_999L + (idx * 1_150L), 2);
@@ -153,11 +152,10 @@ class CatalogAndHealthControllerIntegrationTest {
 
     @Test
     void getApiHealthReturns200WithStartupEpochAndRuntimeMetadata() {
-        ResponseEntity<HealthMetadataResponse> response =
-                restTemplate.getForEntity(ApiPaths.HEALTH, HealthMetadataResponse.class);
+        var response = restTemplate.getForEntity(ApiPaths.HEALTH, HealthMetadataResponse.class);
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
-        HealthMetadataResponse body = response.getBody();
+        var body = response.getBody();
         assertThat(body).isNotNull();
         assertThat(body.status()).isEqualTo("UP");
         assertThat(body.startupEpochMillis()).isPositive();
@@ -232,14 +230,13 @@ class CatalogAndHealthControllerIntegrationTest {
 
     @Test
     void getProductsWithoutFilterEmitsCatalogFastHotListBranch() {
-        ResponseEntity<CatalogPageResponse> response =
-                restTemplate.getForEntity(ApiPaths.PRODUCTS, CatalogPageResponse.class);
+        var response = restTemplate.getForEntity(ApiPaths.PRODUCTS, CatalogPageResponse.class);
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(response.getHeaders().getFirst(ApiHeaders.EXECUTION_BRANCH))
                 .isEqualTo(ExecutionBranch.CATALOG_FAST_HOT_LIST.headerValue());
 
-        CatalogPageResponse page = response.getBody();
+        var page = response.getBody();
         assertThat(page).isNotNull();
         assertThat(page.hotList()).isTrue();
         assertThat(page.totalElements()).isEqualTo(FEATURED_PRODUCT_COUNT);
@@ -261,15 +258,14 @@ class CatalogAndHealthControllerIntegrationTest {
 
     @Test
     void getProductsWithCategoryPriceRangeAndSortEmitsCatalogFilteredSortedBranch() {
-        String url = ApiPaths.PRODUCTS + "?category=electronics&minPrice=25.00&maxPrice=350.00&sort=PRICE_ASC";
-        ResponseEntity<CatalogPageResponse> ascResponse =
-                restTemplate.getForEntity(url, CatalogPageResponse.class);
+        var url = ApiPaths.PRODUCTS + "?category=electronics&minPrice=25.00&maxPrice=350.00&sort=PRICE_ASC";
+        var ascResponse = restTemplate.getForEntity(url, CatalogPageResponse.class);
 
         assertThat(ascResponse.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(ascResponse.getHeaders().getFirst(ApiHeaders.EXECUTION_BRANCH))
                 .isEqualTo(ExecutionBranch.CATALOG_FILTERED_SORTED.headerValue());
 
-        CatalogPageResponse ascPage = ascResponse.getBody();
+        var ascPage = ascResponse.getBody();
         assertThat(ascPage).isNotNull();
         assertThat(ascPage.hotList()).isFalse();
         assertThat(ascPage.categoryFilter()).isEqualTo("ELECTRONICS");
@@ -288,8 +284,7 @@ class CatalogAndHealthControllerIntegrationTest {
                         .thenComparing(ProductSummaryResponse::sku));
 
         // Sort-only query parameter and featuredOnly=false also route to CATALOG_FILTERED_SORTED
-        ResponseEntity<CatalogPageResponse> descResponse =
-                restTemplate.getForEntity(ApiPaths.PRODUCTS + "?sort=PRICE_DESC", CatalogPageResponse.class);
+        var descResponse = restTemplate.getForEntity(ApiPaths.PRODUCTS + "?sort=PRICE_DESC", CatalogPageResponse.class);
         assertThat(descResponse.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(descResponse.getHeaders().getFirst(ApiHeaders.EXECUTION_BRANCH))
                 .isEqualTo(ExecutionBranch.CATALOG_FILTERED_SORTED.headerValue());
@@ -300,7 +295,7 @@ class CatalogAndHealthControllerIntegrationTest {
                 .isSortedAccordingTo(Comparator.comparing(ProductSummaryResponse::unitPrice).reversed()
                         .thenComparing(ProductSummaryResponse::sku));
 
-        ResponseEntity<CatalogPageResponse> featuredFalseResponse = restTemplate.getForEntity(
+        var featuredFalseResponse = restTemplate.getForEntity(
                 ApiPaths.PRODUCTS + "?featuredOnly=false&page=0&size=15",
                 CatalogPageResponse.class);
         assertThat(featuredFalseResponse.getStatusCode()).isEqualTo(HttpStatus.OK);
@@ -313,7 +308,7 @@ class CatalogAndHealthControllerIntegrationTest {
 
     @Test
     void getProductDetailActiveEmitsProductDetailActiveBranch() {
-        ResponseEntity<ProductDetailResponse> response = restTemplate.getForEntity(
+        var response = restTemplate.getForEntity(
                 ApiPaths.productBySku(SEED_ACTIVE_SKU),
                 ProductDetailResponse.class);
 
@@ -321,7 +316,7 @@ class CatalogAndHealthControllerIntegrationTest {
         assertThat(response.getHeaders().getFirst(ApiHeaders.EXECUTION_BRANCH))
                 .isEqualTo(ExecutionBranch.PRODUCT_DETAIL_ACTIVE.headerValue());
 
-        ProductDetailResponse detail = response.getBody();
+        var detail = response.getBody();
         assertThat(detail).isNotNull();
         assertThat(detail.sku()).isEqualTo(SEED_ACTIVE_SKU);
         assertThat(detail.status()).isEqualTo(ProductStatus.ACTIVE);
@@ -333,7 +328,7 @@ class CatalogAndHealthControllerIntegrationTest {
 
     @Test
     void getProductDetailDiscontinuedEmitsProductDetailDiscontinuedBranchWithActiveReplacements() {
-        ResponseEntity<ProductDetailResponse> response = restTemplate.getForEntity(
+        var response = restTemplate.getForEntity(
                 ApiPaths.productBySku(SEED_DISCONTINUED_SKU),
                 ProductDetailResponse.class);
 
@@ -341,16 +336,16 @@ class CatalogAndHealthControllerIntegrationTest {
         assertThat(response.getHeaders().getFirst(ApiHeaders.EXECUTION_BRANCH))
                 .isEqualTo(ExecutionBranch.PRODUCT_DETAIL_DISCONTINUED.headerValue());
 
-        ProductDetailResponse detail = response.getBody();
+        var detail = response.getBody();
         assertThat(detail).isNotNull();
         assertThat(detail.sku()).isEqualTo(SEED_DISCONTINUED_SKU);
         assertThat(detail.status()).isEqualTo(ProductStatus.DISCONTINUED);
         assertThat(detail.availableStock()).isZero();
-        List<String> replacementSkus = detail.replacementSkus();
+        var replacementSkus = detail.replacementSkus();
         assertThat(replacementSkus).containsExactly(SEED_ACTIVE_SKU, SEED_SECONDARY_ACTIVE_SKU);
 
-        for (String replacementSku : replacementSkus) {
-            ResponseEntity<ProductDetailResponse> replacementResp = restTemplate.getForEntity(
+        for (var replacementSku : replacementSkus) {
+            var replacementResp = restTemplate.getForEntity(
                     ApiPaths.productBySku(replacementSku),
                     ProductDetailResponse.class);
             assertThat(replacementResp.getStatusCode()).isEqualTo(HttpStatus.OK);
@@ -363,15 +358,14 @@ class CatalogAndHealthControllerIntegrationTest {
 
     @Test
     void getProductDetailUnknownSkuEmits404ProductNotFoundBranchAndApiErrorResponse() {
-        String missingPath = ApiPaths.productBySku(SEED_MISSING_SKU);
-        ResponseEntity<ApiErrorResponse> response =
-                restTemplate.getForEntity(missingPath, ApiErrorResponse.class);
+        var missingPath = ApiPaths.productBySku(SEED_MISSING_SKU);
+        var response = restTemplate.getForEntity(missingPath, ApiErrorResponse.class);
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
         assertThat(response.getHeaders().getFirst(ApiHeaders.EXECUTION_BRANCH))
                 .isEqualTo(ExecutionBranch.PRODUCT_NOT_FOUND.headerValue());
 
-        ApiErrorResponse error = response.getBody();
+        var error = response.getBody();
         assertThat(error).isNotNull();
         assertThat(error.status()).isEqualTo(404);
         assertThat(error.errorCode()).isEqualTo("PRODUCT_NOT_FOUND");
@@ -383,7 +377,7 @@ class CatalogAndHealthControllerIntegrationTest {
 
     @Test
     void invalidPriceRangeAndPaginationReturn400BadRequest() {
-        ResponseEntity<ApiErrorResponse> priceError = restTemplate.getForEntity(
+        var priceError = restTemplate.getForEntity(
                 ApiPaths.PRODUCTS + "?minPrice=200.00&maxPrice=50.00",
                 ApiErrorResponse.class);
 
@@ -392,7 +386,7 @@ class CatalogAndHealthControllerIntegrationTest {
         assertThat(priceError.getBody().status()).isEqualTo(400);
         assertThat(priceError.getBody().errorCode()).isEqualTo("BAD_REQUEST");
 
-        ResponseEntity<ApiErrorResponse> pageError = restTemplate.getForEntity(
+        var pageError = restTemplate.getForEntity(
                 ApiPaths.PRODUCTS + "?page=-1&size=20",
                 ApiErrorResponse.class);
         assertThat(pageError.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
