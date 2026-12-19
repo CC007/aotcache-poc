@@ -37,7 +37,6 @@ import org.springframework.stereotype.Repository;
             "spring.datasource.url=jdbc:h2:mem:storejpaslice;DB_CLOSE_DELAY=-1",
             "spring.jpa.hibernate.ddl-auto=create-drop"
         })
-@SuppressWarnings("NullAway.Init")
 class StoreJpaRepositoriesSliceTest {
 
     @SpringBootConfiguration

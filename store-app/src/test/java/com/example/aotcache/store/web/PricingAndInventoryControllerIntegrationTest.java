@@ -76,7 +76,6 @@ import org.springframework.orm.ObjectOptimisticLockingFailureException;
             "spring.jpa.hibernate.ddl-auto=create-drop"
         })
 @Import(PricingAndInventoryControllerIntegrationTest.FixedClockTestConfig.class)
-@SuppressWarnings("NullAway.Init")
 class PricingAndInventoryControllerIntegrationTest {
 
     private static final Instant FIXED_TEST_INSTANT = Instant.parse("2026-06-15T12:00:00Z");

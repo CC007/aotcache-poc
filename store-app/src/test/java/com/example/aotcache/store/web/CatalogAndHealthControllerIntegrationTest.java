@@ -55,7 +55,6 @@ import org.springframework.test.web.servlet.MockMvc;
         })
 @AutoConfigureMockMvc
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
-@SuppressWarnings("NullAway.Init")
 class CatalogAndHealthControllerIntegrationTest {
 
     private static final int FEATURED_PRODUCT_COUNT = 25;

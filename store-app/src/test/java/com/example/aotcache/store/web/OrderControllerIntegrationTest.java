@@ -87,7 +87,6 @@ import org.springframework.http.ResponseEntity;
             "spring.jpa.hibernate.ddl-auto=create-drop"
         })
 @Import(OrderControllerIntegrationTest.FixedClockTestConfig.class)
-@SuppressWarnings("NullAway.Init")
 class OrderControllerIntegrationTest {
 
     private static final Instant FIXED_TEST_INSTANT = Instant.parse("2026-06-15T12:00:00Z");

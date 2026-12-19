@@ -64,17 +64,15 @@ import org.springframework.test.context.DynamicPropertySource;
 @SpringBootTest(
         classes = PersistenceValidateTestApplication.class,
         webEnvironment = SpringBootTest.WebEnvironment.NONE)
-@SuppressWarnings({"NullAway.Init", "NonFinalStaticField"})
 class SqlitePortabilityIntegrationTest {
 
     @TempDir
+    @SuppressWarnings("NonFinalStaticField")
     static Path sqliteDir;
-
-    private static Path sqliteFile;
 
     @BeforeAll
     static void prepareSqliteDatabaseBeforeValidateContextBoot() throws IOException {
-        sqliteFile = sqliteDir.resolve("retail.sqlite").toAbsolutePath().normalize();
+        var sqliteFile = sqliteDir.resolve("retail.sqlite").toAbsolutePath().normalize();
         Files.writeString(sqliteFile, "NOT_A_VALID_SQLITE_HEADER", StandardCharsets.UTF_8);
 
         // Phase 1: Boot and close StoreDatabasePreparerMain's Spring context with SQLite property
@@ -115,6 +113,7 @@ class SqlitePortabilityIntegrationTest {
 
     @Test
     void bootsCleanlyWithDdlValidateAgainstPreSeededSqliteDatabase() throws IOException {
+        var sqliteFile = sqliteDir.resolve("retail.sqlite").toAbsolutePath().normalize();
         assertThat(Files.exists(sqliteFile)).isTrue();
         assertThat(Files.size(sqliteFile)).isGreaterThan(4_096L);
 
