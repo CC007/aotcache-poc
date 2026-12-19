@@ -77,7 +77,6 @@ import org.springframework.test.context.DynamicPropertySource;
 @SpringBootTest(
         classes = H2StartupWipeAndSeedIntegrationTest.PersistenceValidateTestApplication.class,
         webEnvironment = SpringBootTest.WebEnvironment.NONE)
-@SuppressWarnings({"NullAway.Init", "NonFinalStaticField"})
 class H2StartupWipeAndSeedIntegrationTest {
 
     /**
@@ -103,18 +102,16 @@ class H2StartupWipeAndSeedIntegrationTest {
     static class PersistenceValidateTestApplication {}
 
     @TempDir
+    @SuppressWarnings("NonFinalStaticField")
     static Path tempDbDir;
-
-    private static Path h2DbFile;
-    private static Path staleNestedMarker;
 
     @BeforeAll
     static void prepareH2DatabaseBeforeValidateContextBoot() throws IOException {
-        h2DbFile = tempDbDir.resolve("retail.mv.db");
+        var h2DbFile = tempDbDir.resolve("retail.mv.db");
         Files.writeString(h2DbFile, "CORRUPTED_PRE_EXISTING_H2_DATA", StandardCharsets.UTF_8);
 
         var nested = Files.createDirectories(tempDbDir.resolve("stale-subdir"));
-        staleNestedMarker = nested.resolve("leftover.trace.db");
+        var staleNestedMarker = nested.resolve("leftover.trace.db");
         Files.writeString(staleNestedMarker, "STALE_MARKER", StandardCharsets.UTF_8);
 
         // Phase 1: Boot and close StoreDatabasePreparerMain's Spring context to wipe stale files,
@@ -151,6 +148,8 @@ class H2StartupWipeAndSeedIntegrationTest {
 
     @Test
     void preparerWipesStaleFilesAndCreatesFreshFileBackedH2DbBeforeValidateBoot() throws IOException {
+        var h2DbFile = tempDbDir.resolve("retail.mv.db");
+        var staleNestedMarker = tempDbDir.resolve("stale-subdir").resolve("leftover.trace.db");
         assertThat(Files.exists(staleNestedMarker))
                 .as("Pre-existing stale marker file should have been wiped by store-db-setup")
                 .isFalse();

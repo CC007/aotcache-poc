@@ -59,7 +59,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 
-@SuppressWarnings("NullAway.Init")
 class StoreApiClientResultAndEndpointsTest {
 
     private static final Instant FIXED_INSTANT = Instant.parse("2026-07-01T12:00:00Z");

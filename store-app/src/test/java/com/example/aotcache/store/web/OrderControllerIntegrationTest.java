@@ -79,7 +79,6 @@ import org.springframework.http.ResponseEntity;
             "spring.datasource.password=",
             "spring.jpa.hibernate.ddl-auto=create-drop"
         })
-@SuppressWarnings("NullAway.Init")
 class OrderControllerIntegrationTest {
 
     @Autowired

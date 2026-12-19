@@ -31,7 +31,6 @@ import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
-@SuppressWarnings("NullAway.Init")
 class PricingServiceTest {
 
     private static final Instant FIXED_NOW = Instant.parse("2026-06-15T12:00:00Z");

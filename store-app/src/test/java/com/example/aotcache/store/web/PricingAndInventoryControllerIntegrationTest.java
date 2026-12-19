@@ -62,7 +62,6 @@ import org.springframework.orm.ObjectOptimisticLockingFailureException;
             "spring.datasource.password=",
             "spring.jpa.hibernate.ddl-auto=create-drop"
         })
-@SuppressWarnings("NullAway.Init")
 class PricingAndInventoryControllerIntegrationTest {
 
     @Autowired
