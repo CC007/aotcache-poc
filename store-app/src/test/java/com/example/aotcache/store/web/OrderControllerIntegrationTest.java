@@ -1,10 +1,29 @@
 package com.example.aotcache.store.web;
 
+import static com.example.aotcache.contract.ApiHeaders.EXECUTION_BRANCH;
+import static com.example.aotcache.contract.ApiHeaders.IDEMPOTENCY_KEY;
+import static com.example.aotcache.contract.ApiPaths.INVENTORY_RESERVE;
+import static com.example.aotcache.contract.ApiPaths.ORDERS;
+import static com.example.aotcache.contract.ApiPaths.PRICING_QUOTE;
+import static com.example.aotcache.contract.ApiPaths.PRODUCTS;
+import static com.example.aotcache.contract.ApiPaths.inventoryBySku;
+import static com.example.aotcache.contract.ApiPaths.orderById;
+import static com.example.aotcache.contract.ApiPaths.productBySku;
+import static com.example.aotcache.store.support.StoreTestFixtures.SEED_ACTIVE_SKU;
+import static com.example.aotcache.store.support.StoreTestFixtures.SEED_DISCONTINUED_SKU;
+import static com.example.aotcache.store.support.StoreTestFixtures.SEED_EXPIRED_PROMO_CODE;
+import static com.example.aotcache.store.support.StoreTestFixtures.SEED_LOW_STOCK_SKU;
+import static com.example.aotcache.store.support.StoreTestFixtures.SEED_MISSING_ORDER_ID;
+import static com.example.aotcache.store.support.StoreTestFixtures.SEED_ORDER_ID;
+import static com.example.aotcache.store.support.StoreTestFixtures.SEED_OUT_OF_STOCK_SKU;
+import static com.example.aotcache.store.support.StoreTestFixtures.SEED_REPLAY_IDEMPOTENCY_KEY;
+import static com.example.aotcache.store.support.StoreTestFixtures.SEED_SCARCE_RESERVE_SKU;
+import static com.example.aotcache.store.support.StoreTestFixtures.SEED_SECONDARY_ACTIVE_SKU;
+import static com.example.aotcache.store.support.StoreTestFixtures.SEED_VALID_PROMO_CODE;
+import static com.example.aotcache.store.support.StoreTestFixtures.seedAllStoreFixtures;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.example.aotcache.contract.ApiErrorResponse;
-import com.example.aotcache.contract.ApiHeaders;
-import com.example.aotcache.contract.ApiPaths;
 import com.example.aotcache.contract.CatalogPageResponse;
 import com.example.aotcache.contract.CreateOrderRequest;
 import com.example.aotcache.contract.CustomerTier;
@@ -23,7 +42,6 @@ import com.example.aotcache.store.repository.InventoryRepository;
 import com.example.aotcache.store.repository.OrderRepository;
 import com.example.aotcache.store.repository.ProductRepository;
 import com.example.aotcache.store.repository.PromoCodeRepository;
-import com.example.aotcache.store.support.StoreTestFixtures;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.EnumSet;
@@ -69,7 +87,7 @@ class OrderControllerIntegrationTest {
 
     @BeforeEach
     void resetAndSeedInMemoryFixtures() {
-        StoreTestFixtures.seedAllStoreFixtures(
+        seedAllStoreFixtures(
                 productRepository,
                 inventoryRepository,
                 promoCodeRepository,
@@ -94,7 +112,7 @@ class OrderControllerIntegrationTest {
         var stdResponse = postOrder(stdRequest, "idem-int-std-001", OrderResponse.class);
 
         assertThat(stdResponse.getStatusCode()).isEqualTo(HttpStatus.CREATED);
-        assertThat(stdResponse.getHeaders().getFirst(ApiHeaders.EXECUTION_BRANCH))
+        assertThat(stdResponse.getHeaders().getFirst(EXECUTION_BRANCH))
                 .isEqualTo(ExecutionBranch.ORDER_CREATED_STANDARD.headerValue());
 
         var stdBody = stdResponse.getBody();
@@ -115,9 +133,9 @@ class OrderControllerIntegrationTest {
         assertThat(afterStdInv.getAvailableQuantity()).isEqualTo(initialStdAvailable - 2);
 
         // GET /api/orders/{orderId} -> 200 OK found
-        var fetchedStd = restTemplate.getForEntity(ApiPaths.orderById(stdBody.orderId()), OrderResponse.class);
+        var fetchedStd = restTemplate.getForEntity(orderById(stdBody.orderId()), OrderResponse.class);
         assertThat(fetchedStd.getStatusCode()).isEqualTo(HttpStatus.OK);
-        assertThat(fetchedStd.getHeaders().getFirst(ApiHeaders.EXECUTION_BRANCH))
+        assertThat(fetchedStd.getHeaders().getFirst(EXECUTION_BRANCH))
                 .isEqualTo(ExecutionBranch.ORDER_CREATED_STANDARD.headerValue());
         assertThat(fetchedStd.getBody()).isNotNull();
         assertThat(fetchedStd.getBody().orderId()).isEqualTo(stdBody.orderId());
@@ -130,7 +148,7 @@ class OrderControllerIntegrationTest {
         var vipRequest = new CreateOrderRequest(
                 "cust-ord-vip-1",
                 CustomerTier.VIP,
-                StoreTestFixtures.SEED_VALID_PROMO_CODE,
+                SEED_VALID_PROMO_CODE,
                 "tok_valid_vip_0",
                 true,
                 List.of(new OrderItemRequest(vipSku, 3)));
@@ -138,7 +156,7 @@ class OrderControllerIntegrationTest {
         var vipResponse = postOrder(vipRequest, "idem-int-vip-001", OrderResponse.class);
 
         assertThat(vipResponse.getStatusCode()).isEqualTo(HttpStatus.CREATED);
-        assertThat(vipResponse.getHeaders().getFirst(ApiHeaders.EXECUTION_BRANCH))
+        assertThat(vipResponse.getHeaders().getFirst(EXECUTION_BRANCH))
                 .isEqualTo(ExecutionBranch.ORDER_CREATED_EXPEDITED_VIP.headerValue());
 
         var vipBody = vipResponse.getBody();
@@ -152,41 +170,39 @@ class OrderControllerIntegrationTest {
                 .isEqualTo(initialVipAvailable - 3);
 
         // GET /api/orders/{orderId} on expedited order and seeded orders
-        var fetchedVip = restTemplate.getForEntity(ApiPaths.orderById(vipBody.orderId()), OrderResponse.class);
+        var fetchedVip = restTemplate.getForEntity(orderById(vipBody.orderId()), OrderResponse.class);
         assertThat(fetchedVip.getStatusCode()).isEqualTo(HttpStatus.OK);
-        assertThat(fetchedVip.getHeaders().getFirst(ApiHeaders.EXECUTION_BRANCH))
+        assertThat(fetchedVip.getHeaders().getFirst(EXECUTION_BRANCH))
                 .isEqualTo(ExecutionBranch.ORDER_CREATED_EXPEDITED_VIP.headerValue());
 
-        var seedOrderOneResp = restTemplate.getForEntity(
-                ApiPaths.orderById(StoreTestFixtures.SEED_ORDER_ID), OrderResponse.class);
+        var seedOrderOneResp = restTemplate.getForEntity(orderById(SEED_ORDER_ID), OrderResponse.class);
         assertThat(seedOrderOneResp.getStatusCode()).isEqualTo(HttpStatus.OK);
-        assertThat(seedOrderOneResp.getHeaders().getFirst(ApiHeaders.EXECUTION_BRANCH))
+        assertThat(seedOrderOneResp.getHeaders().getFirst(EXECUTION_BRANCH))
                 .isEqualTo(ExecutionBranch.ORDER_CREATED_STANDARD.headerValue());
         assertThat(seedOrderOneResp.getBody()).isNotNull();
-        assertThat(seedOrderOneResp.getBody().orderId()).isEqualTo(StoreTestFixtures.SEED_ORDER_ID);
+        assertThat(seedOrderOneResp.getBody().orderId()).isEqualTo(SEED_ORDER_ID);
         assertThat(seedOrderOneResp.getBody().lines()).hasSize(1);
 
         for (var i = 2; i <= 5; i++) {
             var seedOrderId = String.format("ord-seed-%03d", i);
-            var seededResp = restTemplate.getForEntity(ApiPaths.orderById(seedOrderId), OrderResponse.class);
+            var seededResp = restTemplate.getForEntity(orderById(seedOrderId), OrderResponse.class);
             assertThat(seededResp.getStatusCode()).isEqualTo(HttpStatus.OK);
-            assertThat(seededResp.getHeaders().getFirst(ApiHeaders.EXECUTION_BRANCH)).isNotBlank();
+            assertThat(seededResp.getHeaders().getFirst(EXECUTION_BRANCH)).isNotBlank();
             assertThat(seededResp.getBody()).isNotNull();
             assertThat(seededResp.getBody().orderId()).isEqualTo(seedOrderId);
             assertThat(seededResp.getBody().lines()).hasSize(2);
         }
 
         // GET /api/orders/{orderId} -> 404 Not Found
-        var missingResp = restTemplate.getForEntity(
-                ApiPaths.orderById(StoreTestFixtures.SEED_MISSING_ORDER_ID), ApiErrorResponse.class);
+        var missingResp = restTemplate.getForEntity(orderById(SEED_MISSING_ORDER_ID), ApiErrorResponse.class);
         assertThat(missingResp.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
-        assertThat(missingResp.getHeaders().getFirst(ApiHeaders.EXECUTION_BRANCH))
+        assertThat(missingResp.getHeaders().getFirst(EXECUTION_BRANCH))
                 .isEqualTo(ExecutionBranch.ORDER_VALIDATION_ERROR.headerValue());
         assertThat(missingResp.getBody()).isNotNull();
         assertThat(missingResp.getBody().status()).isEqualTo(404);
         assertThat(missingResp.getBody().errorCode()).isEqualTo("ORDER_NOT_FOUND");
         assertThat(missingResp.getBody().details())
-                .containsEntry("orderId", StoreTestFixtures.SEED_MISSING_ORDER_ID);
+                .containsEntry("orderId", SEED_MISSING_ORDER_ID);
     }
 
     @Test
@@ -206,7 +222,7 @@ class OrderControllerIntegrationTest {
         // First call -> 201 Created (ORDER_CREATED_STANDARD)
         var initialResp = postOrder(request, "idem-dedup-key-777", OrderResponse.class);
         assertThat(initialResp.getStatusCode()).isEqualTo(HttpStatus.CREATED);
-        assertThat(initialResp.getHeaders().getFirst(ApiHeaders.EXECUTION_BRANCH))
+        assertThat(initialResp.getHeaders().getFirst(EXECUTION_BRANCH))
                 .isEqualTo(ExecutionBranch.ORDER_CREATED_STANDARD.headerValue());
         assertThat(initialResp.getBody()).isNotNull();
         assertThat(initialResp.getBody().idempotentReplay()).isFalse();
@@ -218,7 +234,7 @@ class OrderControllerIntegrationTest {
         // Second call with identical Idempotency-Key -> 200 OK (ORDER_IDEMPOTENT_REPLAY)
         var replayResp = postOrder(request, "idem-dedup-key-777", OrderResponse.class);
         assertThat(replayResp.getStatusCode()).isEqualTo(HttpStatus.OK);
-        assertThat(replayResp.getHeaders().getFirst(ApiHeaders.EXECUTION_BRANCH))
+        assertThat(replayResp.getHeaders().getFirst(EXECUTION_BRANCH))
                 .isEqualTo(ExecutionBranch.ORDER_IDEMPOTENT_REPLAY.headerValue());
         assertThat(replayResp.getBody()).isNotNull();
         assertThat(replayResp.getBody().orderId()).isEqualTo(initialResp.getBody().orderId());
@@ -231,7 +247,7 @@ class OrderControllerIntegrationTest {
         assertThat(orderRepository.count()).isEqualTo(orderCountBeforeFirst + 1);
 
         // Also verify pre-seeded canonical replay key (SEED_REPLAY_IDEMPOTENCY_KEY)
-        var seedActiveStockBefore = inventoryRepository.findBySku(StoreTestFixtures.SEED_ACTIVE_SKU)
+        var seedActiveStockBefore = inventoryRepository.findBySku(SEED_ACTIVE_SKU)
                 .orElseThrow()
                 .getAvailableQuantity();
         var seededReplayResp = postOrder(
@@ -241,23 +257,23 @@ class OrderControllerIntegrationTest {
                         null,
                         "tok_valid_replay_001",
                         false,
-                        List.of(new OrderItemRequest(StoreTestFixtures.SEED_ACTIVE_SKU, 1))),
-                StoreTestFixtures.SEED_REPLAY_IDEMPOTENCY_KEY,
+                        List.of(new OrderItemRequest(SEED_ACTIVE_SKU, 1))),
+                SEED_REPLAY_IDEMPOTENCY_KEY,
                 OrderResponse.class);
         assertThat(seededReplayResp.getStatusCode()).isEqualTo(HttpStatus.OK);
-        assertThat(seededReplayResp.getHeaders().getFirst(ApiHeaders.EXECUTION_BRANCH))
+        assertThat(seededReplayResp.getHeaders().getFirst(EXECUTION_BRANCH))
                 .isEqualTo(ExecutionBranch.ORDER_IDEMPOTENT_REPLAY.headerValue());
         assertThat(seededReplayResp.getBody()).isNotNull();
-        assertThat(seededReplayResp.getBody().orderId()).isEqualTo(StoreTestFixtures.SEED_ORDER_ID);
+        assertThat(seededReplayResp.getBody().orderId()).isEqualTo(SEED_ORDER_ID);
         assertThat(seededReplayResp.getBody().idempotentReplay()).isTrue();
-        assertThat(inventoryRepository.findBySku(StoreTestFixtures.SEED_ACTIVE_SKU).orElseThrow().getAvailableQuantity())
+        assertThat(inventoryRepository.findBySku(SEED_ACTIVE_SKU).orElseThrow().getAvailableQuantity())
                 .isEqualTo(seedActiveStockBefore);
     }
 
     @Test
     void multiItemOrderInsufficientStockReturns409AndRollsBackEarlierItemStockDeductions() {
         var stockedFirstSku = "SKU-0229";
-        var exhaustedSecondSku = StoreTestFixtures.SEED_OUT_OF_STOCK_SKU;
+        var exhaustedSecondSku = SEED_OUT_OF_STOCK_SKU;
 
         var firstBefore = inventoryRepository.findBySku(stockedFirstSku).orElseThrow();
         var initialFirstAvailable = firstBefore.getAvailableQuantity();
@@ -281,7 +297,7 @@ class OrderControllerIntegrationTest {
         var conflictResp = postOrder(multiItemFailRequest, "idem-rollback-attempt-1", ApiErrorResponse.class);
 
         assertThat(conflictResp.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
-        assertThat(conflictResp.getHeaders().getFirst(ApiHeaders.EXECUTION_BRANCH))
+        assertThat(conflictResp.getHeaders().getFirst(EXECUTION_BRANCH))
                 .isEqualTo(ExecutionBranch.ORDER_REJECTED_INSUFFICIENT_STOCK.headerValue());
         assertThat(conflictResp.getBody()).isNotNull();
         assertThat(conflictResp.getBody().errorCode()).isEqualTo("INSUFFICIENT_STOCK");
@@ -307,11 +323,11 @@ class OrderControllerIntegrationTest {
                 null,
                 "",
                 false,
-                List.of(new OrderItemRequest(StoreTestFixtures.SEED_ACTIVE_SKU, 0)));
+                List.of(new OrderItemRequest(SEED_ACTIVE_SKU, 0)));
 
         var beanValResp = postOrder(invalidBeanValRequest, "idem-invalid-0", ApiErrorResponse.class);
         assertThat(beanValResp.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
-        assertThat(beanValResp.getHeaders().getFirst(ApiHeaders.EXECUTION_BRANCH))
+        assertThat(beanValResp.getHeaders().getFirst(EXECUTION_BRANCH))
                 .isEqualTo(ExecutionBranch.ORDER_VALIDATION_ERROR.headerValue());
         assertThat(beanValResp.getBody()).isNotNull();
         assertThat(beanValResp.getBody().errorCode()).isEqualTo("VALIDATION_ERROR");
@@ -326,11 +342,11 @@ class OrderControllerIntegrationTest {
                 null,
                 "tok_declined_card",
                 false,
-                List.of(new OrderItemRequest(StoreTestFixtures.SEED_ACTIVE_SKU, 1)));
+                List.of(new OrderItemRequest(SEED_ACTIVE_SKU, 1)));
 
         var badTokenResp = postOrder(badTokenRequest, null, ApiErrorResponse.class);
         assertThat(badTokenResp.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
-        assertThat(badTokenResp.getHeaders().getFirst(ApiHeaders.EXECUTION_BRANCH))
+        assertThat(badTokenResp.getHeaders().getFirst(EXECUTION_BRANCH))
                 .isEqualTo(ExecutionBranch.ORDER_VALIDATION_ERROR.headerValue());
         assertThat(badTokenResp.getBody()).isNotNull();
         assertThat(badTokenResp.getBody().errorCode()).isEqualTo("INVALID_PAYMENT_TOKEN");
@@ -340,12 +356,12 @@ class OrderControllerIntegrationTest {
         var rawHeaders = new HttpHeaders();
         rawHeaders.setContentType(MediaType.APPLICATION_JSON);
         var malformedJsonResp = restTemplate.exchange(
-                ApiPaths.ORDERS,
+                ORDERS,
                 HttpMethod.POST,
                 new HttpEntity<>("{\"customerId\": \"cust-1\", \"items\": [BROKEN_JSON", rawHeaders),
                 ApiErrorResponse.class);
         assertThat(malformedJsonResp.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
-        assertThat(malformedJsonResp.getHeaders().getFirst(ApiHeaders.EXECUTION_BRANCH))
+        assertThat(malformedJsonResp.getHeaders().getFirst(EXECUTION_BRANCH))
                 .isEqualTo(ExecutionBranch.ORDER_VALIDATION_ERROR.headerValue());
         assertThat(malformedJsonResp.getBody()).isNotNull();
         assertThat(malformedJsonResp.getBody().branch()).isEqualTo(ExecutionBranch.ORDER_VALIDATION_ERROR);
@@ -356,75 +372,75 @@ class OrderControllerIntegrationTest {
         var observedBranches = EnumSet.noneOf(ExecutionBranch.class);
 
         // --- Catalog (5) ---
-        recordBranch(observedBranches, restTemplate.getForEntity(ApiPaths.PRODUCTS, CatalogPageResponse.class));
+        recordBranch(observedBranches, restTemplate.getForEntity(PRODUCTS, CatalogPageResponse.class));
         recordBranch(observedBranches, restTemplate.getForEntity(
-                ApiPaths.PRODUCTS + "?category=ELECTRONICS&minPrice=25.00&maxPrice=500.00&sort=PRICE_ASC",
+                PRODUCTS + "?category=ELECTRONICS&minPrice=25.00&maxPrice=500.00&sort=PRICE_ASC",
                 CatalogPageResponse.class));
         recordBranch(observedBranches, restTemplate.getForEntity(
-                ApiPaths.productBySku(StoreTestFixtures.SEED_ACTIVE_SKU), ProductDetailResponse.class));
+                productBySku(SEED_ACTIVE_SKU), ProductDetailResponse.class));
         recordBranch(observedBranches, restTemplate.getForEntity(
-                ApiPaths.productBySku(StoreTestFixtures.SEED_DISCONTINUED_SKU), ProductDetailResponse.class));
+                productBySku(SEED_DISCONTINUED_SKU), ProductDetailResponse.class));
         recordBranch(observedBranches, restTemplate.getForEntity(
-                ApiPaths.productBySku("SKU-MISSING-999"), ApiErrorResponse.class));
+                productBySku("SKU-MISSING-999"), ApiErrorResponse.class));
 
         // --- Pricing (5) ---
         recordBranch(observedBranches, restTemplate.postForEntity(
-                ApiPaths.PRICING_QUOTE,
+                PRICING_QUOTE,
                 new PriceQuoteRequest(
                         "cust-std-101",
                         CustomerTier.STANDARD,
                         null,
-                        List.of(new QuoteItemRequest(StoreTestFixtures.SEED_ACTIVE_SKU, 1))),
+                        List.of(new QuoteItemRequest(SEED_ACTIVE_SKU, 1))),
                 PriceQuoteResponse.class));
         recordBranch(observedBranches, restTemplate.postForEntity(
-                ApiPaths.PRICING_QUOTE,
+                PRICING_QUOTE,
                 new PriceQuoteRequest(
                         "cust-vip-202",
                         CustomerTier.VIP,
                         null,
-                        List.of(new QuoteItemRequest(StoreTestFixtures.SEED_ACTIVE_SKU, 2))),
+                        List.of(new QuoteItemRequest(SEED_ACTIVE_SKU, 2))),
                 PriceQuoteResponse.class));
         recordBranch(observedBranches, restTemplate.postForEntity(
-                ApiPaths.PRICING_QUOTE,
+                PRICING_QUOTE,
                 new PriceQuoteRequest(
                         "cust-std-103",
                         CustomerTier.STANDARD,
-                        StoreTestFixtures.SEED_VALID_PROMO_CODE,
-                        List.of(new QuoteItemRequest(StoreTestFixtures.SEED_ACTIVE_SKU, 2))),
+                        SEED_VALID_PROMO_CODE,
+                        List.of(new QuoteItemRequest(SEED_ACTIVE_SKU, 2))),
                 PriceQuoteResponse.class));
         recordBranch(observedBranches, restTemplate.postForEntity(
-                ApiPaths.PRICING_QUOTE,
+                PRICING_QUOTE,
                 new PriceQuoteRequest(
                         "cust-std-104",
                         CustomerTier.STANDARD,
                         null,
-                        List.of(new QuoteItemRequest(StoreTestFixtures.SEED_SECONDARY_ACTIVE_SKU, 6))),
+                        List.of(new QuoteItemRequest(SEED_SECONDARY_ACTIVE_SKU, 6))),
                 PriceQuoteResponse.class));
         recordBranch(observedBranches, restTemplate.postForEntity(
-                ApiPaths.PRICING_QUOTE,
+                PRICING_QUOTE,
                 new PriceQuoteRequest(
                         "cust-std-105",
                         CustomerTier.STANDARD,
-                        StoreTestFixtures.SEED_EXPIRED_PROMO_CODE,
-                        List.of(new QuoteItemRequest(StoreTestFixtures.SEED_ACTIVE_SKU, 1))),
+                        SEED_EXPIRED_PROMO_CODE,
+                        List.of(new QuoteItemRequest(SEED_ACTIVE_SKU, 1))),
                 ApiErrorResponse.class));
 
         // --- Inventory (5) ---
         recordBranch(observedBranches, restTemplate.getForEntity(
-                ApiPaths.inventoryBySku(StoreTestFixtures.SEED_ACTIVE_SKU), InventoryStatusResponse.class));
+                inventoryBySku(SEED_ACTIVE_SKU), InventoryStatusResponse.class));
         recordBranch(observedBranches, restTemplate.getForEntity(
-                ApiPaths.inventoryBySku(StoreTestFixtures.SEED_LOW_STOCK_SKU), InventoryStatusResponse.class));
+                inventoryBySku(SEED_LOW_STOCK_SKU), InventoryStatusResponse.class));
         recordBranch(observedBranches, restTemplate.postForEntity(
-                ApiPaths.INVENTORY_RESERVE,
-                new InventoryReserveRequest(StoreTestFixtures.SEED_ACTIVE_SKU, 1, false, "cust-res-0"),
+                INVENTORY_RESERVE,
+                new InventoryReserveRequest(SEED_ACTIVE_SKU, 1, false, "cust-res-0"),
                 InventoryReserveResponse.class));
         recordBranch(observedBranches, restTemplate.postForEntity(
-                ApiPaths.INVENTORY_RESERVE,
-                new InventoryReserveRequest(StoreTestFixtures.SEED_SCARCE_RESERVE_SKU, 50, true, "cust-part-0"),
+                INVENTORY_RESERVE,
+                new InventoryReserveRequest(SEED_SCARCE_RESERVE_SKU, 50, true, "cust-part-0"),
                 InventoryReserveResponse.class));
         recordBranch(observedBranches, restTemplate.postForEntity(
-                ApiPaths.INVENTORY_RESERVE,
-                new InventoryReserveRequest(StoreTestFixtures.SEED_OUT_OF_STOCK_SKU, 2, false, "cust-oos-0"),
+                INVENTORY_RESERVE,
+                new InventoryReserveRequest(SEED_OUT_OF_STOCK_SKU, 2, false, "cust-oos-0"),
                 ApiErrorResponse.class));
 
         // --- Orders (5) ---
@@ -435,17 +451,17 @@ class OrderControllerIntegrationTest {
                         null,
                         "tok_valid_std_0",
                         false,
-                        List.of(new OrderItemRequest(StoreTestFixtures.SEED_ACTIVE_SKU, 1))),
+                        List.of(new OrderItemRequest(SEED_ACTIVE_SKU, 1))),
                 "idem-std-0",
                 OrderResponse.class));
         recordBranch(observedBranches, postOrder(
                 new CreateOrderRequest(
                         "cust-ord-vip-0",
                         CustomerTier.VIP,
-                        StoreTestFixtures.SEED_VALID_PROMO_CODE,
+                        SEED_VALID_PROMO_CODE,
                         "tok_valid_vip_0",
                         true,
-                        List.of(new OrderItemRequest(StoreTestFixtures.SEED_SECONDARY_ACTIVE_SKU, 1))),
+                        List.of(new OrderItemRequest(SEED_SECONDARY_ACTIVE_SKU, 1))),
                 "idem-vip-0",
                 OrderResponse.class));
         recordBranch(observedBranches, postOrder(
@@ -455,8 +471,8 @@ class OrderControllerIntegrationTest {
                         null,
                         "tok_valid_replay_001",
                         false,
-                        List.of(new OrderItemRequest(StoreTestFixtures.SEED_ACTIVE_SKU, 1))),
-                StoreTestFixtures.SEED_REPLAY_IDEMPOTENCY_KEY,
+                        List.of(new OrderItemRequest(SEED_ACTIVE_SKU, 1))),
+                SEED_REPLAY_IDEMPOTENCY_KEY,
                 OrderResponse.class));
         recordBranch(observedBranches, postOrder(
                 new CreateOrderRequest(
@@ -465,7 +481,7 @@ class OrderControllerIntegrationTest {
                         null,
                         "tok_valid_oos_0",
                         false,
-                        List.of(new OrderItemRequest(StoreTestFixtures.SEED_OUT_OF_STOCK_SKU, 5))),
+                        List.of(new OrderItemRequest(SEED_OUT_OF_STOCK_SKU, 5))),
                 "idem-oos-0",
                 ApiErrorResponse.class));
         recordBranch(observedBranches, postOrder(
@@ -475,7 +491,7 @@ class OrderControllerIntegrationTest {
                         null,
                         "",
                         false,
-                        List.of(new OrderItemRequest(StoreTestFixtures.SEED_ACTIVE_SKU, 0))),
+                        List.of(new OrderItemRequest(SEED_ACTIVE_SKU, 0))),
                 "idem-invalid-0",
                 ApiErrorResponse.class));
 
@@ -491,17 +507,17 @@ class OrderControllerIntegrationTest {
         var headers = new HttpHeaders();
         headers.setContentType(MediaType.APPLICATION_JSON);
         if (idempotencyKey != null) {
-            headers.set(ApiHeaders.IDEMPOTENCY_KEY, idempotencyKey);
+            headers.set(IDEMPOTENCY_KEY, idempotencyKey);
         }
         return restTemplate.exchange(
-                ApiPaths.ORDERS,
+                ORDERS,
                 HttpMethod.POST,
                 new HttpEntity<>(payload, headers),
                 responseType);
     }
 
     private static void recordBranch(Set<ExecutionBranch> observed, ResponseEntity<?> response) {
-        var branchHeader = response.getHeaders().getFirst(ApiHeaders.EXECUTION_BRANCH);
+        var branchHeader = response.getHeaders().getFirst(EXECUTION_BRANCH);
         assertThat(branchHeader)
                 .as("Response with status %s must emit X-Execution-Branch", response.getStatusCode())
                 .isNotBlank();
