@@ -1,12 +1,18 @@
 package com.example.aotcache.store.service;
 
+import static com.example.aotcache.contract.ExecutionBranch.INVENTORY_IN_STOCK;
+import static com.example.aotcache.contract.ExecutionBranch.INVENTORY_LOW_STOCK_ALERT;
+import static com.example.aotcache.contract.ExecutionBranch.PRODUCT_NOT_FOUND;
+import static com.example.aotcache.contract.ExecutionBranch.RESERVE_FULL;
+import static com.example.aotcache.contract.ExecutionBranch.RESERVE_OUT_OF_STOCK;
+import static com.example.aotcache.contract.ExecutionBranch.RESERVE_PARTIAL_ALLOWED;
+import static com.example.aotcache.contract.ReservationStatus.RESERVED_FULL;
+import static com.example.aotcache.contract.ReservationStatus.RESERVED_PARTIAL;
 import static java.util.Objects.requireNonNull;
 
-import com.example.aotcache.contract.ExecutionBranch;
 import com.example.aotcache.contract.InventoryReserveRequest;
 import com.example.aotcache.contract.InventoryReserveResponse;
 import com.example.aotcache.contract.InventoryStatusResponse;
-import com.example.aotcache.contract.ReservationStatus;
 import com.example.aotcache.store.repository.InventoryRepository;
 import com.example.aotcache.store.web.BranchBusinessException;
 import com.example.aotcache.store.web.BranchResult;
@@ -64,8 +70,8 @@ public class InventoryService {
                 item.getUpdatedAt());
 
         var branch = lowStock
-                ? ExecutionBranch.INVENTORY_LOW_STOCK_ALERT
-                : ExecutionBranch.INVENTORY_IN_STOCK;
+                ? INVENTORY_LOW_STOCK_ALERT
+                : INVENTORY_IN_STOCK;
         return BranchResult.of(branch, response);
     }
 
@@ -96,7 +102,7 @@ public class InventoryService {
             details.put("availableQuantity", Integer.toString(availableBefore));
             details.put("allowPartial", Boolean.toString(allowPartial));
             throw new BranchBusinessException(
-                    ExecutionBranch.RESERVE_OUT_OF_STOCK,
+                    RESERVE_OUT_OF_STOCK,
                     "OUT_OF_STOCK",
                     "Insufficient stock for SKU '" + item.getSku()
                             + "' (requested " + requestedQuantity + ", available " + availableBefore + ")",
@@ -117,9 +123,9 @@ public class InventoryService {
                     requestedQuantity,
                     reservedQty,
                     persisted.getAvailableQuantity(),
-                    ReservationStatus.RESERVED_FULL,
+                    RESERVED_FULL,
                     expiresAt);
-            return BranchResult.of(ExecutionBranch.RESERVE_FULL, response);
+            return BranchResult.of(RESERVE_FULL, response);
         }
 
         var partialResponse = new InventoryReserveResponse(
@@ -128,14 +134,14 @@ public class InventoryService {
                 requestedQuantity,
                 reservedQty,
                 persisted.getAvailableQuantity(),
-                ReservationStatus.RESERVED_PARTIAL,
+                RESERVED_PARTIAL,
                 expiresAt);
-        return BranchResult.of(ExecutionBranch.RESERVE_PARTIAL_ALLOWED, partialResponse);
+        return BranchResult.of(RESERVE_PARTIAL_ALLOWED, partialResponse);
     }
 
     private static BranchBusinessException productNotFound(String sku) {
         return new BranchBusinessException(
-                ExecutionBranch.PRODUCT_NOT_FOUND,
+                PRODUCT_NOT_FOUND,
                 "PRODUCT_NOT_FOUND",
                 "Inventory record for SKU '" + sku + "' was not found",
                 Map.of("sku", sku));
