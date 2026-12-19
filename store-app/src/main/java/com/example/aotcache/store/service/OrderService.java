@@ -277,6 +277,16 @@ public class OrderService {
     }
 
     @Transactional(readOnly = true)
+    public Optional<OrderResponse> findIdempotentReplay(String rawIdempotencyKey) {
+        var idempotencyKey = normalizeOptional(rawIdempotencyKey);
+        if (idempotencyKey == null || idempotencyKey.length() > MAX_IDEMPOTENCY_KEY_LENGTH) {
+            return Optional.empty();
+        }
+        return orderRepository.findByIdempotencyKey(idempotencyKey)
+                .map(this::resolveReplayResponse);
+    }
+
+    @Transactional(readOnly = true)
     public Optional<OrderResponse> findOrderById(String rawOrderId) {
         var orderId = normalizeOptional(rawOrderId);
         if (orderId == null) {
