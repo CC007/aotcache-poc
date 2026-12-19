@@ -4,8 +4,7 @@ plugins {
 }
 
 dependencies {
-    implementation(platform(libs.jackson.bom))
-    testImplementation(platform(libs.jackson.bom))
+    api(platform(libs.jackson.bom))
 
     api(libs.jackson.annotations)
     api(libs.jackson.databind)
