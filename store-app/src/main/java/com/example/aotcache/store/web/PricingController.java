@@ -15,6 +15,8 @@ import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
 import java.util.List;
+import java.util.Objects;
+import org.jspecify.annotations.Nullable;
 import org.springframework.http.ResponseEntity;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -42,22 +44,25 @@ public class PricingController {
     }
 
     public record ValidatedPriceQuoteBody(
-            String customerId,
-            CustomerTier customerTier,
-            String promoCode,
+            @Nullable String customerId,
+            @Nullable CustomerTier customerTier,
+            @Nullable String promoCode,
             @NotEmpty(message = "Quote request must contain at least one item")
-            List<@NotNull @Valid ValidatedQuoteLine> items) {
+            @Nullable List<@NotNull @Valid ValidatedQuoteLine> items) {
 
         public PriceQuoteRequest toContractRequest() {
-            var mappedItems = items.stream()
-                    .map(ValidatedQuoteLine::toContractItem)
-                    .toList();
+            var mappedItems = items == null
+                    ? List.<QuoteItemRequest>of()
+                    : items.stream()
+                            .filter(Objects::nonNull)
+                            .map(ValidatedQuoteLine::toContractItem)
+                            .toList();
             return new PriceQuoteRequest(customerId, customerTier, promoCode, mappedItems);
         }
     }
 
     public record ValidatedQuoteLine(
-            @NotBlank(message = "Quote line item SKU must not be blank") String sku,
+            @NotBlank(message = "Quote line item SKU must not be blank") @Nullable String sku,
             @Positive(message = "Quote line item quantity must be positive") int quantity) {
 
         public QuoteItemRequest toContractItem() {

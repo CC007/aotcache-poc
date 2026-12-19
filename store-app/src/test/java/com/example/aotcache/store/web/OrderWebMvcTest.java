@@ -45,11 +45,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
 @WebMvcTest(controllers = OrderController.class)
-@ContextConfiguration(
-        classes = {
-            OrderController.class,
-            GlobalApiExceptionHandler.class
-        })
+@ContextConfiguration(classes = {OrderController.class, GlobalApiExceptionHandler.class})
 class OrderWebMvcTest {
 
     private static final Instant FIXED_INSTANT = Instant.parse("2026-06-15T12:00:00Z");
