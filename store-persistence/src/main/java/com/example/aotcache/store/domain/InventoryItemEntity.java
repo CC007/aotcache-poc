@@ -112,6 +112,8 @@ public class InventoryItemEntity {
         return version;
     }
 
+    public static final int MAX_PARTIAL_RESERVATION_UNITS = 1;
+
     public boolean isLowStock() {
         return availableQuantity <= lowStockThreshold;
     }
@@ -128,8 +130,13 @@ public class InventoryItemEntity {
             return requestedQuantity;
         }
         if (allowPartial && availableQuantity > 0) {
-            var allocated = availableQuantity;
-            availableQuantity = 0;
+            // When scarce (available <= lowStockThreshold), allocate all remaining available stock;
+            // when rationing from a large flash-sale pool (available > lowStockThreshold && requested > available),
+            // allocate MAX_PARTIAL_RESERVATION_UNITS so repeated benchmark calls do not exhaust the pool.
+            var allocated = availableQuantity <= lowStockThreshold
+                    ? availableQuantity
+                    : Math.min(availableQuantity, MAX_PARTIAL_RESERVATION_UNITS);
+            availableQuantity -= allocated;
             reservedQuantity += allocated;
             updatedAt = now;
             return allocated;

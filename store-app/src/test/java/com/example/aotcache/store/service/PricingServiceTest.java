@@ -1,0 +1,392 @@
+package com.example.aotcache.store.service;
+
+import static com.example.aotcache.contract.CustomerTier.PLATINUM;
+import static com.example.aotcache.contract.CustomerTier.STANDARD;
+import static com.example.aotcache.contract.CustomerTier.VIP;
+import static com.example.aotcache.contract.ExecutionBranch.QUOTE_BULK_DISCOUNT;
+import static com.example.aotcache.contract.ExecutionBranch.QUOTE_PROMO_APPLIED;
+import static com.example.aotcache.contract.ExecutionBranch.QUOTE_PROMO_REJECTED;
+import static com.example.aotcache.contract.ExecutionBranch.QUOTE_STANDARD;
+import static com.example.aotcache.contract.ExecutionBranch.QUOTE_VIP_TIER;
+import static com.example.aotcache.store.domain.ProductStatus.ACTIVE;
+import static com.example.aotcache.store.domain.ProductStatus.DISCONTINUED;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+
+import com.example.aotcache.contract.PriceQuoteRequest;
+import com.example.aotcache.contract.QuoteItemRequest;
+import com.example.aotcache.store.domain.ProductEntity;
+import com.example.aotcache.store.domain.PromoCodeEntity;
+import com.example.aotcache.store.repository.ProductRepository;
+import com.example.aotcache.store.repository.PromoCodeRepository;
+import com.example.aotcache.store.web.BranchBusinessException;
+import java.math.BigDecimal;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.util.List;
+import java.util.Optional;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
+class PricingServiceTest {
+
+    private static final Instant FIXED_NOW = Instant.parse("2026-06-15T12:00:00Z");
+
+    private ProductRepository productRepository;
+    private PromoCodeRepository promoCodeRepository;
+    private PricingService pricingService;
+
+    private ProductEntity fiftyDollarItem;
+    private ProductEntity twentyDollarItem;
+
+    @BeforeEach
+    void setUp() {
+        productRepository = mock(ProductRepository.class);
+        promoCodeRepository = mock(PromoCodeRepository.class);
+        pricingService = new PricingService(
+                productRepository,
+                promoCodeRepository,
+                Clock.fixed(FIXED_NOW, ZoneOffset.UTC));
+
+        fiftyDollarItem = new ProductEntity(
+                "prod-1",
+                "SKU-FIFTY",
+                "Precision Mouse",
+                "GAMING",
+                "Gaming mouse",
+                new BigDecimal("50.00"),
+                new BigDecimal("0.200"),
+                900,
+                true,
+                ACTIVE,
+                List.of(),
+                FIXED_NOW);
+
+        twentyDollarItem = new ProductEntity(
+                "prod-2",
+                "SKU-TWENTY",
+                "USB-C Cable",
+                "ACCESSORIES",
+                "Braided cable",
+                new BigDecimal("20.00"),
+                new BigDecimal("0.080"),
+                600,
+                false,
+                ACTIVE,
+                List.of(),
+                FIXED_NOW);
+
+        when(productRepository.findBySkuIn(List.of("SKU-FIFTY"))).thenReturn(List.of(fiftyDollarItem));
+        when(productRepository.findBySkuIn(List.of("SKU-TWENTY"))).thenReturn(List.of(twentyDollarItem));
+        when(productRepository.findBySkuIn(List.of("SKU-FIFTY", "SKU-TWENTY")))
+                .thenReturn(List.of(fiftyDollarItem, twentyDollarItem));
+    }
+
+    @Test
+    void standardQuoteAppliesShippingUnderFreeThresholdAndExactTax() {
+        var request = new PriceQuoteRequest(
+                "cust-std-1",
+                STANDARD,
+                null,
+                List.of(new QuoteItemRequest("SKU-FIFTY", 1)));
+
+        var result = pricingService.calculateQuote(request);
+
+        assertThat(result.branch()).isEqualTo(QUOTE_STANDARD);
+        var body = result.body();
+        assertThat(body.appliedBranch()).isEqualTo(QUOTE_STANDARD);
+        assertThat(body.customerTier()).isEqualTo(STANDARD);
+        assertThat(body.appliedPromoCode()).isNull();
+        assertThat(body.subtotal()).isEqualByComparingTo("50.00");
+        assertThat(body.tierDiscount()).isEqualByComparingTo("0.00");
+        assertThat(body.promoDiscount()).isEqualByComparingTo("0.00");
+        assertThat(body.bulkDiscountTotal()).isEqualByComparingTo("0.00");
+        assertThat(body.shippingFee()).isEqualByComparingTo("7.99");
+        assertThat(body.taxAmount()).isEqualByComparingTo("4.00");
+        assertThat(body.grandTotal()).isEqualByComparingTo("61.99");
+        assertThat(body.quotedAt()).isEqualTo(FIXED_NOW);
+    }
+
+    @Test
+    void vipTierAppliesTenPercentLoyaltyDiscountAndFreeShipping() {
+        var vipResult = pricingService.calculateQuote(new PriceQuoteRequest(
+                "cust-vip",
+                VIP,
+                null,
+                List.of(new QuoteItemRequest("SKU-FIFTY", 2))));
+
+        assertThat(vipResult.branch()).isEqualTo(QUOTE_VIP_TIER);
+        assertThat(vipResult.body().tierDiscount()).isEqualByComparingTo("10.00");
+        assertThat(vipResult.body().shippingFee()).isEqualByComparingTo("0.00");
+        assertThat(vipResult.body().taxAmount()).isEqualByComparingTo("7.20");
+        assertThat(vipResult.body().grandTotal()).isEqualByComparingTo("97.20");
+    }
+
+    @Test
+    void platinumTierAppliesFifteenPercentLoyaltyDiscountAndFreeShipping() {
+        var platResult = pricingService.calculateQuote(new PriceQuoteRequest(
+                "cust-plat",
+                PLATINUM,
+                null,
+                List.of(new QuoteItemRequest("SKU-FIFTY", 1))));
+
+        assertThat(platResult.branch()).isEqualTo(QUOTE_VIP_TIER);
+        assertThat(platResult.body().tierDiscount()).isEqualByComparingTo("7.50");
+        assertThat(platResult.body().shippingFee()).isEqualByComparingTo("0.00");
+        assertThat(platResult.body().taxAmount()).isEqualByComparingTo("3.40");
+        assertThat(platResult.body().grandTotal()).isEqualByComparingTo("45.90");
+    }
+
+    @Test
+    void bulkTierOneDiscountAppliesEightPercentAtFiveUnits() {
+        var bulkFive = pricingService.calculateQuote(new PriceQuoteRequest(
+                "cust-bulk-5",
+                STANDARD,
+                null,
+                List.of(new QuoteItemRequest("SKU-TWENTY", 5))));
+
+        assertThat(bulkFive.branch()).isEqualTo(QUOTE_BULK_DISCOUNT);
+        assertThat(bulkFive.body().bulkDiscountTotal()).isEqualByComparingTo("8.00");
+        assertThat(bulkFive.body().shippingFee()).isEqualByComparingTo("7.99");
+        assertThat(bulkFive.body().taxAmount()).isEqualByComparingTo("7.36");
+        assertThat(bulkFive.body().grandTotal()).isEqualByComparingTo("107.35");
+    }
+
+    @Test
+    void bulkTierTwoDiscountAppliesTwelvePercentAtTenUnitsAndTakesPrecedenceOverVipTier() {
+        var bulkTen = pricingService.calculateQuote(new PriceQuoteRequest(
+                "cust-bulk-10",
+                VIP,
+                null,
+                List.of(new QuoteItemRequest("SKU-FIFTY", 10))));
+
+        assertThat(bulkTen.branch()).isEqualTo(QUOTE_BULK_DISCOUNT);
+        assertThat(bulkTen.body().bulkDiscountTotal()).isEqualByComparingTo("60.00");
+        assertThat(bulkTen.body().tierDiscount()).isEqualByComparingTo("0.00");
+        assertThat(bulkTen.body().taxAmount()).isEqualByComparingTo("35.20");
+        assertThat(bulkTen.body().grandTotal()).isEqualByComparingTo("475.20");
+    }
+
+    @Test
+    void validPromoAppliesDiscountAndTakesPrecedenceOverBulkAndVipTier() {
+        var flash15 = new PromoCodeEntity(
+                "promo-1",
+                "FLASH15",
+                "15% off $75+",
+                new BigDecimal("15.00"),
+                new BigDecimal("0.00"),
+                new BigDecimal("75.00"),
+                true,
+                Instant.parse("2025-01-01T00:00:00Z"),
+                Instant.parse("2030-12-31T23:59:59Z"),
+                1_000,
+                10);
+        when(promoCodeRepository.findByCodeIgnoreCase("FLASH15")).thenReturn(Optional.of(flash15));
+
+        var applied = pricingService.calculateQuote(new PriceQuoteRequest(
+                "cust-promo",
+                VIP,
+                " flash15 ",
+                List.of(new QuoteItemRequest("SKU-TWENTY", 10))));
+
+        assertThat(applied.branch()).isEqualTo(QUOTE_PROMO_APPLIED);
+        assertThat(applied.body().appliedPromoCode()).isEqualTo("FLASH15");
+        assertThat(applied.body().promoDiscount()).isEqualByComparingTo("30.00");
+        assertThat(applied.body().bulkDiscountTotal()).isEqualByComparingTo("0.00");
+        assertThat(applied.body().tierDiscount()).isEqualByComparingTo("0.00");
+        assertThat(applied.body().grandTotal()).isEqualByComparingTo("183.60");
+    }
+
+    @Test
+    void promoUnderMinimumSpendEmitsQuotePromoRejected() {
+        var flash15 = new PromoCodeEntity(
+                "promo-1",
+                "FLASH15",
+                "15% off $75+",
+                new BigDecimal("15.00"),
+                new BigDecimal("0.00"),
+                new BigDecimal("75.00"),
+                true,
+                Instant.parse("2025-01-01T00:00:00Z"),
+                Instant.parse("2030-12-31T23:59:59Z"),
+                1_000,
+                10);
+        when(promoCodeRepository.findByCodeIgnoreCase("FLASH15")).thenReturn(Optional.of(flash15));
+
+        assertThatThrownBy(() -> pricingService.calculateQuote(new PriceQuoteRequest(
+                "cust-promo",
+                STANDARD,
+                "FLASH15",
+                List.of(new QuoteItemRequest("SKU-FIFTY", 1)))))
+                .isInstanceOfSatisfying(BranchBusinessException.class, ex -> {
+                    assertThat(ex.getBranch()).isEqualTo(QUOTE_PROMO_REJECTED);
+                    assertThat(ex.getErrorCode()).isEqualTo("PROMO_MIN_SPEND_NOT_MET");
+                });
+    }
+
+    @Test
+    void unknownPromoEmitsQuotePromoRejected() {
+        when(promoCodeRepository.findByCodeIgnoreCase("NOPE")).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> pricingService.calculateQuote(new PriceQuoteRequest(
+                "cust-promo",
+                STANDARD,
+                "NOPE",
+                List.of(new QuoteItemRequest("SKU-FIFTY", 2)))))
+                .isInstanceOfSatisfying(BranchBusinessException.class, ex -> {
+                    assertThat(ex.getBranch()).isEqualTo(QUOTE_PROMO_REJECTED);
+                    assertThat(ex.getErrorCode()).isEqualTo("PROMO_INVALID");
+                });
+    }
+
+    @Test
+    void expiredPromoTakesPrecedenceOverVipAndBulkAndEmitsQuotePromoRejected() {
+        var expired99 = new PromoCodeEntity(
+                "promo-exp",
+                "EXPIRED99",
+                "Expired promo",
+                new BigDecimal("25.00"),
+                new BigDecimal("0.00"),
+                new BigDecimal("10.00"),
+                true,
+                Instant.parse("2023-01-01T00:00:00Z"),
+                Instant.parse("2023-12-31T23:59:59Z"),
+                1_000,
+                100);
+        when(promoCodeRepository.findByCodeIgnoreCase("EXPIRED99")).thenReturn(Optional.of(expired99));
+
+        assertThatThrownBy(() -> pricingService.calculateQuote(new PriceQuoteRequest(
+                "cust-overlap",
+                PLATINUM,
+                "EXPIRED99",
+                List.of(new QuoteItemRequest("SKU-FIFTY", 10)))))
+                .isInstanceOfSatisfying(BranchBusinessException.class, ex -> {
+                    assertThat(ex.getBranch()).isEqualTo(QUOTE_PROMO_REJECTED);
+                    assertThat(ex.getErrorCode()).isEqualTo("PROMO_EXPIRED");
+                });
+    }
+
+    @Test
+    void inactivePromoEmitsQuotePromoRejected() {
+        var inactivePromo = new PromoCodeEntity(
+                "promo-off",
+                "DISABLED30",
+                "Disabled promo",
+                new BigDecimal("30.00"),
+                new BigDecimal("0.00"),
+                new BigDecimal("25.00"),
+                false,
+                Instant.parse("2025-01-01T00:00:00Z"),
+                Instant.parse("2030-12-31T23:59:59Z"),
+                1_000,
+                0);
+        when(promoCodeRepository.findByCodeIgnoreCase("DISABLED30")).thenReturn(Optional.of(inactivePromo));
+
+        assertThatThrownBy(() -> pricingService.calculateQuote(new PriceQuoteRequest(
+                "cust-inactive",
+                STANDARD,
+                "DISABLED30",
+                List.of(new QuoteItemRequest("SKU-FIFTY", 2)))))
+                .isInstanceOfSatisfying(BranchBusinessException.class, ex -> {
+                    assertThat(ex.getBranch()).isEqualTo(QUOTE_PROMO_REJECTED);
+                    assertThat(ex.getErrorCode()).isEqualTo("PROMO_INACTIVE");
+                });
+    }
+
+    @Test
+    void maxedOutPromoEmitsQuotePromoRejected() {
+        var maxedPromo = new PromoCodeEntity(
+                "promo-max",
+                "LIMIT10",
+                "Maxed promo",
+                new BigDecimal("10.00"),
+                new BigDecimal("0.00"),
+                new BigDecimal("25.00"),
+                true,
+                Instant.parse("2025-01-01T00:00:00Z"),
+                Instant.parse("2030-12-31T23:59:59Z"),
+                10,
+                10);
+        when(promoCodeRepository.findByCodeIgnoreCase("LIMIT10")).thenReturn(Optional.of(maxedPromo));
+
+        assertThatThrownBy(() -> pricingService.calculateQuote(new PriceQuoteRequest(
+                "cust-max",
+                STANDARD,
+                "LIMIT10",
+                List.of(new QuoteItemRequest("SKU-FIFTY", 2)))))
+                .isInstanceOfSatisfying(BranchBusinessException.class, ex -> {
+                    assertThat(ex.getBranch()).isEqualTo(QUOTE_PROMO_REJECTED);
+                    assertThat(ex.getErrorCode()).isEqualTo("PROMO_MAX_USES_EXCEEDED");
+                });
+    }
+
+    @Test
+    void roundsFractionalMonetaryBreakdownsDeterministicallyAtScaleTwoHalfUp() {
+        var oddPricedItem = new ProductEntity(
+                "prod-odd",
+                "SKU-ODD",
+                "Adapter",
+                "ACCESSORIES",
+                "Fractional cent test item",
+                new BigDecimal("19.99"),
+                new BigDecimal("0.050"),
+                500,
+                false,
+                ACTIVE,
+                List.of(),
+                FIXED_NOW);
+        when(productRepository.findBySkuIn(List.of("SKU-ODD"))).thenReturn(List.of(oddPricedItem));
+
+        var result = pricingService.calculateQuote(new PriceQuoteRequest(
+                "cust-rounding",
+                VIP,
+                null,
+                List.of(new QuoteItemRequest("SKU-ODD", 3))));
+
+        assertThat(result.branch()).isEqualTo(QUOTE_VIP_TIER);
+        var body = result.body();
+        assertThat(body.subtotal()).isEqualTo(new BigDecimal("59.97"));
+        assertThat(body.tierDiscount()).isEqualTo(new BigDecimal("6.00"));
+        assertThat(body.shippingFee()).isEqualTo(new BigDecimal("0.00"));
+        assertThat(body.taxAmount()).isEqualTo(new BigDecimal("4.32"));
+        assertThat(body.grandTotal()).isEqualTo(new BigDecimal("58.29"));
+        assertThat(body.grandTotal().scale()).isEqualTo(2);
+    }
+
+    @Test
+    void rejectsEmptyOrNonPositiveLineItems() {
+        assertThatThrownBy(() -> pricingService.calculateQuote(
+                new PriceQuoteRequest("c1", STANDARD, null, List.of())))
+                .isInstanceOf(IllegalArgumentException.class);
+
+        assertThatThrownBy(() -> pricingService.calculateQuote(
+                new PriceQuoteRequest("c1", STANDARD, null, List.of(new QuoteItemRequest("SKU-FIFTY", 0)))))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void rejectsDiscontinuedProductInQuoteRequest() {
+        var discontinued = new ProductEntity(
+                "prod-disc",
+                "SKU-DISC",
+                "Old Item",
+                "GAMING",
+                "Discontinued",
+                new BigDecimal("30.00"),
+                new BigDecimal("0.100"),
+                150,
+                false,
+                DISCONTINUED,
+                List.of("SKU-FIFTY"),
+                FIXED_NOW);
+        when(productRepository.findBySkuIn(List.of("SKU-DISC"))).thenReturn(List.of(discontinued));
+
+        assertThatThrownBy(() -> pricingService.calculateQuote(
+                new PriceQuoteRequest("c1", STANDARD, null, List.of(new QuoteItemRequest("SKU-DISC", 1)))))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("Discontinued SKU");
+    }
+}
