@@ -15,7 +15,6 @@ import com.example.aotcache.contract.ProductSort;
 import com.example.aotcache.contract.ProductSummaryResponse;
 import com.example.aotcache.store.domain.InventoryItemEntity;
 import com.example.aotcache.store.domain.ProductEntity;
-import com.example.aotcache.store.domain.ProductStatus;
 import com.example.aotcache.store.repository.InventoryRepository;
 import com.example.aotcache.store.repository.ProductCatalogProjection;
 import com.example.aotcache.store.repository.ProductRepository;
@@ -124,7 +123,7 @@ public class CatalogService {
 
         var inventoryBySku = loadInventoryMap(matchedProducts);
         var items = matchedProducts.stream()
-                .map(product -> toSummaryResponse(product, inventoryBySku.get(product.getSku())))
+                .map(product -> CatalogMapper.toSummaryResponse(product, inventoryBySku.get(product.getSku())))
                 .sorted(summaryComparator)
                 .toList();
 
@@ -156,7 +155,7 @@ public class CatalogService {
         }
 
         var summaries = featuredProjections.stream()
-                .map(CatalogService::toSummaryResponse)
+                .map(CatalogMapper::toSummaryResponse)
                 .toList();
 
         var response = new CatalogPageResponse(
@@ -180,37 +179,13 @@ public class CatalogService {
                 .orElseThrow(() -> productNotFound(normalizedSku));
 
         var inventory = inventoryRepository.findBySku(product.getSku()).orElse(null);
-        var availableStock = inventory != null ? inventory.getAvailableQuantity() : 0;
-        var lowStock = inventory == null || inventory.isLowStock();
 
         if (product.getStatus() == DISCONTINUED) {
-            var detail = new ProductDetailResponse(
-                    product.getSku(),
-                    product.getName(),
-                    product.getDescription(),
-                    product.getCategory(),
-                    product.getUnitPrice(),
-                    toWireProductStatus(product.getStatus()),
-                    product.isFeatured(),
-                    product.getPopularityScore(),
-                    availableStock,
-                    lowStock,
-                    product.getReplacementSkus());
+            var detail = CatalogMapper.toDetailResponse(product, inventory, product.getReplacementSkus());
             return BranchResult.of(PRODUCT_DETAIL_DISCONTINUED, detail);
         }
 
-        var detail = new ProductDetailResponse(
-                product.getSku(),
-                product.getName(),
-                product.getDescription(),
-                product.getCategory(),
-                product.getUnitPrice(),
-                toWireProductStatus(product.getStatus()),
-                product.isFeatured(),
-                product.getPopularityScore(),
-                availableStock,
-                lowStock,
-                List.of());
+        var detail = CatalogMapper.toDetailResponse(product, inventory, List.of());
         return BranchResult.of(PRODUCT_DETAIL_ACTIVE, detail);
     }
 
@@ -224,40 +199,6 @@ public class CatalogService {
                         InventoryItemEntity::getSku,
                         Function.identity(),
                         (first, second) -> first));
-    }
-
-    private static ProductSummaryResponse toSummaryResponse(ProductCatalogProjection projection) {
-        return new ProductSummaryResponse(
-                projection.sku(),
-                projection.name(),
-                projection.category(),
-                projection.unitPrice(),
-                toWireProductStatus(projection.status()),
-                projection.featured(),
-                projection.popularityScore(),
-                projection.availableQuantity());
-    }
-
-    private static ProductSummaryResponse toSummaryResponse(
-            ProductEntity product,
-            InventoryItemEntity inventory) {
-        var availableStock = inventory != null ? inventory.getAvailableQuantity() : 0;
-        return new ProductSummaryResponse(
-                product.getSku(),
-                product.getName(),
-                product.getCategory(),
-                product.getUnitPrice(),
-                toWireProductStatus(product.getStatus()),
-                product.isFeatured(),
-                product.getPopularityScore(),
-                availableStock);
-    }
-
-    private static com.example.aotcache.contract.ProductStatus toWireProductStatus(ProductStatus status) {
-        return switch (status) {
-            case ACTIVE -> com.example.aotcache.contract.ProductStatus.ACTIVE;
-            case DISCONTINUED -> com.example.aotcache.contract.ProductStatus.DISCONTINUED;
-        };
     }
 
     private static Sort toJpaSort(ProductSort sort) {

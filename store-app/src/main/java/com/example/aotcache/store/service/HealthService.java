@@ -1,8 +1,10 @@
 package com.example.aotcache.store.service;
 
 import static java.util.Objects.requireNonNull;
+import static java.util.function.Predicate.not;
 
 import com.example.aotcache.contract.HealthMetadataResponse;
+import com.example.aotcache.store.config.StoreDatabaseProperties;
 import java.lang.management.ManagementFactory;
 import java.lang.management.RuntimeMXBean;
 import java.util.List;
@@ -26,6 +28,7 @@ public class HealthService {
 
     private static final Logger log = LoggerFactory.getLogger(HealthService.class);
     private final DataSource dataSource;
+    private final StoreDatabaseProperties databaseProperties;
     private final String configuredJdbcUrl;
     private final String configuredDriverClassName;
     private final long startupEpochMillis;
@@ -36,9 +39,13 @@ public class HealthService {
     private final AtomicLong readyEpochMillis = new AtomicLong(0L);
 
     @Autowired
-    public HealthService(DataSource dataSource, Environment environment) {
+    public HealthService(
+            DataSource dataSource,
+            StoreDatabaseProperties databaseProperties,
+            Environment environment) {
         this(
                 dataSource,
+                databaseProperties,
                 environment.getProperty("spring.datasource.url", ""),
                 environment.getProperty("spring.datasource.driver-class-name", ""),
                 ManagementFactory.getRuntimeMXBean(),
@@ -47,12 +54,14 @@ public class HealthService {
 
     HealthService(
             DataSource dataSource,
+            StoreDatabaseProperties databaseProperties,
             String configuredJdbcUrl,
             String configuredDriverClassName,
             RuntimeMXBean runtimeMxBean,
             long startupNanoTime) {
         this.dataSource = requireNonNull(dataSource, "dataSource");
-        this.configuredJdbcUrl = configuredJdbcUrl != null ? configuredJdbcUrl : "";
+        this.databaseProperties = requireNonNull(databaseProperties, "databaseProperties");
+        this.configuredJdbcUrl = resolveJdbcUrl(configuredJdbcUrl, this.databaseProperties);
         this.configuredDriverClassName = configuredDriverClassName != null ? configuredDriverClassName : "";
         this.startupEpochMillis = runtimeMxBean.getStartTime();
         this.startupNanoTime = startupNanoTime;
@@ -66,9 +75,10 @@ public class HealthService {
         var readyAt = Math.max(startupEpochMillis, System.currentTimeMillis());
         readyEpochMillis.compareAndSet(0L, readyAt);
         log.info(
-                "Store application ready at {} (startupEpochMillis={}, driver={}, url={}, aotCacheActive={}, aotArgs={})",
+                "Store application ready at {} (startupEpochMillis={}, dbDir={}, driver={}, url={}, aotCacheActive={}, aotArgs={})",
                 readyAt,
                 startupEpochMillis,
+                databaseProperties.resolveDirectory(),
                 configuredDriverClassName,
                 configuredJdbcUrl,
                 aotCacheActive,
@@ -93,12 +103,23 @@ public class HealthService {
                 jvmAotArguments);
     }
 
+    public StoreDatabaseProperties getDatabaseProperties() {
+        return databaseProperties;
+    }
+
     public String getConfiguredJdbcUrl() {
         return configuredJdbcUrl;
     }
 
     public String getConfiguredDriverClassName() {
         return configuredDriverClassName;
+    }
+
+    private static String resolveJdbcUrl(String configuredJdbcUrl, StoreDatabaseProperties databaseProperties) {
+        if (configuredJdbcUrl != null && !configuredJdbcUrl.isBlank()) {
+            return configuredJdbcUrl;
+        }
+        return "jdbc:h2:file:" + databaseProperties.resolveDirectory().resolve("retail") + ";AUTO_SERVER=FALSE";
     }
 
     private boolean isDatabaseHealthy() {
@@ -117,6 +138,7 @@ public class HealthService {
         return inputArguments.stream()
                 .filter(Objects::nonNull)
                 .map(String::trim)
+                .filter(not(String::isEmpty))
                 .filter(arg -> arg.startsWith("-XX:AOT")
                         || arg.startsWith("-XX:+AOT")
                         || arg.startsWith("-XX:-AOT"))
