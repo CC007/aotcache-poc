@@ -2,7 +2,7 @@ spring:
   application:
     name: store-app
   datasource:
-    url: jdbc:h2:file:${store.db.dir:./build/data/store-db}/retail;AUTO_SERVER=FALSE
+    url: jdbc:h2:file:${store.db.dir}/retail;AUTO_SERVER=FALSE
     driver-class-name: org.h2.Driver
     username: sa
     password: ""

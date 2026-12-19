@@ -7,15 +7,18 @@ import jakarta.persistence.Index;
 import jakarta.persistence.Table;
 import java.math.BigDecimal;
 import java.time.Instant;
+import org.hibernate.annotations.Immutable;
 
 import static java.util.Objects.requireNonNull;
 
 /**
- * Portable JPA entity representing a promotional discount code.
+ * Read-only portable JPA entity representing a promotional discount code.
  *
- * <p>Exposes no public setter methods; coupon usage increments go through {@link #recordUse()}.
+ * <p>Annotated with Hibernate {@link Immutable} with zero setter or mutator methods so promo lookup
+ * queries incur no dirty-checking overhead.
  */
 @Entity
+@Immutable
 @Table(
         name = "promo_codes",
         indexes = {
@@ -54,7 +57,7 @@ public class PromoCodeEntity {
     @Column(name = "max_uses", updatable = false)
     private Integer maxUses;
 
-    @Column(name = "current_uses", nullable = false)
+    @Column(name = "current_uses", nullable = false, updatable = false)
     private int currentUses;
 
     protected PromoCodeEntity() {
@@ -130,10 +133,6 @@ public class PromoCodeEntity {
 
     public int getCurrentUses() {
         return currentUses;
-    }
-
-    public void recordUse() {
-        this.currentUses++;
     }
 
     public boolean isValidAt(Instant instant, BigDecimal subtotal) {

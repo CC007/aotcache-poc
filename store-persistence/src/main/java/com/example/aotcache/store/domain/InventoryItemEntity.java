@@ -128,7 +128,7 @@ public class InventoryItemEntity {
             return requestedQuantity;
         }
         if (allowPartial && availableQuantity > 0) {
-            int allocated = availableQuantity;
+            var allocated = availableQuantity;
             availableQuantity = 0;
             reservedQuantity += allocated;
             updatedAt = now;

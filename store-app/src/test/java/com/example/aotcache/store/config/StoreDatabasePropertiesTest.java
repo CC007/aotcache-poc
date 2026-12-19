@@ -1,12 +1,13 @@
 package com.example.aotcache.store.config;
 
-import static org.assertj.core.api.Assertions.assertThat;
-
 import java.nio.file.Path;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.context.annotation.Configuration;
+
+import static com.example.aotcache.store.config.StoreDatabaseProperties.DEFAULT_DIR;
+import static org.assertj.core.api.Assertions.assertThat;
 
 class StoreDatabasePropertiesTest {
 
@@ -18,17 +19,17 @@ class StoreDatabasePropertiesTest {
         assertThat(StoreDatabaseProperties.class.isRecord()).isTrue();
 
         contextRunner.run(context -> {
-            StoreDatabaseProperties props = context.getBean(StoreDatabaseProperties.class);
-            assertThat(props.dir()).isEqualTo(StoreDatabaseProperties.DEFAULT_DIR);
+            var props = context.getBean(StoreDatabaseProperties.class);
+            assertThat(props.dir()).isEqualTo(DEFAULT_DIR);
             assertThat(props.resolveDirectory())
-                    .isEqualTo(Path.of(StoreDatabaseProperties.DEFAULT_DIR).toAbsolutePath().normalize());
+                    .isEqualTo(Path.of(DEFAULT_DIR).toAbsolutePath().normalize());
         });
 
         contextRunner
                 .withPropertyValues("store.db.dir=   ")
                 .run(context -> {
-                    StoreDatabaseProperties props = context.getBean(StoreDatabaseProperties.class);
-                    assertThat(props.dir()).isEqualTo(StoreDatabaseProperties.DEFAULT_DIR);
+                    var props = context.getBean(StoreDatabaseProperties.class);
+                    assertThat(props.dir()).isEqualTo(DEFAULT_DIR);
                 });
     }
 
@@ -37,14 +38,14 @@ class StoreDatabasePropertiesTest {
         contextRunner
                 .withPropertyValues("store.db.dir=./custom-data/../custom-data/h2")
                 .run(context -> {
-                    StoreDatabaseProperties props = context.getBean(StoreDatabaseProperties.class);
+                    var props = context.getBean(StoreDatabaseProperties.class);
                     assertThat(props.dir()).isEqualTo("./custom-data/../custom-data/h2");
                     assertThat(props.resolveDirectory())
                             .isEqualTo(Path.of("./custom-data/h2").toAbsolutePath().normalize());
                 });
     }
 
-    @Configuration(proxyBeanMethods = false)
+    @Configuration
     @EnableConfigurationProperties(StoreDatabaseProperties.class)
     static class PropertiesTestConfig {}
 }
