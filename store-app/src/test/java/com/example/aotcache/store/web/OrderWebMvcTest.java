@@ -72,7 +72,6 @@ class OrderWebMvcTest {
 
     @Test
     void postOrdersStandardBranchReturns201CreatedWithExecutionBranchHeader() throws Exception {
-        when(orderService.findIdempotentReplay("idem-std-1")).thenReturn(Optional.empty());
         when(orderService.createOrder(any(), eq("idem-std-1")))
                 .thenReturn(BranchResult.of(
                         ORDER_CREATED_STANDARD,
@@ -90,7 +89,6 @@ class OrderWebMvcTest {
 
     @Test
     void postOrdersExpeditedVipBranchReturns201CreatedWithExecutionBranchHeader() throws Exception {
-        when(orderService.findIdempotentReplay("idem-vip-1")).thenReturn(Optional.empty());
         when(orderService.createOrder(any(), eq("idem-vip-1")))
                 .thenReturn(BranchResult.of(
                         ORDER_CREATED_EXPEDITED_VIP,
@@ -115,33 +113,24 @@ class OrderWebMvcTest {
     }
 
     @Test
-    void postOrdersIdempotentReplayShortCircuitsBeforeValidationOrOrderCreation() throws Exception {
-        when(orderService.findIdempotentReplay("idem-replay-1"))
-                .thenReturn(Optional.of(
+    void postOrdersIdempotentReplayReturns200WithOrderIdempotentReplayHeader() throws Exception {
+        when(orderService.createOrder(any(), eq("idem-replay-1")))
+                .thenReturn(BranchResult.of(
+                        ORDER_IDEMPOTENT_REPLAY,
                         sampleOrder("ORD-STD-1", "idem-replay-1", true, STANDARD, CONFIRMED, false)));
 
         mockMvc.perform(post(ORDERS)
                         .contentType(APPLICATION_JSON)
                         .header(IDEMPOTENCY_KEY, "idem-replay-1")
-                        .content("""
-                                {
-                                  "customerId": "",
-                                  "customerTier": "STANDARD",
-                                  "paymentToken": "",
-                                  "expeditedShipping": false,
-                                  "items": []
-                                }
-                                """))
+                        .content(VALID_STANDARD_ORDER_JSON))
                 .andExpect(status().isOk())
                 .andExpect(header().string(EXECUTION_BRANCH, ORDER_IDEMPOTENT_REPLAY.headerValue()))
+                .andExpect(jsonPath("$.orderId").value("ORD-STD-1"))
                 .andExpect(jsonPath("$.idempotentReplay").value(true));
-
-        verify(orderService, never()).createOrder(any(), eq("idem-replay-1"));
     }
 
     @Test
     void postOrdersInsufficientStockExceptionEmits409ConflictAndBranchHeader() throws Exception {
-        when(orderService.findIdempotentReplay("idem-oos-1")).thenReturn(Optional.empty());
         when(orderService.createOrder(any(), eq("idem-oos-1")))
                 .thenThrow(new BranchBusinessException(
                         ORDER_REJECTED_INSUFFICIENT_STOCK,
@@ -161,8 +150,6 @@ class OrderWebMvcTest {
 
     @Test
     void postOrdersBeanValidationFailureEmits400OrderValidationErrorBranch() throws Exception {
-        when(orderService.findIdempotentReplay("idem-invalid-1")).thenReturn(Optional.empty());
-
         mockMvc.perform(post(ORDERS)
                         .contentType(APPLICATION_JSON)
                         .header(IDEMPOTENCY_KEY, "idem-invalid-1")
@@ -182,7 +169,29 @@ class OrderWebMvcTest {
                 .andExpect(jsonPath("$.details.customerId").exists())
                 .andExpect(jsonPath("$.details.paymentToken").exists());
 
-        verify(orderService, never()).createOrder(any(), eq("idem-invalid-1"));
+        verify(orderService, never()).createOrder(any(), any());
+    }
+
+    @Test
+    void postOrdersEmptyItemsListEmits400OrderValidationErrorBranch() throws Exception {
+        mockMvc.perform(post(ORDERS)
+                        .contentType(APPLICATION_JSON)
+                        .header(IDEMPOTENCY_KEY, "idem-empty-items")
+                        .content("""
+                                {
+                                  "customerId": "cust-1",
+                                  "customerTier": "STANDARD",
+                                  "paymentToken": "tok_valid_1",
+                                  "expeditedShipping": false,
+                                  "items": []
+                                }
+                                """))
+                .andExpect(status().isBadRequest())
+                .andExpect(header().string(EXECUTION_BRANCH, ORDER_VALIDATION_ERROR.headerValue()))
+                .andExpect(jsonPath("$.errorCode").value("VALIDATION_ERROR"))
+                .andExpect(jsonPath("$.details.items").exists());
+
+        verify(orderService, never()).createOrder(any(), any());
     }
 
     @Test
