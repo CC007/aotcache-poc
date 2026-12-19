@@ -16,7 +16,6 @@ import com.example.aotcache.contract.PriceQuoteResponse;
 import com.example.aotcache.contract.QuoteItemRequest;
 import com.example.aotcache.contract.ReservationStatus;
 import com.example.aotcache.store.domain.InventoryItemEntity;
-import com.example.aotcache.store.domain.ProductEntity;
 import com.example.aotcache.store.repository.InventoryRepository;
 import com.example.aotcache.store.repository.ProductRepository;
 import com.example.aotcache.store.repository.PromoCodeRepository;
@@ -31,7 +30,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.client.TestRestTemplate;
 import org.springframework.http.HttpStatus;
-import org.springframework.http.ResponseEntity;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
 
 @SpringBootTest(
@@ -67,32 +65,31 @@ class PricingAndInventoryControllerIntegrationTest {
 
     @Test
     void postPricingQuoteStandardBranchReturns200WithExactBigDecimalTotals() {
-        ProductEntity product = productRepository.findBySku(StoreTestFixtures.SEED_ACTIVE_SKU).orElseThrow();
-        int quantity = 2;
-        BigDecimal expectedSubtotal = product.getUnitPrice()
+        var product = productRepository.findBySku(StoreTestFixtures.SEED_ACTIVE_SKU).orElseThrow();
+        var quantity = 2;
+        var expectedSubtotal = product.getUnitPrice()
                 .multiply(BigDecimal.valueOf(quantity))
                 .setScale(2, RoundingMode.HALF_UP);
-        BigDecimal expectedShipping = expectedSubtotal.compareTo(new BigDecimal("100.00")) >= 0
+        var expectedShipping = expectedSubtotal.compareTo(new BigDecimal("100.00")) >= 0
                 ? new BigDecimal("0.00")
                 : new BigDecimal("7.99");
-        BigDecimal expectedTax = expectedSubtotal.multiply(new BigDecimal("0.08"))
+        var expectedTax = expectedSubtotal.multiply(new BigDecimal("0.08"))
                 .setScale(2, RoundingMode.HALF_UP);
-        BigDecimal expectedGrandTotal = expectedSubtotal.add(expectedShipping).add(expectedTax);
+        var expectedGrandTotal = expectedSubtotal.add(expectedShipping).add(expectedTax);
 
-        PriceQuoteRequest request = new PriceQuoteRequest(
+        var request = new PriceQuoteRequest(
                 "cust-std-101",
                 CustomerTier.STANDARD,
                 null,
                 List.of(new QuoteItemRequest(StoreTestFixtures.SEED_ACTIVE_SKU, quantity)));
 
-        ResponseEntity<PriceQuoteResponse> response =
-                restTemplate.postForEntity(ApiPaths.PRICING_QUOTE, request, PriceQuoteResponse.class);
+        var response = restTemplate.postForEntity(ApiPaths.PRICING_QUOTE, request, PriceQuoteResponse.class);
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(response.getHeaders().getFirst(ApiHeaders.EXECUTION_BRANCH))
                 .isEqualTo(ExecutionBranch.QUOTE_STANDARD.headerValue());
 
-        PriceQuoteResponse body = response.getBody();
+        var body = response.getBody();
         assertThat(body).isNotNull();
         assertThat(body.appliedBranch()).isEqualTo(ExecutionBranch.QUOTE_STANDARD);
         assertThat(body.customerTier()).isEqualTo(CustomerTier.STANDARD);
@@ -111,29 +108,28 @@ class PricingAndInventoryControllerIntegrationTest {
 
     @Test
     void postPricingQuoteVipTierBranchAppliesLoyaltyDiscountAndFreeShipping() {
-        ProductEntity product = productRepository.findBySku(StoreTestFixtures.SEED_SECONDARY_ACTIVE_SKU).orElseThrow();
-        BigDecimal expectedSubtotal = product.getUnitPrice().setScale(2, RoundingMode.HALF_UP);
-        BigDecimal expectedTierDiscount = expectedSubtotal.multiply(new BigDecimal("0.10"))
+        var product = productRepository.findBySku(StoreTestFixtures.SEED_SECONDARY_ACTIVE_SKU).orElseThrow();
+        var expectedSubtotal = product.getUnitPrice().setScale(2, RoundingMode.HALF_UP);
+        var expectedTierDiscount = expectedSubtotal.multiply(new BigDecimal("0.10"))
                 .setScale(2, RoundingMode.HALF_UP);
-        BigDecimal discounted = expectedSubtotal.subtract(expectedTierDiscount);
-        BigDecimal expectedTax = discounted.multiply(new BigDecimal("0.08"))
+        var discounted = expectedSubtotal.subtract(expectedTierDiscount);
+        var expectedTax = discounted.multiply(new BigDecimal("0.08"))
                 .setScale(2, RoundingMode.HALF_UP);
-        BigDecimal expectedGrandTotal = discounted.add(expectedTax);
+        var expectedGrandTotal = discounted.add(expectedTax);
 
-        PriceQuoteRequest vipRequest = new PriceQuoteRequest(
+        var vipRequest = new PriceQuoteRequest(
                 "cust-vip-202",
                 CustomerTier.VIP,
                 null,
                 List.of(new QuoteItemRequest(StoreTestFixtures.SEED_SECONDARY_ACTIVE_SKU, 1)));
 
-        ResponseEntity<PriceQuoteResponse> vipResponse =
-                restTemplate.postForEntity(ApiPaths.PRICING_QUOTE, vipRequest, PriceQuoteResponse.class);
+        var vipResponse = restTemplate.postForEntity(ApiPaths.PRICING_QUOTE, vipRequest, PriceQuoteResponse.class);
 
         assertThat(vipResponse.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(vipResponse.getHeaders().getFirst(ApiHeaders.EXECUTION_BRANCH))
                 .isEqualTo(ExecutionBranch.QUOTE_VIP_TIER.headerValue());
 
-        PriceQuoteResponse body = vipResponse.getBody();
+        var body = vipResponse.getBody();
         assertThat(body).isNotNull();
         assertThat(body.appliedBranch()).isEqualTo(ExecutionBranch.QUOTE_VIP_TIER);
         assertThat(body.subtotal()).isEqualByComparingTo(expectedSubtotal);
@@ -145,35 +141,34 @@ class PricingAndInventoryControllerIntegrationTest {
 
     @Test
     void postPricingQuoteBulkDiscountBranchAppliesQuantityBreak() {
-        ProductEntity product = productRepository.findBySku("SKU-0003").orElseThrow();
-        int quantity = 10;
-        BigDecimal expectedSubtotal = product.getUnitPrice()
+        var product = productRepository.findBySku("SKU-0003").orElseThrow();
+        var quantity = 10;
+        var expectedSubtotal = product.getUnitPrice()
                 .multiply(BigDecimal.valueOf(quantity))
                 .setScale(2, RoundingMode.HALF_UP);
-        BigDecimal expectedBulkDiscount = expectedSubtotal.multiply(new BigDecimal("0.12"))
+        var expectedBulkDiscount = expectedSubtotal.multiply(new BigDecimal("0.12"))
                 .setScale(2, RoundingMode.HALF_UP);
-        BigDecimal discounted = expectedSubtotal.subtract(expectedBulkDiscount);
-        BigDecimal expectedShipping = discounted.compareTo(new BigDecimal("100.00")) >= 0
+        var discounted = expectedSubtotal.subtract(expectedBulkDiscount);
+        var expectedShipping = discounted.compareTo(new BigDecimal("100.00")) >= 0
                 ? new BigDecimal("0.00")
                 : new BigDecimal("7.99");
-        BigDecimal expectedTax = discounted.multiply(new BigDecimal("0.08"))
+        var expectedTax = discounted.multiply(new BigDecimal("0.08"))
                 .setScale(2, RoundingMode.HALF_UP);
-        BigDecimal expectedGrandTotal = discounted.add(expectedShipping).add(expectedTax);
+        var expectedGrandTotal = discounted.add(expectedShipping).add(expectedTax);
 
-        PriceQuoteRequest bulkRequest = new PriceQuoteRequest(
+        var bulkRequest = new PriceQuoteRequest(
                 "cust-bulk-303",
                 CustomerTier.STANDARD,
                 null,
                 List.of(new QuoteItemRequest("SKU-0003", quantity)));
 
-        ResponseEntity<PriceQuoteResponse> response =
-                restTemplate.postForEntity(ApiPaths.PRICING_QUOTE, bulkRequest, PriceQuoteResponse.class);
+        var response = restTemplate.postForEntity(ApiPaths.PRICING_QUOTE, bulkRequest, PriceQuoteResponse.class);
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(response.getHeaders().getFirst(ApiHeaders.EXECUTION_BRANCH))
                 .isEqualTo(ExecutionBranch.QUOTE_BULK_DISCOUNT.headerValue());
 
-        PriceQuoteResponse body = response.getBody();
+        var body = response.getBody();
         assertThat(body).isNotNull();
         assertThat(body.appliedBranch()).isEqualTo(ExecutionBranch.QUOTE_BULK_DISCOUNT);
         assertThat(body.subtotal()).isEqualByComparingTo(expectedSubtotal);
@@ -184,31 +179,30 @@ class PricingAndInventoryControllerIntegrationTest {
 
     @Test
     void postPricingQuotePromoAppliedAndPromoRejectedBranches() {
-        ProductEntity product = productRepository.findBySku("SKU-0004").orElseThrow();
-        int quantity = 4;
-        BigDecimal expectedSubtotal = product.getUnitPrice()
+        var product = productRepository.findBySku("SKU-0004").orElseThrow();
+        var quantity = 4;
+        var expectedSubtotal = product.getUnitPrice()
                 .multiply(BigDecimal.valueOf(quantity))
                 .setScale(2, RoundingMode.HALF_UP);
         assertThat(expectedSubtotal).isGreaterThanOrEqualTo(new BigDecimal("100.00"));
 
         // SAVE20 gives flat $20.00 off orders >= $100.00
-        BigDecimal expectedPromoDiscount = new BigDecimal("20.00");
-        BigDecimal discounted = expectedSubtotal.subtract(expectedPromoDiscount);
-        BigDecimal expectedShipping = discounted.compareTo(new BigDecimal("100.00")) >= 0
+        var expectedPromoDiscount = new BigDecimal("20.00");
+        var discounted = expectedSubtotal.subtract(expectedPromoDiscount);
+        var expectedShipping = discounted.compareTo(new BigDecimal("100.00")) >= 0
                 ? new BigDecimal("0.00")
                 : new BigDecimal("7.99");
-        BigDecimal expectedTax = discounted.multiply(new BigDecimal("0.08"))
+        var expectedTax = discounted.multiply(new BigDecimal("0.08"))
                 .setScale(2, RoundingMode.HALF_UP);
-        BigDecimal expectedGrandTotal = discounted.add(expectedShipping).add(expectedTax);
+        var expectedGrandTotal = discounted.add(expectedShipping).add(expectedTax);
 
-        PriceQuoteRequest validPromoReq = new PriceQuoteRequest(
+        var validPromoReq = new PriceQuoteRequest(
                 "cust-promo-404",
                 CustomerTier.STANDARD,
                 "save20",
                 List.of(new QuoteItemRequest("SKU-0004", quantity)));
 
-        ResponseEntity<PriceQuoteResponse> appliedResp =
-                restTemplate.postForEntity(ApiPaths.PRICING_QUOTE, validPromoReq, PriceQuoteResponse.class);
+        var appliedResp = restTemplate.postForEntity(ApiPaths.PRICING_QUOTE, validPromoReq, PriceQuoteResponse.class);
 
         assertThat(appliedResp.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(appliedResp.getHeaders().getFirst(ApiHeaders.EXECUTION_BRANCH))
@@ -219,14 +213,13 @@ class PricingAndInventoryControllerIntegrationTest {
         assertThat(appliedResp.getBody().grandTotal()).isEqualByComparingTo(expectedGrandTotal);
 
         // Expired promo code -> 422 QUOTE_PROMO_REJECTED
-        PriceQuoteRequest expiredPromoReq = new PriceQuoteRequest(
+        var expiredPromoReq = new PriceQuoteRequest(
                 "cust-promo-404",
                 CustomerTier.STANDARD,
                 "EXPIRED20",
                 List.of(new QuoteItemRequest("SKU-0004", quantity)));
 
-        ResponseEntity<ApiErrorResponse> expiredResp =
-                restTemplate.postForEntity(ApiPaths.PRICING_QUOTE, expiredPromoReq, ApiErrorResponse.class);
+        var expiredResp = restTemplate.postForEntity(ApiPaths.PRICING_QUOTE, expiredPromoReq, ApiErrorResponse.class);
         assertThat(expiredResp.getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_ENTITY);
         assertThat(expiredResp.getHeaders().getFirst(ApiHeaders.EXECUTION_BRANCH))
                 .isEqualTo(ExecutionBranch.QUOTE_PROMO_REJECTED.headerValue());
@@ -235,13 +228,13 @@ class PricingAndInventoryControllerIntegrationTest {
         assertThat(expiredResp.getBody().branch()).isEqualTo(ExecutionBranch.QUOTE_PROMO_REJECTED);
 
         // Minimum spend not met -> 422 QUOTE_PROMO_REJECTED (HIGHROLLER100 requires $500.00)
-        PriceQuoteRequest underMinSpendReq = new PriceQuoteRequest(
+        var underMinSpendReq = new PriceQuoteRequest(
                 "cust-promo-404",
                 CustomerTier.VIP,
                 "HIGHROLLER100",
                 List.of(new QuoteItemRequest(StoreTestFixtures.SEED_ACTIVE_SKU, 1)));
 
-        ResponseEntity<ApiErrorResponse> minSpendResp =
+        var minSpendResp =
                 restTemplate.postForEntity(ApiPaths.PRICING_QUOTE, underMinSpendReq, ApiErrorResponse.class);
         assertThat(minSpendResp.getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_ENTITY);
         assertThat(minSpendResp.getHeaders().getFirst(ApiHeaders.EXECUTION_BRANCH))
@@ -251,14 +244,13 @@ class PricingAndInventoryControllerIntegrationTest {
         assertThat(minSpendResp.getBody().details()).containsKey("minimumSpend");
 
         // Unknown promo code -> 422 QUOTE_PROMO_REJECTED
-        PriceQuoteRequest invalidPromoReq = new PriceQuoteRequest(
+        var invalidPromoReq = new PriceQuoteRequest(
                 "cust-promo-404",
                 CustomerTier.STANDARD,
                 "UNKNOWN_COUPON_99",
                 List.of(new QuoteItemRequest("SKU-0004", quantity)));
 
-        ResponseEntity<ApiErrorResponse> invalidResp =
-                restTemplate.postForEntity(ApiPaths.PRICING_QUOTE, invalidPromoReq, ApiErrorResponse.class);
+        var invalidResp = restTemplate.postForEntity(ApiPaths.PRICING_QUOTE, invalidPromoReq, ApiErrorResponse.class);
         assertThat(invalidResp.getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_ENTITY);
         assertThat(invalidResp.getHeaders().getFirst(ApiHeaders.EXECUTION_BRANCH))
                 .isEqualTo(ExecutionBranch.QUOTE_PROMO_REJECTED.headerValue());
@@ -269,8 +261,7 @@ class PricingAndInventoryControllerIntegrationTest {
     @Test
     void getInventoryStatusExercisesInStockAndLowStockAlertBranches() {
         // Healthy stock SKU -> INVENTORY_IN_STOCK
-        ResponseEntity<InventoryStatusResponse> inStockResp =
-                restTemplate.getForEntity(ApiPaths.inventoryBySku("SKU-0003"), InventoryStatusResponse.class);
+        var inStockResp = restTemplate.getForEntity(ApiPaths.inventoryBySku("SKU-0003"), InventoryStatusResponse.class);
         assertThat(inStockResp.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(inStockResp.getHeaders().getFirst(ApiHeaders.EXECUTION_BRANCH))
                 .isEqualTo(ExecutionBranch.INVENTORY_IN_STOCK.headerValue());
@@ -281,7 +272,7 @@ class PricingAndInventoryControllerIntegrationTest {
                 .isGreaterThan(inStockResp.getBody().scarcityThreshold());
 
         // Low-stock SKU -> INVENTORY_LOW_STOCK_ALERT
-        ResponseEntity<InventoryStatusResponse> lowStockResp =
+        var lowStockResp =
                 restTemplate.getForEntity(ApiPaths.inventoryBySku("SKU-0175"), InventoryStatusResponse.class);
         assertThat(lowStockResp.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(lowStockResp.getHeaders().getFirst(ApiHeaders.EXECUTION_BRANCH))
@@ -296,12 +287,12 @@ class PricingAndInventoryControllerIntegrationTest {
     @Test
     void postInventoryReserveExercisesFullPartialAndOutOfStockWithOptimisticLocking() {
         // 1. RESERVE_FULL on high-capacity SKU-0239 (seeded with 1,000,000 units)
-        InventoryItemEntity beforeFull = inventoryRepository.findBySku("SKU-0239").orElseThrow();
+        var beforeFull = inventoryRepository.findBySku("SKU-0239").orElseThrow();
         assertThat(beforeFull.getAvailableQuantity()).isEqualTo(1_000_000);
-        Long versionBeforeFull = beforeFull.getVersion();
+        var versionBeforeFull = beforeFull.getVersion();
 
-        InventoryReserveRequest fullReq = new InventoryReserveRequest("SKU-0239", 12, false, "cust-res-1");
-        ResponseEntity<InventoryReserveResponse> fullResp = restTemplate.postForEntity(
+        var fullReq = new InventoryReserveRequest("SKU-0239", 12, false, "cust-res-1");
+        var fullResp = restTemplate.postForEntity(
                 ApiPaths.INVENTORY_RESERVE, fullReq, InventoryReserveResponse.class);
 
         assertThat(fullResp.getStatusCode()).isEqualTo(HttpStatus.OK);
@@ -313,13 +304,13 @@ class PricingAndInventoryControllerIntegrationTest {
         assertThat(fullResp.getBody().remainingAvailable()).isEqualTo(999_988);
         assertThat(fullResp.getBody().reservationId()).startsWith("resv-");
 
-        InventoryItemEntity afterFull = inventoryRepository.findBySku("SKU-0239").orElseThrow();
+        var afterFull = inventoryRepository.findBySku("SKU-0239").orElseThrow();
         assertThat(afterFull.getVersion()).isGreaterThan(versionBeforeFull);
         assertThat(afterFull.getAvailableQuantity()).isEqualTo(999_988);
 
         // 2. RESERVE_PARTIAL_ALLOWED on scarce SKU-0241 (seeded with available=4 <= lowStockThreshold=10)
-        InventoryReserveRequest partialScarceReq = new InventoryReserveRequest("SKU-0241", 6, true, "cust-res-2");
-        ResponseEntity<InventoryReserveResponse> partialScarceResp = restTemplate.postForEntity(
+        var partialScarceReq = new InventoryReserveRequest("SKU-0241", 6, true, "cust-res-2");
+        var partialScarceResp = restTemplate.postForEntity(
                 ApiPaths.INVENTORY_RESERVE, partialScarceReq, InventoryReserveResponse.class);
 
         assertThat(partialScarceResp.getStatusCode()).isEqualTo(HttpStatus.OK);
@@ -332,7 +323,7 @@ class PricingAndInventoryControllerIntegrationTest {
         assertThat(partialScarceResp.getBody().remainingAvailable()).isZero();
 
         // Subsequent call on depleted SKU-0241 even with allowPartial=true -> 409 RESERVE_OUT_OF_STOCK
-        ResponseEntity<ApiErrorResponse> exhaustedResp = restTemplate.postForEntity(
+        var exhaustedResp = restTemplate.postForEntity(
                 ApiPaths.INVENTORY_RESERVE, partialScarceReq, ApiErrorResponse.class);
         assertThat(exhaustedResp.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
         assertThat(exhaustedResp.getHeaders().getFirst(ApiHeaders.EXECUTION_BRANCH))
@@ -341,8 +332,8 @@ class PricingAndInventoryControllerIntegrationTest {
         assertThat(exhaustedResp.getBody().branch()).isEqualTo(ExecutionBranch.RESERVE_OUT_OF_STOCK);
 
         // 3. RESERVE_OUT_OF_STOCK when allowPartial=false and available < requested (SKU-0242 has available=4)
-        InventoryReserveRequest disallowPartialReq = new InventoryReserveRequest("SKU-0242", 10, false, "cust-res-3");
-        ResponseEntity<ApiErrorResponse> conflictResp = restTemplate.postForEntity(
+        var disallowPartialReq = new InventoryReserveRequest("SKU-0242", 10, false, "cust-res-3");
+        var conflictResp = restTemplate.postForEntity(
                 ApiPaths.INVENTORY_RESERVE, disallowPartialReq, ApiErrorResponse.class);
         assertThat(conflictResp.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
         assertThat(conflictResp.getHeaders().getFirst(ApiHeaders.EXECUTION_BRANCH))
@@ -352,7 +343,7 @@ class PricingAndInventoryControllerIntegrationTest {
                 .isEqualTo(4);
 
         // 4. Optimistic locking check on concurrent entity modification
-        InventoryItemEntity staleSnapshot = inventoryRepository.findBySku("SKU-0240").orElseThrow();
+        var staleSnapshot = inventoryRepository.findBySku("SKU-0240").orElseThrow();
         restTemplate.postForEntity(
                 ApiPaths.INVENTORY_RESERVE,
                 new InventoryReserveRequest("SKU-0240", 2, false, "cust-concurrent"),
@@ -365,7 +356,7 @@ class PricingAndInventoryControllerIntegrationTest {
     @Test
     void canonicalBranchScenarioTemplateFixturesTriggerAll10PricingAndInventoryBranches() {
         // Pricing 1: QUOTE_STANDARD (cust-std-101, STANDARD, null, SKU-HOT-001 x 1)
-        ResponseEntity<PriceQuoteResponse> stdQuote = restTemplate.postForEntity(
+        var stdQuote = restTemplate.postForEntity(
                 ApiPaths.PRICING_QUOTE,
                 new PriceQuoteRequest(
                         "cust-std-101",
@@ -378,7 +369,7 @@ class PricingAndInventoryControllerIntegrationTest {
                 .isEqualTo(ExecutionBranch.QUOTE_STANDARD.headerValue());
 
         // Pricing 2: QUOTE_VIP_TIER (cust-vip-202, VIP, null, SKU-HOT-001 x 2)
-        ResponseEntity<PriceQuoteResponse> vipQuote = restTemplate.postForEntity(
+        var vipQuote = restTemplate.postForEntity(
                 ApiPaths.PRICING_QUOTE,
                 new PriceQuoteRequest(
                         "cust-vip-202",
@@ -391,7 +382,7 @@ class PricingAndInventoryControllerIntegrationTest {
                 .isEqualTo(ExecutionBranch.QUOTE_VIP_TIER.headerValue());
 
         // Pricing 3: QUOTE_PROMO_APPLIED (cust-std-103, STANDARD, FLASH10, SKU-HOT-001 x 2)
-        ResponseEntity<PriceQuoteResponse> promoQuote = restTemplate.postForEntity(
+        var promoQuote = restTemplate.postForEntity(
                 ApiPaths.PRICING_QUOTE,
                 new PriceQuoteRequest(
                         "cust-std-103",
@@ -404,7 +395,7 @@ class PricingAndInventoryControllerIntegrationTest {
                 .isEqualTo(ExecutionBranch.QUOTE_PROMO_APPLIED.headerValue());
 
         // Pricing 4: QUOTE_BULK_DISCOUNT (cust-std-104, STANDARD, null, SKU-HOT-002 x 6)
-        ResponseEntity<PriceQuoteResponse> bulkQuote = restTemplate.postForEntity(
+        var bulkQuote = restTemplate.postForEntity(
                 ApiPaths.PRICING_QUOTE,
                 new PriceQuoteRequest(
                         "cust-std-104",
@@ -417,7 +408,7 @@ class PricingAndInventoryControllerIntegrationTest {
                 .isEqualTo(ExecutionBranch.QUOTE_BULK_DISCOUNT.headerValue());
 
         // Pricing 5: QUOTE_PROMO_REJECTED (cust-std-105, STANDARD, EXPIRED99, SKU-HOT-001 x 1)
-        ResponseEntity<ApiErrorResponse> rejectedQuote = restTemplate.postForEntity(
+        var rejectedQuote = restTemplate.postForEntity(
                 ApiPaths.PRICING_QUOTE,
                 new PriceQuoteRequest(
                         "cust-std-105",
@@ -430,7 +421,7 @@ class PricingAndInventoryControllerIntegrationTest {
                 .isEqualTo(ExecutionBranch.QUOTE_PROMO_REJECTED.headerValue());
 
         // Inventory 1: INVENTORY_IN_STOCK (GET /api/inventory/SKU-HOT-001)
-        ResponseEntity<InventoryStatusResponse> inStock = restTemplate.getForEntity(
+        var inStock = restTemplate.getForEntity(
                 ApiPaths.inventoryBySku(StoreTestFixtures.SEED_ACTIVE_SKU),
                 InventoryStatusResponse.class);
         assertThat(inStock.getStatusCode()).isEqualTo(HttpStatus.OK);
@@ -438,7 +429,7 @@ class PricingAndInventoryControllerIntegrationTest {
                 .isEqualTo(ExecutionBranch.INVENTORY_IN_STOCK.headerValue());
 
         // Inventory 2: INVENTORY_LOW_STOCK_ALERT (GET /api/inventory/SKU-LOW-001)
-        ResponseEntity<InventoryStatusResponse> lowStock = restTemplate.getForEntity(
+        var lowStock = restTemplate.getForEntity(
                 ApiPaths.inventoryBySku(StoreTestFixtures.SEED_LOW_STOCK_SKU),
                 InventoryStatusResponse.class);
         assertThat(lowStock.getStatusCode()).isEqualTo(HttpStatus.OK);
@@ -446,7 +437,7 @@ class PricingAndInventoryControllerIntegrationTest {
                 .isEqualTo(ExecutionBranch.INVENTORY_LOW_STOCK_ALERT.headerValue());
 
         // Inventory 3: RESERVE_FULL (SKU-HOT-001, qty 1, allowPartial=false)
-        ResponseEntity<InventoryReserveResponse> reserveFull = restTemplate.postForEntity(
+        var reserveFull = restTemplate.postForEntity(
                 ApiPaths.INVENTORY_RESERVE,
                 new InventoryReserveRequest(StoreTestFixtures.SEED_ACTIVE_SKU, 1, false, "cust-res-0"),
                 InventoryReserveResponse.class);
@@ -455,8 +446,8 @@ class PricingAndInventoryControllerIntegrationTest {
                 .isEqualTo(ExecutionBranch.RESERVE_FULL.headerValue());
 
         // Inventory 4: RESERVE_PARTIAL_ALLOWED (SKU-SCARCE-001, qty 50, allowPartial=true across 25 consecutive calls)
-        for (int i = 0; i < 25; i++) {
-            ResponseEntity<InventoryReserveResponse> reservePartial = restTemplate.postForEntity(
+        for (var i = 0; i < 25; i++) {
+            var reservePartial = restTemplate.postForEntity(
                     ApiPaths.INVENTORY_RESERVE,
                     new InventoryReserveRequest(StoreTestFixtures.SEED_SCARCE_RESERVE_SKU, 50, true, "cust-part-" + i),
                     InventoryReserveResponse.class);
@@ -466,7 +457,7 @@ class PricingAndInventoryControllerIntegrationTest {
         }
 
         // Inventory 5: RESERVE_OUT_OF_STOCK (SKU-OOS-001, qty 2, allowPartial=false)
-        ResponseEntity<ApiErrorResponse> reserveOos = restTemplate.postForEntity(
+        var reserveOos = restTemplate.postForEntity(
                 ApiPaths.INVENTORY_RESERVE,
                 new InventoryReserveRequest(StoreTestFixtures.SEED_OUT_OF_STOCK_SKU, 2, false, "cust-oos-0"),
                 ApiErrorResponse.class);
@@ -479,8 +470,8 @@ class PricingAndInventoryControllerIntegrationTest {
     void sustainedHighVolumeReservationsReliablyTriggerFullPartialAndOutOfStockWithoutDepletingPool() {
         // Verify 1,000+ repeated calls across RESERVE_FULL, RESERVE_PARTIAL_ALLOWED, and RESERVE_OUT_OF_STOCK
         // never exhaust the seeded benchmark SKU pools prematurely.
-        for (int i = 0; i < 400; i++) {
-            ResponseEntity<InventoryReserveResponse> fullResp = restTemplate.postForEntity(
+        for (var i = 0; i < 400; i++) {
+            var fullResp = restTemplate.postForEntity(
                     ApiPaths.INVENTORY_RESERVE,
                     new InventoryReserveRequest("SKU-0238", 1, false, "bench-full-" + i),
                     InventoryReserveResponse.class);
@@ -489,10 +480,10 @@ class PricingAndInventoryControllerIntegrationTest {
                     .isEqualTo(ExecutionBranch.RESERVE_FULL.headerValue());
         }
 
-        for (int i = 0; i < 400; i++) {
+        for (var i = 0; i < 400; i++) {
             // SKU-0244 is seeded with 100,000 units; requesting 200,000 with allowPartial=true
             // allocates MAX_PARTIAL_RESERVATION_UNITS (1) per call -> sustainable for 99,950+ calls!
-            ResponseEntity<InventoryReserveResponse> partialResp = restTemplate.postForEntity(
+            var partialResp = restTemplate.postForEntity(
                     ApiPaths.INVENTORY_RESERVE,
                     new InventoryReserveRequest("SKU-0244", 200_000, true, "bench-partial-" + i),
                     InventoryReserveResponse.class);
@@ -504,8 +495,8 @@ class PricingAndInventoryControllerIntegrationTest {
                     .isEqualTo(InventoryItemEntity.MAX_PARTIAL_RESERVATION_UNITS);
         }
 
-        for (int i = 0; i < 250; i++) {
-            ResponseEntity<ApiErrorResponse> oosResp = restTemplate.postForEntity(
+        for (var i = 0; i < 250; i++) {
+            var oosResp = restTemplate.postForEntity(
                     ApiPaths.INVENTORY_RESERVE,
                     new InventoryReserveRequest("SKU-0247", 1, true, "bench-oos-" + i),
                     ApiErrorResponse.class);
@@ -514,7 +505,7 @@ class PricingAndInventoryControllerIntegrationTest {
                     .isEqualTo(ExecutionBranch.RESERVE_OUT_OF_STOCK.headerValue());
         }
 
-        InventoryItemEntity afterPartialPool = inventoryRepository.findBySku("SKU-0244").orElseThrow();
+        var afterPartialPool = inventoryRepository.findBySku("SKU-0244").orElseThrow();
         assertThat(afterPartialPool.getAvailableQuantity())
                 .isEqualTo(100_000 - (400 * InventoryItemEntity.MAX_PARTIAL_RESERVATION_UNITS));
         assertThat(afterPartialPool.getReservedQuantity())
