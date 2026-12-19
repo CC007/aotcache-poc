@@ -45,7 +45,7 @@ class StoreDatabasePropertiesTest {
                 });
     }
 
-    @Configuration(proxyBeanMethods = false)
+    @Configuration
     @EnableConfigurationProperties(StoreDatabaseProperties.class)
     static class PropertiesTestConfig {}
 }

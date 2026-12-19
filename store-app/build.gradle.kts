@@ -20,6 +20,7 @@ dependencies {
     implementation(platform(libs.spring.boot.dependencies))
     testImplementation(platform(libs.spring.boot.dependencies))
 
+    implementation(project(":api-contract"))
     implementation(project(":store-persistence"))
 
     implementation(libs.spring.boot.starter.web)
