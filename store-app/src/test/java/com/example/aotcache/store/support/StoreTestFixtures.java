@@ -59,9 +59,9 @@ public enum StoreTestFixtures {
         requireNonNull(inventoryRepository, "inventoryRepository");
         requireNonNull(promoCodeRepository, "promoCodeRepository");
 
-        if (productRepository.count() > 0) {
-            return;
-        }
+        promoCodeRepository.deleteAllInBatch();
+        inventoryRepository.deleteAllInBatch();
+        productRepository.deleteAllInBatch();
 
         List<ProductEntity> products = new ArrayList<>();
         List<InventoryItemEntity> inventoryItems = new ArrayList<>();
