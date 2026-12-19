@@ -10,6 +10,7 @@ import jakarta.persistence.Table;
 import java.math.BigDecimal;
 import java.time.Instant;
 import org.hibernate.annotations.Immutable;
+import org.jspecify.annotations.Nullable;
 
 /**
  * Read-only portable JPA entity representing a promotional discount code.
@@ -55,11 +56,12 @@ public class PromoCodeEntity {
     private Instant expiresAt;
 
     @Column(name = "max_uses", updatable = false)
-    private Integer maxUses;
+    private @Nullable Integer maxUses;
 
     @Column(name = "current_uses", nullable = false, updatable = false)
     private int currentUses;
 
+    @SuppressWarnings("NullAway.Init")
     protected PromoCodeEntity() {
     }
 
@@ -73,7 +75,7 @@ public class PromoCodeEntity {
             boolean active,
             Instant startsAt,
             Instant expiresAt,
-            Integer maxUses,
+            @Nullable Integer maxUses,
             int currentUses) {
         if (currentUses < 0) {
             throw new IllegalArgumentException("currentUses must be >= 0");
@@ -127,7 +129,7 @@ public class PromoCodeEntity {
         return expiresAt;
     }
 
-    public Integer getMaxUses() {
+    public @Nullable Integer getMaxUses() {
         return maxUses;
     }
 

@@ -1,5 +1,9 @@
 package com.example.aotcache.store.repository;
 
+import static java.util.Objects.requireNonNull;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
 import com.example.aotcache.contract.CustomerTier;
 import com.example.aotcache.contract.OrderStatus;
 import com.example.aotcache.contract.ProductStatus;
@@ -28,14 +32,12 @@ import org.springframework.data.jpa.repository.config.EnableJpaRepositories;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.stereotype.Repository;
 
-import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
-
 @DataJpaTest(
         properties = {
             "spring.datasource.url=jdbc:h2:mem:storejpaslice;DB_CLOSE_DELAY=-1",
             "spring.jpa.hibernate.ddl-auto=create-drop"
         })
+@SuppressWarnings("NullAway.Init")
 class StoreJpaRepositoriesSliceTest {
 
     @SpringBootConfiguration(proxyBeanMethods = false)
@@ -229,7 +231,7 @@ class StoreJpaRepositoriesSliceTest {
 
         readerOne.reserveUpTo(4, false, now.plusSeconds(5));
         var committed = inventoryRepository.saveAndFlush(readerOne);
-        assertThat(committed.getVersion()).isGreaterThan(readerTwo.getVersion());
+        assertThat(requireNonNull(committed.getVersion())).isGreaterThan(requireNonNull(readerTwo.getVersion()));
 
         readerTwo.reserveUpTo(3, false, now.plusSeconds(10));
         assertThatThrownBy(() -> inventoryRepository.saveAndFlush(readerTwo))

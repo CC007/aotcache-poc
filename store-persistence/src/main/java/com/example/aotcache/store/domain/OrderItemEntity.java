@@ -11,6 +11,7 @@ import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 import java.math.BigDecimal;
+import org.jspecify.annotations.Nullable;
 
 /**
  * Portable JPA entity representing an immutable line item belonging to an {@link OrderEntity}.
@@ -30,7 +31,7 @@ public class OrderItemEntity {
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "order_id", nullable = false, updatable = false)
-    private OrderEntity order;
+    private @Nullable OrderEntity order;
 
     @Column(name = "sku", length = 64, nullable = false, updatable = false)
     private String sku;
@@ -47,6 +48,7 @@ public class OrderItemEntity {
     @Column(name = "line_total", precision = 12, scale = 2, nullable = false, updatable = false)
     private BigDecimal lineTotal;
 
+    @SuppressWarnings("NullAway.Init")
     protected OrderItemEntity() {
     }
 
@@ -80,7 +82,7 @@ public class OrderItemEntity {
         return id;
     }
 
-    public OrderEntity getOrder() {
+    public @Nullable OrderEntity getOrder() {
         return order;
     }
 
