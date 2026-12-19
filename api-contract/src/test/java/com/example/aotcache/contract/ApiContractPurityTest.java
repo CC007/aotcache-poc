@@ -12,19 +12,19 @@ import static org.assertj.core.api.Assertions.assertThat;
 class ApiContractPurityTest {
 
     @Test
-    void apiContractBuildScriptDeclaresPlatformBomsAsImplementationNotApi() throws IOException {
+    void apiContractBuildScriptExposesJacksonBomOnApiForContractConsumers() throws IOException {
         var buildScriptPath = Path.of("build.gradle.kts");
         assertThat(buildScriptPath).exists().isRegularFile();
 
         var buildScript = Files.readString(buildScriptPath);
         assertThat(buildScript)
-                .contains("implementation(platform(libs.jackson.bom))")
-                .doesNotContain("api(platform(")
+                .contains("api(platform(libs.jackson.bom))")
+                .doesNotContain("implementation(platform(libs.jackson.bom))")
                 .doesNotContain("api(enforcedPlatform(");
     }
 
     @Test
-    void allWorkspaceBuildScriptsAvoidApiPlatformLeakage() throws IOException {
+    void nonJacksonOriginatingWorkspaceBuildScriptsAvoidApiPlatformLeakage() throws IOException {
         var workspaceRoot = Path.of("..").normalize();
         List<Path> buildScripts;
         try (var walk = Files.walk(workspaceRoot, 2)) {
@@ -36,12 +36,19 @@ class ApiContractPurityTest {
         }
 
         assertThat(buildScripts).isNotEmpty();
+        var apiContractBuildScript = Path.of("build.gradle.kts").toAbsolutePath().normalize();
         for (var script : buildScripts) {
-            var content = Files.readString(script);
+            var normalized = script.toAbsolutePath().normalize();
+            var content = Files.readString(normalized);
             assertThat(content)
-                    .as("Build script %s must not expose BOM platforms on api()", workspaceRoot.relativize(script))
-                    .doesNotContain("api(platform(")
+                    .as("Build script %s must not use enforcedPlatform on api()", workspaceRoot.relativize(script))
                     .doesNotContain("api(enforcedPlatform(");
+            if (!normalized.equals(apiContractBuildScript)) {
+                assertThat(content)
+                        .as("Build script %s must not expose umbrella BOM platforms on api()",
+                                workspaceRoot.relativize(script))
+                        .doesNotContain("api(platform(");
+            }
         }
     }
 
