@@ -275,6 +275,20 @@ class OrderServiceTest {
                 .isInstanceOfSatisfying(BranchBusinessException.class, ex ->
                         assertThat(ex.getBranch()).isEqualTo(ORDER_VALIDATION_ERROR));
 
+        assertThatThrownBy(() -> orderService.createOrder(
+                new CreateOrderRequest(
+                        "cust-1",
+                        STANDARD,
+                        null,
+                        "tok_live_valid_1",
+                        false,
+                        List.of(new OrderItemRequest("SKU-FIFTY", 1))),
+                "   "))
+                .isInstanceOfSatisfying(BranchBusinessException.class, ex -> {
+                    assertThat(ex.getBranch()).isEqualTo(ORDER_VALIDATION_ERROR);
+                    assertThat(ex.getErrorCode()).isEqualTo("INVALID_IDEMPOTENCY_KEY");
+                });
+
         when(orderRepository.findWithItemsById("ORD-MISSING")).thenReturn(Optional.empty());
         assertThat(orderService.findOrderById("ORD-MISSING")).isEmpty();
         assertThat(orderService.findOrderById("   ")).isEmpty();
@@ -307,7 +321,7 @@ class OrderServiceTest {
 
         var foundResult = orderService.findOrderById("ORD-FOUND-1");
         assertThat(foundResult).isPresent();
-        assertThat(foundResult.orElseThrow().branch()).isEqualTo(ORDER_CREATED_EXPEDITED_VIP);
-        assertThat(foundResult.orElseThrow().body().orderId()).isEqualTo("ORD-FOUND-1");
+        assertThat(foundResult.orElseThrow().orderId()).isEqualTo("ORD-FOUND-1");
+        assertThat(foundResult.orElseThrow().status()).isEqualTo(EXPEDITED_VIP);
     }
 }
