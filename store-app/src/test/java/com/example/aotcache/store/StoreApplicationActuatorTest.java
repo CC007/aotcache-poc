@@ -1,6 +1,11 @@
 package com.example.aotcache.store;
 
+import com.example.aotcache.store.config.StoreDatabaseProperties;
+import com.example.aotcache.store.config.StorePersistenceConfig;
+import com.example.aotcache.store.repository.InventoryRepository;
+import com.example.aotcache.store.repository.OrderRepository;
 import com.example.aotcache.store.repository.ProductRepository;
+import com.example.aotcache.store.repository.PromoCodeRepository;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -37,9 +42,25 @@ class StoreApplicationActuatorTest {
     @Autowired
     private ProductRepository productRepository;
 
+    @Autowired
+    private InventoryRepository inventoryRepository;
+
+    @Autowired
+    private PromoCodeRepository promoCodeRepository;
+
+    @Autowired
+    private OrderRepository orderRepository;
+
     @Test
-    void exposesActuatorHealthAndConfiguresShutdownEndpoint() {
+    void exposesActuatorHealthConfiguresShutdownAndDiscoversSharedPersistenceBeans() {
+        assertThat(applicationContext.getBeansOfType(StorePersistenceConfig.class)).hasSize(1);
+        assertThat(applicationContext.getBeansOfType(StoreDatabaseProperties.class)).hasSize(1);
+
         assertThat(productRepository.count()).isZero();
+        assertThat(inventoryRepository.count()).isZero();
+        assertThat(promoCodeRepository.count()).isZero();
+        assertThat(orderRepository.count()).isZero();
+
         var healthResponse = restTemplate.getForEntity("/actuator/health", String.class);
         assertThat(healthResponse.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(healthResponse.getBody()).contains("\"status\":\"UP\"");
