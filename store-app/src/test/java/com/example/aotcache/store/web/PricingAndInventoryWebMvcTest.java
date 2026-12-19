@@ -19,6 +19,15 @@ import static com.example.aotcache.contract.ExecutionBranch.RESERVE_OUT_OF_STOCK
 import static com.example.aotcache.contract.ExecutionBranch.RESERVE_PARTIAL_ALLOWED;
 import static com.example.aotcache.contract.ReservationStatus.RESERVED_FULL;
 import static com.example.aotcache.contract.ReservationStatus.RESERVED_PARTIAL;
+import static com.example.aotcache.store.service.PricingService.CURRENCY_USD;
+import static com.example.aotcache.store.service.PricingService.STANDARD_SHIPPING_FEE;
+import static com.example.aotcache.store.service.PricingService.ZERO;
+import static com.example.aotcache.store.support.StoreTestFixtures.SEED_ACTIVE_SKU;
+import static com.example.aotcache.store.support.StoreTestFixtures.SEED_EXPIRED_PROMO_CODE;
+import static com.example.aotcache.store.support.StoreTestFixtures.SEED_LOW_STOCK_SKU;
+import static com.example.aotcache.store.support.StoreTestFixtures.SEED_OUT_OF_STOCK_SKU;
+import static com.example.aotcache.store.support.StoreTestFixtures.SEED_SCARCE_RESERVE_SKU;
+import static com.example.aotcache.store.support.StoreTestFixtures.SEED_VALID_PROMO_CODE;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
 import static org.springframework.http.MediaType.APPLICATION_JSON;
@@ -72,13 +81,14 @@ class PricingAndInventoryWebMvcTest {
         when(pricingService.calculateQuote(any()))
                 .thenReturn(BranchResult.of(QUOTE_STANDARD, sampleQuote(QUOTE_STANDARD, STANDARD, null)))
                 .thenReturn(BranchResult.of(QUOTE_VIP_TIER, sampleQuote(QUOTE_VIP_TIER, VIP, null)))
-                .thenReturn(BranchResult.of(QUOTE_PROMO_APPLIED, sampleQuote(QUOTE_PROMO_APPLIED, STANDARD, "FLASH10")))
+                .thenReturn(BranchResult.of(
+                        QUOTE_PROMO_APPLIED, sampleQuote(QUOTE_PROMO_APPLIED, STANDARD, SEED_VALID_PROMO_CODE)))
                 .thenReturn(BranchResult.of(QUOTE_BULK_DISCOUNT, sampleQuote(QUOTE_BULK_DISCOUNT, STANDARD, null)))
                 .thenThrow(new BranchBusinessException(
                         QUOTE_PROMO_REJECTED,
                         "PROMO_EXPIRED",
                         "Promo code EXPIRED99 is expired",
-                        Map.of("promoCode", "EXPIRED99")));
+                        Map.of("promoCode", SEED_EXPIRED_PROMO_CODE)));
 
         var validJson = """
                 {
@@ -142,14 +152,14 @@ class PricingAndInventoryWebMvcTest {
 
     @Test
     void inventoryControllerEmitsAllFiveBranchesAndValidatesMalformedPayloads() throws Exception {
-        when(inventoryService.getInventoryStatus("SKU-HOT-001"))
+        when(inventoryService.getInventoryStatus(SEED_ACTIVE_SKU))
                 .thenReturn(BranchResult.of(
                         INVENTORY_IN_STOCK,
-                        new InventoryStatusResponse("SKU-HOT-001", 120, 2, 25, false, FIXED_INSTANT)));
-        when(inventoryService.getInventoryStatus("SKU-LOW-001"))
+                        new InventoryStatusResponse(SEED_ACTIVE_SKU, 120, 2, 25, false, FIXED_INSTANT)));
+        when(inventoryService.getInventoryStatus(SEED_LOW_STOCK_SKU))
                 .thenReturn(BranchResult.of(
                         INVENTORY_LOW_STOCK_ALERT,
-                        new InventoryStatusResponse("SKU-LOW-001", 5, 1, 15, true, FIXED_INSTANT)));
+                        new InventoryStatusResponse(SEED_LOW_STOCK_SKU, 5, 1, 15, true, FIXED_INSTANT)));
         when(inventoryService.getInventoryStatus("SKU-MISSING-999"))
                 .thenThrow(new BranchBusinessException(
                         PRODUCT_NOT_FOUND,
@@ -157,12 +167,12 @@ class PricingAndInventoryWebMvcTest {
                         "Inventory record for SKU 'SKU-MISSING-999' was not found",
                         Map.of("sku", "SKU-MISSING-999")));
 
-        mockMvc.perform(get(inventoryBySku("SKU-HOT-001")))
+        mockMvc.perform(get(inventoryBySku(SEED_ACTIVE_SKU)))
                 .andExpect(status().isOk())
                 .andExpect(header().string(EXECUTION_BRANCH, INVENTORY_IN_STOCK.headerValue()))
                 .andExpect(jsonPath("$.lowStockAlert").value(false));
 
-        mockMvc.perform(get(inventoryBySku("SKU-LOW-001")))
+        mockMvc.perform(get(inventoryBySku(SEED_LOW_STOCK_SKU)))
                 .andExpect(status().isOk())
                 .andExpect(header().string(EXECUTION_BRANCH, INVENTORY_LOW_STOCK_ALERT.headerValue()))
                 .andExpect(jsonPath("$.lowStockAlert").value(true));
@@ -176,16 +186,16 @@ class PricingAndInventoryWebMvcTest {
                 .thenReturn(BranchResult.of(
                         RESERVE_FULL,
                         new InventoryReserveResponse(
-                                "resv-1", "SKU-HOT-001", 2, 2, 98, RESERVED_FULL, FIXED_INSTANT)))
+                                "resv-1", SEED_ACTIVE_SKU, 2, 2, 98, RESERVED_FULL, FIXED_INSTANT)))
                 .thenReturn(BranchResult.of(
                         RESERVE_PARTIAL_ALLOWED,
                         new InventoryReserveResponse(
-                                "resv-2", "SKU-SCARCE-001", 10, 4, 0, RESERVED_PARTIAL, FIXED_INSTANT)))
+                                "resv-2", SEED_SCARCE_RESERVE_SKU, 10, 4, 0, RESERVED_PARTIAL, FIXED_INSTANT)))
                 .thenThrow(new BranchBusinessException(
                         RESERVE_OUT_OF_STOCK,
                         "OUT_OF_STOCK",
                         "Insufficient stock",
-                        Map.of("sku", "SKU-OOS-001")));
+                        Map.of("sku", SEED_OUT_OF_STOCK_SKU)));
 
         mockMvc.perform(post(INVENTORY_RESERVE)
                         .contentType(APPLICATION_JSON)
@@ -234,21 +244,21 @@ class PricingAndInventoryWebMvcTest {
                 promoCode,
                 branch,
                 List.of(new QuoteLineBreakdown(
-                        "SKU-HOT-001",
-                        "Featured Product SKU-HOT-001",
+                        SEED_ACTIVE_SKU,
+                        "Featured Product " + SEED_ACTIVE_SKU,
                         1,
                         new BigDecimal("79.99"),
                         new BigDecimal("79.99"),
-                        new BigDecimal("0.00"),
+                        ZERO,
                         new BigDecimal("79.99"))),
                 new BigDecimal("79.99"),
-                new BigDecimal("0.00"),
-                new BigDecimal("0.00"),
-                new BigDecimal("0.00"),
-                new BigDecimal("7.99"),
+                ZERO,
+                ZERO,
+                ZERO,
+                STANDARD_SHIPPING_FEE,
                 new BigDecimal("6.40"),
                 new BigDecimal("94.38"),
-                "USD",
+                CURRENCY_USD,
                 FIXED_INSTANT);
     }
 }
