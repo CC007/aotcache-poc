@@ -24,6 +24,28 @@ class ApiContractPurityTest {
     }
 
     @Test
+    void allWorkspaceBuildScriptsAvoidApiPlatformLeakage() throws IOException {
+        var workspaceRoot = Path.of("..").normalize();
+        List<Path> buildScripts;
+        try (var walk = Files.walk(workspaceRoot, 2)) {
+            buildScripts = walk
+                    .filter(Files::isRegularFile)
+                    .filter(path -> path.getFileName().toString().equals("build.gradle.kts"))
+                    .sorted()
+                    .toList();
+        }
+
+        assertThat(buildScripts).isNotEmpty();
+        for (var script : buildScripts) {
+            var content = Files.readString(script);
+            assertThat(content)
+                    .as("Build script %s must not expose BOM platforms on api()", workspaceRoot.relativize(script))
+                    .doesNotContain("api(platform(")
+                    .doesNotContain("api(enforcedPlatform(");
+        }
+    }
+
+    @Test
     void apiContractSourceContainsStrictlyWireContractTypesAndZeroSimulationOrClientCode() throws IOException {
         var mainJavaDir = Path.of("src/main/java/com/example/aotcache/contract");
         assertThat(mainJavaDir).exists().isDirectory();
