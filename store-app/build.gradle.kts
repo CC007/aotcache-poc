@@ -1,4 +1,3 @@
-import org.gradle.jvm.tasks.Jar
 import org.springframework.boot.gradle.tasks.bundling.BootJar
 import org.springframework.boot.gradle.tasks.run.BootRun
 
@@ -37,10 +36,6 @@ dependencies {
     testImplementation(libs.spring.boot.starter.test)
 
     aotCache(project(path = ":integration-tests", configuration = "aotCacheArtifact"))
-}
-
-tasks.named<Jar>("jar") {
-    enabled = true
 }
 
 val bootJarTask = tasks.named<BootJar>("bootJar") {
