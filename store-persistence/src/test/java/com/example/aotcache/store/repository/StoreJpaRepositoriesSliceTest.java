@@ -3,6 +3,7 @@ package com.example.aotcache.store.repository;
 import com.example.aotcache.contract.CustomerTier;
 import com.example.aotcache.contract.OrderStatus;
 import com.example.aotcache.contract.ProductStatus;
+import com.example.aotcache.store.config.StorePersistenceConfig;
 import com.example.aotcache.store.domain.InventoryItemEntity;
 import com.example.aotcache.store.domain.OrderEntity;
 import com.example.aotcache.store.domain.OrderItemEntity;
@@ -22,9 +23,8 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.SpringBootConfiguration;
 import org.springframework.boot.autoconfigure.EnableAutoConfiguration;
-import org.springframework.boot.autoconfigure.domain.EntityScan;
 import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
-import org.springframework.data.jpa.repository.config.EnableJpaRepositories;
+import org.springframework.context.annotation.Import;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.stereotype.Repository;
 
@@ -40,8 +40,7 @@ class StoreJpaRepositoriesSliceTest {
 
     @SpringBootConfiguration(proxyBeanMethods = false)
     @EnableAutoConfiguration
-    @EntityScan(basePackageClasses = ProductEntity.class)
-    @EnableJpaRepositories(basePackageClasses = ProductRepository.class)
+    @Import(StorePersistenceConfig.class)
     static class PersistenceSliceTestApplication {}
 
     @Autowired
@@ -233,6 +232,46 @@ class StoreJpaRepositoriesSliceTest {
 
         readerTwo.reserveUpTo(3, false, now.plusSeconds(10));
         assertThatThrownBy(() -> inventoryRepository.saveAndFlush(readerTwo))
+                .isInstanceOf(ObjectOptimisticLockingFailureException.class);
+    }
+
+    @Test
+    void enforcesVersionOptimisticLockingAndDomainTransitionsOnOrderEntity() {
+        var now = Instant.parse("2026-01-10T10:00:00Z");
+        var totals = new OrderTotals(
+                new BigDecimal("100.00"),
+                new BigDecimal("0.00"),
+                new BigDecimal("8.00"),
+                new BigDecimal("7.99"),
+                new BigDecimal("115.99"));
+        var order = new OrderEntity(
+                "ORD-LOCK-001",
+                "CUST-LOCK-01",
+                CustomerTier.STANDARD,
+                OrderStatus.CONFIRMED,
+                false,
+                "lock-idem-001",
+                null,
+                totals,
+                100,
+                null,
+                now);
+        orderRepository.saveAndFlush(order);
+        entityManager.clear();
+
+        var snapshotOne = orderRepository.findById("ORD-LOCK-001").orElseThrow();
+        entityManager.detach(snapshotOne);
+
+        var snapshotTwo = orderRepository.findById("ORD-LOCK-001").orElseThrow();
+        entityManager.detach(snapshotTwo);
+
+        snapshotOne.recordCachedResponsePayload("{\"orderId\":\"ORD-LOCK-001\"}");
+        var updatedOrder = orderRepository.saveAndFlush(snapshotOne);
+        assertThat(updatedOrder.getVersion()).isGreaterThan(snapshotTwo.getVersion());
+        assertThat(updatedOrder.getCachedResponsePayload()).isEqualTo("{\"orderId\":\"ORD-LOCK-001\"}");
+
+        snapshotTwo.transitionStatus(OrderStatus.CANCELLED);
+        assertThatThrownBy(() -> orderRepository.saveAndFlush(snapshotTwo))
                 .isInstanceOf(ObjectOptimisticLockingFailureException.class);
     }
 }

@@ -4,7 +4,7 @@ plugins {
 }
 
 dependencies {
-    implementation(platform(libs.spring.boot.dependencies))
+    api(platform(libs.spring.boot.dependencies))
     testImplementation(platform(libs.spring.boot.dependencies))
 
     api(project(":api-contract"))

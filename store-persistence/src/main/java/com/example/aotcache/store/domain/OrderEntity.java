@@ -14,6 +14,7 @@ import jakarta.persistence.Index;
 import jakarta.persistence.OneToMany;
 import jakarta.persistence.OrderBy;
 import jakarta.persistence.Table;
+import jakarta.persistence.Version;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -23,11 +24,12 @@ import java.util.List;
 import static java.util.Objects.requireNonNull;
 
 /**
- * Portable JPA entity representing a persisted customer order and its line items.
+ * Portable JPA entity representing a persisted customer order and its line items with
+ * {@code @Version} optimistic locking.
  *
- * <p>Exposes no public setter methods; order header attributes and embedded {@link OrderTotals} are
- * fixed at creation ({@code updatable = false}), and line items are attached via
- * {@link #addItem(OrderItemEntity)} when building the aggregate.
+ * <p>Exposes no public setter methods; order state transitions and line item attachment go
+ * exclusively through explicit domain methods ({@link #addItem(OrderItemEntity)},
+ * {@link #recordCachedResponsePayload(String)}, {@link #transitionStatus(OrderStatus)}).
  */
 @Entity
 @Table(
@@ -50,7 +52,7 @@ public class OrderEntity {
     private CustomerTier customerTier;
 
     @Enumerated(EnumType.STRING)
-    @Column(name = "status", length = 32, nullable = false, updatable = false)
+    @Column(name = "status", length = 32, nullable = false)
     private OrderStatus status;
 
     @Column(name = "expedited", nullable = false, updatable = false)
@@ -68,11 +70,15 @@ public class OrderEntity {
     @Column(name = "loyalty_points_earned", nullable = false, updatable = false)
     private int loyaltyPointsEarned;
 
-    @Column(name = "cached_response_payload", length = 4096, updatable = false)
+    @Column(name = "cached_response_payload", length = 4096)
     private String cachedResponsePayload;
 
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
+
+    @Version
+    @Column(name = "version", nullable = false)
+    private Long version;
 
     @OneToMany(mappedBy = "order", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.LAZY)
     @OrderBy("sku ASC")
@@ -110,6 +116,17 @@ public class OrderEntity {
         requireNonNull(item, "item");
         item.attachToOrder(this);
         this.items.add(item);
+    }
+
+    public void recordCachedResponsePayload(String payload) {
+        if (payload == null || payload.isBlank()) {
+            throw new IllegalArgumentException("payload must not be null or blank");
+        }
+        this.cachedResponsePayload = payload;
+    }
+
+    public void transitionStatus(OrderStatus nextStatus) {
+        this.status = requireNonNull(nextStatus, "nextStatus");
     }
 
     public String getId() {
@@ -174,6 +191,10 @@ public class OrderEntity {
 
     public Instant getCreatedAt() {
         return createdAt;
+    }
+
+    public Long getVersion() {
+        return version;
     }
 
     public List<OrderItemEntity> getItems() {
