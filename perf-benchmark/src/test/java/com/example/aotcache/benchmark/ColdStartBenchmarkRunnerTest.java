@@ -639,6 +639,11 @@ class ColdStartBenchmarkRunnerTest {
                 }
                 return ExecutionBranch.INVENTORY_IN_STOCK;
             }
+            if (path.startsWith(ApiPaths.ORDERS + "/")) {
+                return path.equals(ApiPaths.orderById(BranchScenarioTemplate.SEED_ORDER_ID))
+                        ? ExecutionBranch.ORDER_FOUND
+                        : ExecutionBranch.ORDER_NOT_FOUND;
+            }
             if (ApiPaths.ORDERS.equals(path)) {
                 String idemKey = exchange.getRequestHeaders().getFirst(ApiHeaders.IDEMPOTENCY_KEY);
                 if (BranchScenarioTemplate.SEED_REPLAY_IDEMPOTENCY_KEY.equals(idemKey)) {
@@ -743,7 +748,7 @@ class ColdStartBenchmarkRunnerTest {
                                 : ReservationStatus.RESERVED_FULL,
                         FIXED_INSTANT.plusSeconds(300)
                 );
-                case ORDER_CREATED_STANDARD, ORDER_CREATED_EXPEDITED_VIP, ORDER_IDEMPOTENT_REPLAY -> new OrderResponse(
+                case ORDER_CREATED_STANDARD, ORDER_CREATED_EXPEDITED_VIP, ORDER_IDEMPOTENT_REPLAY, ORDER_FOUND -> new OrderResponse(
                         BranchScenarioTemplate.SEED_ORDER_ID,
                         BranchScenarioTemplate.SEED_REPLAY_IDEMPOTENCY_KEY,
                         branch == ExecutionBranch.ORDER_IDEMPOTENT_REPLAY,
