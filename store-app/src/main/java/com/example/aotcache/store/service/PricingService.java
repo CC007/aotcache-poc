@@ -25,6 +25,7 @@ import com.example.aotcache.store.repository.ProductRepository;
 import com.example.aotcache.store.repository.PromoCodeRepository;
 import com.example.aotcache.store.web.BranchBusinessException;
 import com.example.aotcache.store.web.BranchResult;
+import com.google.errorprone.annotations.Var;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.Clock;
@@ -301,7 +302,7 @@ public class PricingService {
         return STANDARD_SHIPPING_FEE;
     }
 
-    private static CustomerTier toDomainCustomerTier(com.example.aotcache.contract.CustomerTier wireTier) {
+    private static CustomerTier toDomainCustomerTier(com.example.aotcache.contract.@Nullable CustomerTier wireTier) {
         if (wireTier == null) {
             return STANDARD;
         }

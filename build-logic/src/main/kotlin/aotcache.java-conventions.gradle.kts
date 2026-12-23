@@ -28,6 +28,8 @@ dependencies {
 
     compileOnly(libs.jspecify)
     testCompileOnly(libs.jspecify)
+    compileOnly(libs.errorprone.annotations)
+    testCompileOnly(libs.errorprone.annotations)
 
     plugins.withId("java-library") {
         add("compileOnlyApi", libs.jspecify)
