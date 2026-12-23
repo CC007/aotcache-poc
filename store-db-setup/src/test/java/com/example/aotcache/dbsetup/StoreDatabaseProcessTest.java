@@ -18,7 +18,7 @@ class StoreDatabaseProcessTest {
     void packagedSetupDoesNotContainStoreApplication() throws Exception {
         try (var jar = new ZipFile(Path.of("build", "libs", "store-db-setup.jar").toFile())) {
             assertThat(jar.stream().map(entry -> entry.getName()))
-                    .noneMatch(name -> name.startsWith("BOOT-INF/lib/store-app-")
+                    .noneMatch(name -> (name.startsWith("BOOT-INF/lib/store-app") && name.endsWith(".jar"))
                             || name.equals("BOOT-INF/classes/com/example/aotcache/store/StoreApplication.class"));
         }
         assertThat(ClassLoader.getSystemResource("com/example/aotcache/store/StoreApplication.class")).isNull();
