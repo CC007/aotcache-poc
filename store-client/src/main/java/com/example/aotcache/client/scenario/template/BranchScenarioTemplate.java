@@ -7,7 +7,7 @@ import java.util.Map;
 import java.util.Objects;
 
 /**
- * Multi-tiered sealed scenario request template hierarchy for all 20 {@link ExecutionBranch} paths,
+ * Multi-tiered sealed scenario request template hierarchy for all 22 {@link ExecutionBranch} paths,
  * shared between {@code :integration-tests} and {@code :perf-benchmark}.
  *
  * <p>Organized into four domain-level sealed sub-interfaces ({@link CatalogScenarioTemplate},
@@ -101,6 +101,8 @@ public sealed interface BranchScenarioTemplate
             case ORDER_IDEMPOTENT_REPLAY -> new OrderIdempotentReplayScenario();
             case ORDER_REJECTED_INSUFFICIENT_STOCK -> new OrderRejectedInsufficientStockScenario(sequenceIndex);
             case ORDER_VALIDATION_ERROR -> new OrderValidationErrorScenario(sequenceIndex);
+            case ORDER_FOUND -> new OrderFoundScenario();
+            case ORDER_NOT_FOUND -> new OrderNotFoundScenario();
         };
     }
 

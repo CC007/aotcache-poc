@@ -10,7 +10,7 @@ import java.util.List;
 /**
  * Deterministic scenario template for {@link ExecutionBranch#ORDER_IDEMPOTENT_REPLAY}.
  */
-public record OrderIdempotentReplayScenario() implements OrderScenarioTemplate {
+public record OrderIdempotentReplayScenario() implements OrderCreateScenarioTemplate {
 
     private static final CreateOrderRequest REQUEST = new CreateOrderRequest(
             "cust-ord-replay",

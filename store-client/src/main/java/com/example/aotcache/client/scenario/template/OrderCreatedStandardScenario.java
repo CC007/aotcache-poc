@@ -10,7 +10,7 @@ import java.util.List;
 /**
  * Deterministic scenario template for {@link ExecutionBranch#ORDER_CREATED_STANDARD}.
  */
-public record OrderCreatedStandardScenario(int sequenceIndex) implements OrderScenarioTemplate {
+public record OrderCreatedStandardScenario(int sequenceIndex) implements OrderCreateScenarioTemplate {
 
     public OrderCreatedStandardScenario {
         BranchScenarioTemplate.requireNonNegativeSequenceIndex(sequenceIndex);
