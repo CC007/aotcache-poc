@@ -389,6 +389,31 @@ class PricingServiceTest {
     }
 
     @Test
+    void rejectsTotalQuantityAboveIntegerMaximum() {
+        var request = new PriceQuoteRequest(
+                "c1", STANDARD, null,
+                List.of(new QuoteItemRequest("SKU-FIFTY", Integer.MAX_VALUE),
+                        new QuoteItemRequest("SKU-FIFTY", 1)));
+
+        assertThatThrownBy(() -> pricingService.calculateQuote(request))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("Total quote quantity exceeds the maximum supported value");
+    }
+
+    @Test
+    void acceptsTotalQuantityAtIntegerMaximum() {
+        var request = new PriceQuoteRequest(
+                "c1", STANDARD, null,
+                List.of(new QuoteItemRequest("SKU-FIFTY", Integer.MAX_VALUE - 1),
+                        new QuoteItemRequest("SKU-FIFTY", 1)));
+
+        var result = pricingService.calculateQuote(request);
+
+        assertThat(result.branch()).isEqualTo(QUOTE_BULK_DISCOUNT);
+        assertThat(result.body().subtotal()).isEqualByComparingTo("107374182350.00");
+    }
+
+    @Test
     void rejectsDiscontinuedProductInQuoteRequest() {
         var discontinued = new ProductEntity(
                 "prod-disc",

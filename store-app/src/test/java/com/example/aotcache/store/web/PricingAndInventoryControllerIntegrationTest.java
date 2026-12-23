@@ -259,6 +259,21 @@ class PricingAndInventoryControllerIntegrationTest {
     }
 
     @Test
+    void postPricingQuoteRejectsTotalQuantityOverflowWith400() {
+        var request = new PriceQuoteRequest(
+                "cust-overflow", STANDARD, null,
+                List.of(new QuoteItemRequest(SEED_ACTIVE_SKU, Integer.MAX_VALUE),
+                        new QuoteItemRequest(SEED_ACTIVE_SKU, 1)));
+
+        var response = restTemplate.postForEntity(PRICING_QUOTE, request, ApiErrorResponse.class);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(response.getBody()).isNotNull();
+        assertThat(response.getBody().errorCode()).isEqualTo("BAD_REQUEST");
+        assertThat(response.getBody().message()).isEqualTo("Total quote quantity exceeds the maximum supported value");
+    }
+
+    @Test
     void postPricingQuotePromoRejectedBranchReturns422ForExpiredCoupon() {
         var expiredPromoReq = new PriceQuoteRequest(
                 "cust-promo-404",
