@@ -15,7 +15,7 @@ import java.util.SplittableRandom;
 import java.util.random.RandomGenerator;
 
 /**
- * Single source of truth for expected workload distribution across all 20 {@link ExecutionBranch}
+ * Single source of truth for expected workload distribution across all 22 {@link ExecutionBranch}
  * paths and deterministic seeded sequence sampling shared by {@code :integration-tests} and
  * {@code :perf-benchmark}.
  *
@@ -100,16 +100,20 @@ public enum BranchDistributionSpec {
                         "Stock reservation rejected with 409 Conflict when stock is exhausted"),
 
                 // 4. Orders Domain: 700 / 10,000 = 0.0700
-                createSpec(ExecutionBranch.ORDER_CREATED_STANDARD, 220,
+                createSpec(ExecutionBranch.ORDER_CREATED_STANDARD, 170,
                         "Standard transactional checkout persisting Order and OrderLines"),
-                createSpec(ExecutionBranch.ORDER_CREATED_EXPEDITED_VIP, 150,
+                createSpec(ExecutionBranch.ORDER_CREATED_EXPEDITED_VIP, 110,
                         "VIP expedited priority checkout persisting loyalty points"),
-                createSpec(ExecutionBranch.ORDER_IDEMPOTENT_REPLAY, 130,
+                createSpec(ExecutionBranch.ORDER_IDEMPOTENT_REPLAY, 100,
                         "Duplicate Idempotency-Key checkout returning prior persisted order"),
-                createSpec(ExecutionBranch.ORDER_REJECTED_INSUFFICIENT_STOCK, 100,
+                createSpec(ExecutionBranch.ORDER_REJECTED_INSUFFICIENT_STOCK, 80,
                         "Transactional checkout rolled back due to insufficient stock (409)"),
-                createSpec(ExecutionBranch.ORDER_VALIDATION_ERROR, 100,
-                        "Invalid order payload/quantity/payment token rejected with 400")
+                createSpec(ExecutionBranch.ORDER_VALIDATION_ERROR, 80,
+                        "Invalid order payload/quantity/payment token rejected with 400"),
+                createSpec(ExecutionBranch.ORDER_FOUND, 110,
+                        "Seeded order lookup returning 200 OK"),
+                createSpec(ExecutionBranch.ORDER_NOT_FOUND, 50,
+                        "Unknown order lookup returning 404 Not Found")
         );
 
         ORDERED_SCENARIOS = specs;

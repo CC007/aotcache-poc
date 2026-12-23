@@ -89,9 +89,9 @@ class ExecutionBranchAndHeadersTest {
     }
 
     @Test
-    void executionBranchCoversAll20ArchitecturalBranchesGroupedFivePerCategory() {
+    void executionBranchCoversAll22ArchitecturalBranches() {
         Set<ExecutionBranch> allBranches = EnumSet.allOf(ExecutionBranch.class);
-        assertThat(allBranches).hasSize(20).containsExactlyInAnyOrder(
+        assertThat(allBranches).hasSize(22).containsExactlyInAnyOrder(
                 // Catalog (5)
                 ExecutionBranch.CATALOG_FAST_HOT_LIST,
                 ExecutionBranch.CATALOG_FILTERED_SORTED,
@@ -110,18 +110,20 @@ class ExecutionBranchAndHeadersTest {
                 ExecutionBranch.RESERVE_FULL,
                 ExecutionBranch.RESERVE_PARTIAL_ALLOWED,
                 ExecutionBranch.RESERVE_OUT_OF_STOCK,
-                // Orders (5)
+                // Orders (7)
                 ExecutionBranch.ORDER_CREATED_STANDARD,
                 ExecutionBranch.ORDER_CREATED_EXPEDITED_VIP,
                 ExecutionBranch.ORDER_IDEMPOTENT_REPLAY,
                 ExecutionBranch.ORDER_REJECTED_INSUFFICIENT_STOCK,
-                ExecutionBranch.ORDER_VALIDATION_ERROR
+                ExecutionBranch.ORDER_VALIDATION_ERROR,
+                ExecutionBranch.ORDER_FOUND,
+                ExecutionBranch.ORDER_NOT_FOUND
         );
 
         assertThat(ExecutionBranch.byCategory(BranchCategory.CATALOG)).hasSize(5);
         assertThat(ExecutionBranch.byCategory(BranchCategory.PRICING)).hasSize(5);
         assertThat(ExecutionBranch.byCategory(BranchCategory.INVENTORY)).hasSize(5);
-        assertThat(ExecutionBranch.byCategory(BranchCategory.ORDERS)).hasSize(5);
+        assertThat(ExecutionBranch.byCategory(BranchCategory.ORDERS)).hasSize(7);
 
         assertThat(ExecutionBranch.PRODUCT_NOT_FOUND.isErrorBranch()).isTrue();
         assertThat(ExecutionBranch.PRODUCT_NOT_FOUND.isSuccessStatus()).isFalse();
@@ -130,6 +132,21 @@ class ExecutionBranchAndHeadersTest {
         assertThat(ExecutionBranch.ORDER_VALIDATION_ERROR.expectedHttpStatus()).isEqualTo(400);
         assertThat(ExecutionBranch.ORDER_CREATED_STANDARD.isErrorBranch()).isFalse();
         assertThat(ExecutionBranch.ORDER_CREATED_STANDARD.isSuccessStatus()).isTrue();
+    }
+
+    @Test
+    void orderLookupBranchesDescribeGetAndExpectedStatuses() {
+        var found = ExecutionBranch.ORDER_FOUND;
+        var notFound = ExecutionBranch.ORDER_NOT_FOUND;
+        for (var branch : List.of(found, notFound)) {
+            assertThat(branch.category()).isEqualTo(BranchCategory.ORDERS);
+            assertThat(branch.httpMethod()).isEqualTo("GET");
+            assertThat(branch.endpointTemplate()).isEqualTo(ApiPaths.ORDER_BY_ID_TEMPLATE);
+        }
+        assertThat(found.expectedHttpStatus()).isEqualTo(200);
+        assertThat(found.isSuccessStatus()).isTrue();
+        assertThat(notFound.expectedHttpStatus()).isEqualTo(404);
+        assertThat(notFound.isErrorBranch()).isTrue();
     }
 
     @Test

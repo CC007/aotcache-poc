@@ -10,7 +10,7 @@ import java.util.List;
 /**
  * Deterministic scenario template for {@link ExecutionBranch#ORDER_VALIDATION_ERROR}.
  */
-public record OrderValidationErrorScenario(int sequenceIndex) implements OrderScenarioTemplate {
+public record OrderValidationErrorScenario(int sequenceIndex) implements OrderCreateScenarioTemplate {
 
     public OrderValidationErrorScenario {
         BranchScenarioTemplate.requireNonNegativeSequenceIndex(sequenceIndex);

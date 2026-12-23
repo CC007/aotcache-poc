@@ -10,7 +10,7 @@ import java.util.List;
 /**
  * Deterministic scenario template for {@link ExecutionBranch#ORDER_CREATED_EXPEDITED_VIP}.
  */
-public record OrderCreatedExpeditedVipScenario(int sequenceIndex) implements OrderScenarioTemplate {
+public record OrderCreatedExpeditedVipScenario(int sequenceIndex) implements OrderCreateScenarioTemplate {
 
     public OrderCreatedExpeditedVipScenario {
         BranchScenarioTemplate.requireNonNegativeSequenceIndex(sequenceIndex);

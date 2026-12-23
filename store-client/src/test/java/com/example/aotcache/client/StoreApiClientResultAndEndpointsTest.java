@@ -275,6 +275,7 @@ class StoreApiClientResultAndEndpointsTest {
         String createdOrderId = orderWithKey.body().orElseThrow().orderId();
         ApiCallResult<OrderResponse> fetchedOrder = client.getOrderById(createdOrderId);
         assertThat(fetchedOrder.statusCode()).isEqualTo(200);
+        assertThat(fetchedOrder.executionBranch()).contains(ExecutionBranch.ORDER_FOUND);
         assertThat(fetchedOrder.body().orElseThrow().orderId()).isEqualTo(createdOrderId);
         assertThat(fetchedOrder.durationNanos()).isPositive();
 
@@ -333,6 +334,7 @@ class StoreApiClientResultAndEndpointsTest {
         assertThat(missingOrder.statusCode()).isEqualTo(404);
         assertThat(missingOrder.is4xxClientError()).isTrue();
         assertThat(missingOrder.body()).isEmpty();
+        assertThat(missingOrder.executionBranch()).contains(ExecutionBranch.ORDER_NOT_FOUND);
         assertThat(missingOrder.errorBody().orElseThrow().errorCode()).isEqualTo("ORDER_NOT_FOUND");
         assertThat(missingOrder.durationNanos()).isPositive();
 
@@ -382,7 +384,7 @@ class StoreApiClientResultAndEndpointsTest {
 
     @ParameterizedTest
     @EnumSource(ExecutionBranch.class)
-    void executesAllTwentyBranchScenarioTemplatesWithExpectedStatusTypedBodyAndBranchHeader(
+    void executesAllBranchScenarioTemplatesWithExpectedStatusTypedBodyAndBranchHeader(
             ExecutionBranch branch
     ) {
         BranchScenarioTemplate template = BranchDistributionSpec.templateFor(branch, 3);
@@ -694,9 +696,9 @@ class StoreApiClientResultAndEndpointsTest {
             String orderId = decodeTail(path, ApiPaths.ORDERS + "/");
             OrderResponse found = persistedOrdersById.get(orderId);
             if (found == null) {
-                respondError(exchange, 404, null, "ORDER_NOT_FOUND", "Order not found: " + orderId);
+                respondError(exchange, 404, ExecutionBranch.ORDER_NOT_FOUND, "ORDER_NOT_FOUND", "Order not found: " + orderId);
             } else {
-                respondJson(exchange, 200, null, found);
+                respondJson(exchange, 200, ExecutionBranch.ORDER_FOUND, found);
             }
             return;
         }

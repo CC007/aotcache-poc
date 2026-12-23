@@ -45,13 +45,13 @@ class BranchDistributionSpecTest {
     private EnumMap<ExecutionBranch, Long> propertyObservedCounts;
 
     @Test
-    void assignsPositiveWeightsAcrossAll20BranchesAndExactDomainShares() {
+    void assignsPositiveWeightsAcrossAll22BranchesAndExactDomainShares() {
         assertThat(BranchDistributionSpec.class.isEnum()).isTrue();
         assertThat(BranchDistributionSpec.values()).isEmpty();
         assertThat(BranchDistributionValidator.class.isEnum()).isTrue();
         assertThat(BranchDistributionValidator.values()).isEmpty();
 
-        assertThat(ExecutionBranch.values()).hasSize(20);
+        assertThat(ExecutionBranch.values()).hasSize(22);
         assertThat(BranchDistributionSpec.CATALOG_WEIGHT).isEqualTo(0.70);
         assertThat(BranchDistributionSpec.PRICING_WEIGHT).isEqualTo(0.15);
         assertThat(BranchDistributionSpec.INVENTORY_WEIGHT).isEqualTo(0.08);
@@ -72,9 +72,9 @@ class BranchDistributionSpecTest {
         }
 
         List<ScenarioSpec> scenarios = BranchDistributionSpec.orderedScenarios();
-        assertThat(scenarios).hasSize(20);
+        assertThat(scenarios).hasSize(22);
         List<BranchWeight> weights = BranchDistributionSpec.branchWeights();
-        assertThat(weights).hasSize(20);
+        assertThat(weights).hasSize(22);
 
         int basisPointSum = scenarios.stream().mapToInt(ScenarioSpec::basisPoints).sum();
         assertThat(basisPointSum).isEqualTo(BranchDistributionSpec.BASIS_POINTS_SCALE);
@@ -90,7 +90,7 @@ class BranchDistributionSpecTest {
         assertThat(branchProbabilitySum).isCloseTo(1.0, within(1e-9));
 
         Map<ExecutionBranch, Double> probabilities = BranchDistributionSpec.targetBranchProbabilities();
-        assertThat(probabilities).hasSize(20);
+        assertThat(probabilities).hasSize(22);
         for (ExecutionBranch branch : ExecutionBranch.values()) {
             assertThat(BranchDistributionSpec.targetProbability(branch)).isGreaterThan(0.0);
             assertThat(BranchDistributionSpec.basisPoints(branch)).isGreaterThan(0);
@@ -145,7 +145,7 @@ class BranchDistributionSpecTest {
         assertThat(javaRandomRun1).containsExactlyElementsOf(javaRandomRun2);
 
         Map<ExecutionBranch, Long> counts = BranchDistributionValidator.countBranches(seqA);
-        assertThat(counts).hasSize(20);
+        assertThat(counts).hasSize(22);
         assertThat(counts.values().stream().mapToLong(Long::longValue).sum()).isEqualTo(600L);
 
         ValidationResult validation = BranchDistributionSpec.validateDistribution(counts);
@@ -208,19 +208,34 @@ class BranchDistributionSpecTest {
             if (branch == ExecutionBranch.ORDER_IDEMPOTENT_REPLAY) {
                 assertThat(t0.headers().get(ApiHeaders.IDEMPOTENCY_KEY))
                         .isEqualTo(t1.headers().get(ApiHeaders.IDEMPOTENCY_KEY));
-            } else if (branch.category() == BranchCategory.ORDERS) {
+            } else if (branch.category() == BranchCategory.ORDERS && "POST".equals(branch.httpMethod())) {
                 assertThat(t0.headers().get(ApiHeaders.IDEMPOTENCY_KEY))
                         .isNotEqualTo(t1.headers().get(ApiHeaders.IDEMPOTENCY_KEY));
             }
         }
 
-        assertThat(covered).hasSize(20);
-        assertThat(implementationClasses).hasSize(20);
+        assertThat(covered).containsExactlyInAnyOrder(ExecutionBranch.values());
+        assertThat(implementationClasses).hasSize(22);
 
         List<BranchScenarioTemplate> sampledTemplates = BranchDistributionSpec.sampleScenarioSequence(25, 12345L);
         assertThat(sampledTemplates).hasSize(25);
         assertThat(sampledTemplates.stream().map(BranchScenarioTemplate::branch).toList())
                 .containsExactlyElementsOf(BranchDistributionSpec.sampleSequence(25, 12345L));
+    }
+
+    @Test
+    void orderLookupTemplatesUseSeededIdsWithoutBodiesOrIdempotencyHeaders() {
+        var found = BranchDistributionSpec.templateFor(ExecutionBranch.ORDER_FOUND);
+        var missing = BranchDistributionSpec.templateFor(ExecutionBranch.ORDER_NOT_FOUND);
+        assertThat(found.requestPath()).isEqualTo("/api/orders/ord-seed-001");
+        assertThat(missing.requestPath()).isEqualTo("/api/orders/ord-missing-999");
+        for (var template : List.of(found, missing)) {
+            assertThat(template.httpMethod()).isEqualTo("GET");
+            assertThat(template.headers()).isEmpty();
+            assertThat(template.hasRequestBody()).isFalse();
+        }
+        assertThat(found.expectedHttpStatus()).isEqualTo(200);
+        assertThat(missing.expectedHttpStatus()).isEqualTo(404);
     }
 
     @Test
@@ -255,7 +270,7 @@ class BranchDistributionSpecTest {
         assertThat(result.totalSamples()).isEqualTo(10_000L);
         assertThat(result.chiSquareStatistic()).isCloseTo(0.0, within(1e-9));
         assertThat(result.violations()).isEmpty();
-        assertThat(result.evaluations()).hasSize(20).allMatch(BranchEvaluation::withinBounds);
+        assertThat(result.evaluations()).hasSize(22).allMatch(BranchEvaluation::withinBounds);
         assertThat(result.observedCategoryShares().get(BranchCategory.CATALOG)).isCloseTo(0.70, within(1e-9));
         assertThat(result.observedCategoryShares().get(BranchCategory.PRICING)).isCloseTo(0.15, within(1e-9));
         assertThat(result.observedCategoryShares().get(BranchCategory.INVENTORY)).isCloseTo(0.08, within(1e-9));
@@ -298,7 +313,8 @@ class BranchDistributionSpecTest {
         missingRareAt1000.put(ExecutionBranch.ORDER_VALIDATION_ERROR, 0L);
         missingRareAt1000.put(
                 ExecutionBranch.ORDER_CREATED_STANDARD,
-                missingRareAt1000.get(ExecutionBranch.ORDER_CREATED_STANDARD) + 10L
+                missingRareAt1000.get(ExecutionBranch.ORDER_CREATED_STANDARD)
+                        + BranchDistributionSpec.basisPoints(ExecutionBranch.ORDER_VALIDATION_ERROR) / 10L
         );
         ValidationResult missingResult = BranchDistributionSpec.validateDistribution(missingRareAt1000);
         assertThat(missingResult.passed()).isFalse();

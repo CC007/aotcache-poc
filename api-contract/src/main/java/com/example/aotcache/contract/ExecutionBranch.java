@@ -9,9 +9,9 @@ import java.util.Objects;
 import java.util.Optional;
 
 /**
- * Exhaustive enumeration of the 20 architectural execution branches reported via {@link ApiHeaders#EXECUTION_BRANCH},
+ * Exhaustive enumeration of the 22 architectural execution branches reported via {@link ApiHeaders#EXECUTION_BRANCH},
  * grouped across {@link BranchCategory#CATALOG} (5), {@link BranchCategory#PRICING} (5),
- * {@link BranchCategory#INVENTORY} (5), and {@link BranchCategory#ORDERS} (5).
+ * {@link BranchCategory#INVENTORY} (5), and {@link BranchCategory#ORDERS} (7).
  */
 public enum ExecutionBranch {
 
@@ -36,12 +36,14 @@ public enum ExecutionBranch {
     RESERVE_PARTIAL_ALLOWED(BranchCategory.INVENTORY, "POST", ApiPaths.INVENTORY_RESERVE, 200),
     RESERVE_OUT_OF_STOCK(BranchCategory.INVENTORY, "POST", ApiPaths.INVENTORY_RESERVE, 409),
 
-    // 4. Orders Domain (5 branches)
+    // 4. Orders Domain (7 branches)
     ORDER_CREATED_STANDARD(BranchCategory.ORDERS, "POST", ApiPaths.ORDERS, 201),
     ORDER_CREATED_EXPEDITED_VIP(BranchCategory.ORDERS, "POST", ApiPaths.ORDERS, 201),
     ORDER_IDEMPOTENT_REPLAY(BranchCategory.ORDERS, "POST", ApiPaths.ORDERS, 200),
     ORDER_REJECTED_INSUFFICIENT_STOCK(BranchCategory.ORDERS, "POST", ApiPaths.ORDERS, 409),
-    ORDER_VALIDATION_ERROR(BranchCategory.ORDERS, "POST", ApiPaths.ORDERS, 400);
+    ORDER_VALIDATION_ERROR(BranchCategory.ORDERS, "POST", ApiPaths.ORDERS, 400),
+    ORDER_FOUND(BranchCategory.ORDERS, "GET", ApiPaths.ORDER_BY_ID_TEMPLATE, 200),
+    ORDER_NOT_FOUND(BranchCategory.ORDERS, "GET", ApiPaths.ORDER_BY_ID_TEMPLATE, 404);
 
     private final BranchCategory category;
     private final String httpMethod;

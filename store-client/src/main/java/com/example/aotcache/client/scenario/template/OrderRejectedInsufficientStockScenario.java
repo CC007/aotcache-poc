@@ -10,7 +10,7 @@ import java.util.List;
 /**
  * Deterministic scenario template for {@link ExecutionBranch#ORDER_REJECTED_INSUFFICIENT_STOCK}.
  */
-public record OrderRejectedInsufficientStockScenario(int sequenceIndex) implements OrderScenarioTemplate {
+public record OrderRejectedInsufficientStockScenario(int sequenceIndex) implements OrderCreateScenarioTemplate {
 
     public OrderRejectedInsufficientStockScenario {
         BranchScenarioTemplate.requireNonNegativeSequenceIndex(sequenceIndex);
