@@ -3,6 +3,7 @@ package com.example.aotcache.store.repository;
 import com.example.aotcache.store.domain.ProductEntity;
 import com.example.aotcache.store.domain.ProductStatus;
 import java.math.BigDecimal;
+import org.jspecify.annotations.Nullable;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.Query;
@@ -22,8 +23,8 @@ public interface FeaturedCatalogRepository extends Repository<ProductEntity, Str
             """)
     Page<ProductEntity> findFeaturedFilteredProducts(
             @Param("status") ProductStatus status,
-            @Param("category") String category,
-            @Param("minPrice") BigDecimal minPrice,
-            @Param("maxPrice") BigDecimal maxPrice,
+            @Param("category") @Nullable String category,
+            @Param("minPrice") @Nullable BigDecimal minPrice,
+            @Param("maxPrice") @Nullable BigDecimal maxPrice,
             Pageable pageable);
 }
