@@ -1,3 +1,5 @@
+import static org.gradle.testkit.runner.TaskOutcome.FAILED;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
@@ -45,6 +47,7 @@ class StaticAnalysisConventionTest {
                     var task = ":" + module + (sourceSet.equals("main") ? ":compileJava" : ":compileTestJava");
                     var result = GradleRunner.create().withProjectDir(projectDir.toFile())
                             .withArguments(task, "--stacktrace").buildAndFail();
+                    assertEquals(FAILED, result.task(task).getOutcome(), task + " must fail compilation");
                     assertTrue(result.getOutput().contains("[" + testCase[0] + "]"),
                             () -> task + " did not report " + testCase[0] + ":\n" + result.getOutput());
                     Files.delete(source);
