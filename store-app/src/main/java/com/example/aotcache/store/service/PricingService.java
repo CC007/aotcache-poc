@@ -120,11 +120,14 @@ public class PricingService {
             if (item.quantity() <= 0) {
                 throw new IllegalArgumentException("Quote line item quantity must be positive for SKU '" + sku + "'");
             }
+            if (item.quantity() > Integer.MAX_VALUE - totalQuantity) {
+                throw new IllegalArgumentException("Total quote quantity exceeds the maximum supported value");
+            }
             normalizedLines.add(new NormalizedLine(sku, item.quantity()));
             if (!distinctSkus.contains(sku)) {
                 distinctSkus.add(sku);
             }
-            totalQuantity = Math.addExact(totalQuantity, item.quantity());
+            totalQuantity += item.quantity();
             maxLineQuantity = Math.max(maxLineQuantity, item.quantity());
         }
 
