@@ -1,4 +1,5 @@
 import static org.gradle.testkit.runner.TaskOutcome.FAILED;
+import static org.gradle.testkit.runner.TaskOutcome.SUCCESS;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -6,6 +7,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import org.gradle.testkit.runner.GradleRunner;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -13,8 +15,8 @@ class StaticAnalysisConventionTest {
     @TempDir
     Path projectDir;
 
-    @Test
-    void checksRejectViolationsInMainAndTestSourcesAcrossJavaModules() throws IOException {
+    @BeforeEach
+    void createFixture() throws IOException {
         var buildLogic = Path.of(System.getProperty("conventions.build.dir")).toString().replace('\\', '/');
         var catalog = Path.of(System.getProperty("conventions.catalog")).toString().replace('\\', '/');
         Files.writeString(projectDir.resolve("gradle.properties"),
@@ -31,6 +33,10 @@ class StaticAnalysisConventionTest {
                     plugins { id("aotcache.java-conventions") }
                     """);
         }
+    }
+
+    @Test
+    void checksRejectViolationsInMainAndTestSourcesAcrossJavaModules() throws IOException {
         var cases = new String[][] {
             {"NullAway", "Object value() { return null; }"},
             {"Var", "int value() { var x = 1; x++; return x; }"},
@@ -52,6 +58,31 @@ class StaticAnalysisConventionTest {
                             () -> task + " did not report " + testCase[0] + ":\n" + result.getOutput());
                     Files.delete(source);
                 }
+            }
+        }
+    }
+
+    @Test
+    void compliantMainAndTestSourcesCompileAcrossJavaModules() throws IOException {
+        for (var module : new String[] {"one", "two"}) {
+            for (var sourceSet : new String[] {"main", "test"}) {
+                var sourceDir = Files.createDirectories(projectDir.resolve(module + "/src/" + sourceSet
+                        + "/java/com/example/aotcache/fixture"));
+                var className = sourceSet.equals("main") ? "MainSample" : "TestSample";
+                Files.writeString(sourceDir.resolve(className + ".java"), """
+                        package com.example.aotcache.fixture;
+                        class %s {
+                            static final String VALUE = "value";
+                            String value() { var result = VALUE; return result; }
+                        }
+                        """.formatted(className));
+            }
+        }
+        var result = GradleRunner.create().withProjectDir(projectDir.toFile())
+                .withArguments(":one:compileTestJava", ":two:compileTestJava", "--stacktrace").build();
+        for (var module : new String[] {"one", "two"}) {
+            for (var task : new String[] {":compileJava", ":compileTestJava"}) {
+                assertEquals(SUCCESS, result.task(":" + module + task).getOutcome());
             }
         }
     }
