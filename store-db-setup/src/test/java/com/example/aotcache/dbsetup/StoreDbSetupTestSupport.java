@@ -9,6 +9,7 @@ import org.springframework.boot.WebApplicationType;
 import org.springframework.boot.builder.SpringApplicationBuilder;
 import org.springframework.boot.test.util.TestPropertyValues;
 import org.springframework.context.ConfigurableApplicationContext;
+import org.springframework.core.env.StandardEnvironment;
 
 import static java.util.Objects.requireNonNull;
 
@@ -71,14 +72,14 @@ enum StoreDbSetupTestSupport {
         mergedProperties.put("store.db.dir", dbDir.toAbsolutePath().normalize().toString());
         mergedProperties.putAll(propertyOverrides);
 
-        var args = mergedProperties.entrySet().stream()
-                .map(entry -> "--" + entry.getKey() + "=" + entry.getValue())
-                .toArray(String[]::new);
+        var environment = new StandardEnvironment();
+        TestPropertyValues.of(mergedProperties).applyTo(environment);
         try (var ignored = new SpringApplicationBuilder(StoreDatabasePreparerMain.class)
                 .web(WebApplicationType.NONE)
                 .bannerMode(Banner.Mode.OFF)
                 .registerShutdownHook(false)
-                .run(args)) {
+                .environment(environment)
+                .run()) {
             // StoreSeedDataInitializer runs during context startup; closing the context shuts down
             // EntityManagerFactory and HikariDataSource cleanly.
         }
