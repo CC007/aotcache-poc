@@ -304,6 +304,45 @@ class CatalogAndHealthControllerIntegrationTest {
     }
 
     @Test
+    void featuredOnlyWithFiltersReturnsOnlyMatchingFeaturedProducts() {
+        var response = restTemplate.getForEntity(
+                PRODUCTS + "?featuredOnly=true&category=electronics&minPrice=25.00&maxPrice=350.00&sort=PRICE_ASC",
+                CatalogPageResponse.class);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(response.getHeaders().getFirst(EXECUTION_BRANCH))
+                .isEqualTo(CATALOG_FILTERED_SORTED.headerValue());
+        var body = response.getBody();
+        assertThat(body).isNotNull();
+        assertThat(body.hotList()).isFalse();
+        assertThat(body.totalElements()).isEqualTo(8);
+        assertThat(body.items()).hasSize(8).allSatisfy(item -> {
+            assertThat(item.featured()).isTrue();
+            assertThat(item.category()).isEqualTo("ELECTRONICS");
+            assertThat(item.unitPrice()).isBetween(new BigDecimal("25.00"), new BigDecimal("350.00"));
+        });
+        assertThat(body.items()).isSortedAccordingTo(Comparator.comparing(ProductSummaryResponse::unitPrice)
+                .thenComparing(ProductSummaryResponse::sku));
+    }
+
+    @Test
+    void featuredOnlySortedPaginationCountsAllMatchesBeforeSlicing() {
+        var response = restTemplate.getForEntity(
+                PRODUCTS + "?featuredOnly=true&sort=PRICE_ASC&page=1&size=3",
+                CatalogPageResponse.class);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(response.getHeaders().getFirst(EXECUTION_BRANCH))
+                .isEqualTo(CATALOG_FILTERED_SORTED.headerValue());
+        var body = response.getBody();
+        assertThat(body).isNotNull();
+        assertThat(body.totalElements()).isEqualTo(FEATURED_PRODUCT_COUNT);
+        assertThat(body.items()).extracting(ProductSummaryResponse::sku)
+                .containsExactly("SKU-HOT-001", "SKU-0006", "SKU-0007");
+        assertThat(body.items()).allSatisfy(item -> assertThat(item.featured()).isTrue());
+    }
+
+    @Test
     void getProductDetailActiveEmitsProductDetailActiveBranch() throws Exception {
         var response = restTemplate.getForEntity(
                 productBySku(SEED_ACTIVE_SKU),
