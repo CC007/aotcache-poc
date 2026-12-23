@@ -1,5 +1,8 @@
 package com.example.aotcache.client;
 
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
 import com.example.aotcache.client.scenario.BranchDistributionSpec;
 import com.example.aotcache.client.scenario.template.BranchScenarioTemplate;
 import com.example.aotcache.contract.ApiErrorResponse;
@@ -30,16 +33,10 @@ import com.example.aotcache.contract.ReservationStatus;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
-import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.EnumSource;
-
 import java.io.IOException;
-import java.io.OutputStream;
 import java.io.UncheckedIOException;
 import java.math.BigDecimal;
+import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.net.URI;
 import java.net.URLDecoder;
@@ -51,12 +48,16 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executors;
-
-import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import org.jspecify.annotations.Nullable;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 
 class StoreApiClientResultAndEndpointsTest {
 
@@ -70,7 +71,7 @@ class StoreApiClientResultAndEndpointsTest {
 
     @BeforeEach
     void setUp() throws IOException {
-        OrderResponse seededReplayOrder = sampleOrderResponse(
+        var seededReplayOrder = sampleOrderResponse(
                 BranchScenarioTemplate.SEED_ORDER_ID,
                 BranchScenarioTemplate.SEED_REPLAY_IDEMPOTENCY_KEY,
                 true,
@@ -81,7 +82,7 @@ class StoreApiClientResultAndEndpointsTest {
         persistedOrdersByIdemKey.put(BranchScenarioTemplate.SEED_REPLAY_IDEMPOTENCY_KEY, seededReplayOrder);
         persistedOrdersById.put(BranchScenarioTemplate.SEED_ORDER_ID, seededReplayOrder);
 
-        server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        server = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
         server.setExecutor(Executors.newVirtualThreadPerTaskExecutor());
 
         server.createContext(ApiPaths.PRODUCTS, this::handleProducts);
@@ -90,7 +91,7 @@ class StoreApiClientResultAndEndpointsTest {
         server.createContext(ApiPaths.ORDERS, this::handleOrders);
 
         server.createContext(ApiPaths.HEALTH, exchange -> {
-            HealthMetadataResponse health = new HealthMetadataResponse(
+            var health = new HealthMetadataResponse(
                     "UP",
                     1_780_000_000_000L,
                     98_765_432L,
@@ -138,7 +139,7 @@ class StoreApiClientResultAndEndpointsTest {
     @Test
     void exercisesEveryTypedStoreEndpointWithHeadersStatusAndPositiveDurationNanos() {
         // 1. GET /api/products (hot list)
-        ApiCallResult<CatalogPageResponse> hotList = client.getProducts();
+        var hotList = client.getProducts();
         assertThat(hotList.statusCode()).isEqualTo(200);
         assertThat(hotList.is2xxSuccessful()).isTrue();
         assertThat(hotList.is4xxClientError()).isFalse();
@@ -152,7 +153,7 @@ class StoreApiClientResultAndEndpointsTest {
         assertThat(hotList.durationMillis()).isPositive();
 
         // 2. GET /api/products (filtered & sorted)
-        ApiCallResult<CatalogPageResponse> filtered = client.getProducts(
+        var filtered = client.getProducts(
                 false,
                 "ELECTRONICS",
                 new BigDecimal("10.00"),
@@ -167,15 +168,13 @@ class StoreApiClientResultAndEndpointsTest {
         assertThat(filtered.body().orElseThrow().sort()).isEqualTo(ProductSort.PRICE_ASC);
 
         // 3. GET /api/products/{sku} (active & discontinued)
-        ApiCallResult<ProductDetailResponse> activeDetail =
-                client.getProduct(BranchScenarioTemplate.SEED_ACTIVE_SKU);
+        var activeDetail = client.getProduct(BranchScenarioTemplate.SEED_ACTIVE_SKU);
         assertThat(activeDetail.statusCode()).isEqualTo(200);
         assertThat(activeDetail.executionBranch()).contains(ExecutionBranch.PRODUCT_DETAIL_ACTIVE);
         assertThat(activeDetail.body().orElseThrow().status()).isEqualTo(ProductStatus.ACTIVE);
         assertThat(activeDetail.durationNanos()).isPositive();
 
-        ApiCallResult<ProductDetailResponse> discontinuedDetail =
-                client.getProduct(BranchScenarioTemplate.SEED_DISCONTINUED_SKU);
+        var discontinuedDetail = client.getProduct(BranchScenarioTemplate.SEED_DISCONTINUED_SKU);
         assertThat(discontinuedDetail.statusCode()).isEqualTo(200);
         assertThat(discontinuedDetail.executionBranch()).contains(ExecutionBranch.PRODUCT_DETAIL_DISCONTINUED);
         assertThat(discontinuedDetail.body().orElseThrow().status()).isEqualTo(ProductStatus.DISCONTINUED);
@@ -183,7 +182,7 @@ class StoreApiClientResultAndEndpointsTest {
                 .containsExactly("SKU-HOT-001", "SKU-HOT-002");
 
         // 4. POST /api/pricing/quote (VIP & promo applied)
-        ApiCallResult<PriceQuoteResponse> vipPriceQuote = client.quotePricing(new PriceQuoteRequest(
+        var vipPriceQuote = client.quotePricing(new PriceQuoteRequest(
                 "cust-vip-1",
                 CustomerTier.VIP,
                 null,
@@ -194,7 +193,7 @@ class StoreApiClientResultAndEndpointsTest {
         assertThat(vipPriceQuote.body().orElseThrow().customerTier()).isEqualTo(CustomerTier.VIP);
         assertThat(vipPriceQuote.durationNanos()).isPositive();
 
-        ApiCallResult<PriceQuoteResponse> promoQuote = client.quotePricing(new PriceQuoteRequest(
+        var promoQuote = client.quotePricing(new PriceQuoteRequest(
                 "cust-promo-1",
                 CustomerTier.STANDARD,
                 BranchScenarioTemplate.SEED_VALID_PROMO_CODE,
@@ -206,21 +205,19 @@ class StoreApiClientResultAndEndpointsTest {
                 .isEqualTo(BranchScenarioTemplate.SEED_VALID_PROMO_CODE);
 
         // 5. GET /api/inventory/{sku} (in-stock & low-stock)
-        ApiCallResult<InventoryStatusResponse> inStock =
-                client.getInventory(BranchScenarioTemplate.SEED_ACTIVE_SKU);
+        var inStock = client.getInventory(BranchScenarioTemplate.SEED_ACTIVE_SKU);
         assertThat(inStock.statusCode()).isEqualTo(200);
         assertThat(inStock.executionBranch()).contains(ExecutionBranch.INVENTORY_IN_STOCK);
         assertThat(inStock.body().orElseThrow().lowStockAlert()).isFalse();
         assertThat(inStock.durationNanos()).isPositive();
 
-        ApiCallResult<InventoryStatusResponse> lowStock =
-                client.getInventory(BranchScenarioTemplate.SEED_LOW_STOCK_SKU);
+        var lowStock = client.getInventory(BranchScenarioTemplate.SEED_LOW_STOCK_SKU);
         assertThat(lowStock.statusCode()).isEqualTo(200);
         assertThat(lowStock.executionBranch()).contains(ExecutionBranch.INVENTORY_LOW_STOCK_ALERT);
         assertThat(lowStock.body().orElseThrow().lowStockAlert()).isTrue();
 
         // 6. POST /api/inventory/reserve (full & partial)
-        ApiCallResult<InventoryReserveResponse> reserveFull = client.reserveStock(
+        var reserveFull = client.reserveStock(
                 new InventoryReserveRequest(BranchScenarioTemplate.SEED_ACTIVE_SKU, 2, false, "cust-r-1")
         );
         assertThat(reserveFull.statusCode()).isEqualTo(200);
@@ -228,7 +225,7 @@ class StoreApiClientResultAndEndpointsTest {
         assertThat(reserveFull.body().orElseThrow().status()).isEqualTo(ReservationStatus.RESERVED_FULL);
         assertThat(reserveFull.durationNanos()).isPositive();
 
-        ApiCallResult<InventoryReserveResponse> reservePartial = client.reserveStock(
+        var reservePartial = client.reserveStock(
                 new InventoryReserveRequest(BranchScenarioTemplate.SEED_SCARCE_RESERVE_SKU, 50, true, "cust-r-2")
         );
         assertThat(reservePartial.statusCode()).isEqualTo(200);
@@ -236,7 +233,7 @@ class StoreApiClientResultAndEndpointsTest {
         assertThat(reservePartial.body().orElseThrow().status()).isEqualTo(ReservationStatus.RESERVED_PARTIAL);
 
         // 7. POST /api/orders (without key, with key, idempotent replay, and VIP expedited)
-        CreateOrderRequest stdOrderReq = new CreateOrderRequest(
+        var stdOrderReq = new CreateOrderRequest(
                 "cust-ord-1",
                 CustomerTier.STANDARD,
                 null,
@@ -244,23 +241,23 @@ class StoreApiClientResultAndEndpointsTest {
                 false,
                 List.of(new OrderItemRequest(BranchScenarioTemplate.SEED_ACTIVE_SKU, 1))
         );
-        ApiCallResult<OrderResponse> orderNoKey = client.submitOrder(stdOrderReq);
+        var orderNoKey = client.submitOrder(stdOrderReq);
         assertThat(orderNoKey.statusCode()).isEqualTo(201);
         assertThat(orderNoKey.executionBranch()).contains(ExecutionBranch.ORDER_CREATED_STANDARD);
         assertThat(orderNoKey.body().orElseThrow().idempotencyKey()).isNull();
         assertThat(orderNoKey.durationNanos()).isPositive();
 
-        ApiCallResult<OrderResponse> orderWithKey = client.submitOrder(stdOrderReq, "idem-fresh-100");
+        var orderWithKey = client.submitOrder(stdOrderReq, "idem-fresh-100");
         assertThat(orderWithKey.statusCode()).isEqualTo(201);
         assertThat(orderWithKey.executionBranch()).contains(ExecutionBranch.ORDER_CREATED_STANDARD);
         assertThat(orderWithKey.body().orElseThrow().idempotencyKey()).isEqualTo("idem-fresh-100");
 
-        ApiCallResult<OrderResponse> orderReplay = client.submitOrder(stdOrderReq, "idem-fresh-100");
+        var orderReplay = client.submitOrder(stdOrderReq, "idem-fresh-100");
         assertThat(orderReplay.statusCode()).isEqualTo(200);
         assertThat(orderReplay.executionBranch()).contains(ExecutionBranch.ORDER_IDEMPOTENT_REPLAY);
         assertThat(orderReplay.body().orElseThrow().idempotentReplay()).isTrue();
 
-        CreateOrderRequest vipCreateReq = new CreateOrderRequest(
+        var vipCreateReq = new CreateOrderRequest(
                 "cust-vip-9",
                 CustomerTier.PLATINUM,
                 null,
@@ -268,27 +265,27 @@ class StoreApiClientResultAndEndpointsTest {
                 true,
                 List.of(new OrderItemRequest(BranchScenarioTemplate.SEED_SECONDARY_ACTIVE_SKU, 1))
         );
-        ApiCallResult<OrderResponse> vipOrder = client.submitOrder(vipCreateReq);
+        var vipOrder = client.submitOrder(vipCreateReq);
         assertThat(vipOrder.statusCode()).isEqualTo(201);
         assertThat(vipOrder.executionBranch()).contains(ExecutionBranch.ORDER_CREATED_EXPEDITED_VIP);
         assertThat(vipOrder.body().orElseThrow().expedited()).isTrue();
 
         // 8. GET /api/orders/{orderId}
-        String createdOrderId = orderWithKey.body().orElseThrow().orderId();
-        ApiCallResult<OrderResponse> fetchedOrder = client.getOrderById(createdOrderId);
+        var createdOrderId = orderWithKey.body().orElseThrow().orderId();
+        var fetchedOrder = client.getOrderById(createdOrderId);
         assertThat(fetchedOrder.statusCode()).isEqualTo(200);
         assertThat(fetchedOrder.body().orElseThrow().orderId()).isEqualTo(createdOrderId);
         assertThat(fetchedOrder.durationNanos()).isPositive();
 
         // 9. GET /api/health & POST /actuator/shutdown
-        ApiCallResult<HealthMetadataResponse> health = client.checkHealth();
+        var health = client.checkHealth();
         assertThat(health.statusCode()).isEqualTo(200);
         assertThat(health.executionBranch()).isEmpty();
         assertThat(health.body().orElseThrow().status()).isEqualTo("UP");
         assertThat(health.body().orElseThrow().javaVersion()).isEqualTo("27");
         assertThat(health.durationNanos()).isPositive();
 
-        ApiCallResult<String> shutdownResult = client.shutdown();
+        var shutdownResult = client.shutdown();
         assertThat(shutdownResult.statusCode()).isEqualTo(200);
         assertThat(shutdownResult.executionBranch()).isEmpty();
         assertThat(shutdownResult.body().orElseThrow()).contains("Shutting down");
@@ -298,7 +295,7 @@ class StoreApiClientResultAndEndpointsTest {
     @Test
     void returnsErrorBodyAndExecutionBranchWithoutThrowingOnAll4xxDomainResponses() {
         // 400 Bad Request -> ORDER_VALIDATION_ERROR
-        ApiCallResult<OrderResponse> badOrder = client.submitOrder(
+        var badOrder = client.submitOrder(
                 new CreateOrderRequest(
                         "",
                         CustomerTier.STANDARD,
@@ -321,8 +318,7 @@ class StoreApiClientResultAndEndpointsTest {
         assertThat(badOrder.durationNanos()).isPositive();
 
         // 404 Not Found -> PRODUCT_NOT_FOUND & missing order lookup
-        ApiCallResult<ProductDetailResponse> missingProduct =
-                client.getProduct(BranchScenarioTemplate.SEED_MISSING_SKU);
+        var missingProduct = client.getProduct(BranchScenarioTemplate.SEED_MISSING_SKU);
         assertThat(missingProduct.statusCode()).isEqualTo(404);
         assertThat(missingProduct.is4xxClientError()).isTrue();
         assertThat(missingProduct.body()).isEmpty();
@@ -330,8 +326,7 @@ class StoreApiClientResultAndEndpointsTest {
         assertThat(missingProduct.errorBody().orElseThrow().errorCode()).isEqualTo("PRODUCT_NOT_FOUND");
         assertThat(missingProduct.durationNanos()).isPositive();
 
-        ApiCallResult<OrderResponse> missingOrder =
-                client.getOrderById(BranchScenarioTemplate.SEED_MISSING_ORDER_ID);
+        var missingOrder = client.getOrderById(BranchScenarioTemplate.SEED_MISSING_ORDER_ID);
         assertThat(missingOrder.statusCode()).isEqualTo(404);
         assertThat(missingOrder.is4xxClientError()).isTrue();
         assertThat(missingOrder.body()).isEmpty();
@@ -339,7 +334,7 @@ class StoreApiClientResultAndEndpointsTest {
         assertThat(missingOrder.durationNanos()).isPositive();
 
         // 409 Conflict -> RESERVE_OUT_OF_STOCK & ORDER_REJECTED_INSUFFICIENT_STOCK
-        ApiCallResult<InventoryReserveResponse> oosReserve = client.reserveStock(
+        var oosReserve = client.reserveStock(
                 new InventoryReserveRequest(BranchScenarioTemplate.SEED_OUT_OF_STOCK_SKU, 2, false, "cust-oos-1")
         );
         assertThat(oosReserve.statusCode()).isEqualTo(409);
@@ -349,7 +344,7 @@ class StoreApiClientResultAndEndpointsTest {
         assertThat(oosReserve.errorBody().orElseThrow().errorCode()).isEqualTo("OUT_OF_STOCK");
         assertThat(oosReserve.durationNanos()).isPositive();
 
-        ApiCallResult<OrderResponse> oosOrder = client.submitOrder(
+        var oosOrder = client.submitOrder(
                 new CreateOrderRequest(
                         "cust-oos-order",
                         CustomerTier.STANDARD,
@@ -368,7 +363,7 @@ class StoreApiClientResultAndEndpointsTest {
         assertThat(oosOrder.durationNanos()).isPositive();
 
         // 422 Unprocessable Entity -> QUOTE_PROMO_REJECTED
-        ApiCallResult<PriceQuoteResponse> rejectedPromo = client.quotePricing(new PriceQuoteRequest(
+        var rejectedPromo = client.quotePricing(new PriceQuoteRequest(
                 "cust-promo-422",
                 CustomerTier.STANDARD,
                 BranchScenarioTemplate.SEED_EXPIRED_PROMO_CODE,
@@ -387,8 +382,8 @@ class StoreApiClientResultAndEndpointsTest {
     void executesAllTwentyBranchScenarioTemplatesWithExpectedStatusTypedBodyAndBranchHeader(
             ExecutionBranch branch
     ) {
-        BranchScenarioTemplate template = BranchDistributionSpec.templateFor(branch, 3);
-        ApiCallResult<?> typedResult = client.executeScenario(template);
+        var template = BranchDistributionSpec.templateFor(branch, 3);
+        var typedResult = client.executeScenario(template);
         assertThat(typedResult.statusCode()).isEqualTo(branch.expectedHttpStatus());
         assertThat(typedResult.executionBranch()).contains(branch);
         assertThat(typedResult.durationNanos()).isPositive();
@@ -402,7 +397,7 @@ class StoreApiClientResultAndEndpointsTest {
             assertThat(typedResult.errorBody().orElseThrow().branch()).isEqualTo(branch);
         }
 
-        ApiCallResult<String> rawResult = client.executeScenarioRaw(BranchScenarioTemplate.forBranch(branch, 9));
+        var rawResult = client.executeScenarioRaw(BranchScenarioTemplate.forBranch(branch, 9));
         assertThat(rawResult.statusCode()).isEqualTo(branch.expectedHttpStatus());
         assertThat(rawResult.executionBranch()).contains(branch);
         assertThat(rawResult.durationNanos()).isPositive();
@@ -410,10 +405,9 @@ class StoreApiClientResultAndEndpointsTest {
 
     @Test
     void executesSampledScenarioSequenceDeterministically() {
-        List<BranchScenarioTemplate> sampledSequence =
-                BranchDistributionSpec.sampleScenarioSequence(30, 0xBEEFL);
-        for (BranchScenarioTemplate step : sampledSequence) {
-            ApiCallResult<?> result = client.executeScenario(step);
+        var sampledSequence = BranchDistributionSpec.sampleScenarioSequence(30, 0xBEEFL);
+        for (var step : sampledSequence) {
+            var result = client.executeScenario(step);
             assertThat(result.statusCode()).isEqualTo(step.expectedHttpStatus());
             assertThat(result.executionBranch()).contains(step.branch());
             assertThat(result.durationNanos()).isPositive();
@@ -422,10 +416,10 @@ class StoreApiClientResultAndEndpointsTest {
 
     @Test
     void supportsCustomizableBuilderTimeoutsAndAutoCloseableLifecycle() {
-        int port = server.getAddress().getPort();
+        var port = server.getAddress().getPort();
 
         // 1. Custom fast request timeout triggers UncheckedIOException wrapping HttpTimeoutException on slow endpoint
-        try (StoreApiClient fastTimeoutClient = StoreApiClient.builderForPort(port)
+        try (var fastTimeoutClient = StoreApiClient.builderForPort(port)
                 .connectTimeout(Duration.ofMillis(500))
                 .requestTimeout(Duration.ofMillis(75))
                 .build()) {
@@ -440,7 +434,7 @@ class StoreApiClientResultAndEndpointsTest {
         }
 
         // 2. Calling a closed client fails deterministically with IllegalStateException
-        StoreApiClient ownedClient = StoreApiClient.forPort(port, Duration.ofSeconds(2), Duration.ofSeconds(2));
+        var ownedClient = StoreApiClient.forPort(port, Duration.ofSeconds(2), Duration.ofSeconds(2));
         assertThat(ownedClient.checkHealth().statusCode()).isEqualTo(200);
         ownedClient.close();
         ownedClient.close(); // idempotent close
@@ -450,10 +444,10 @@ class StoreApiClientResultAndEndpointsTest {
                 .hasMessageContaining("already closed");
 
         // 3. Externally supplied HttpClient is not closed by default when wrapper closes
-        try (HttpClient sharedHttpClient = HttpClient.newBuilder()
+        try (var sharedHttpClient = HttpClient.newBuilder()
                 .connectTimeout(Duration.ofSeconds(2))
                 .build()) {
-            StoreApiClient borrowedWrapper = StoreApiClient.builder(URI.create("http://127.0.0.1:" + port))
+            var borrowedWrapper = StoreApiClient.builder(URI.create("http://127.0.0.1:" + port))
                     .httpClient(sharedHttpClient)
                     .objectMapper(mapper)
                     .requestTimeout(Duration.ofSeconds(3))
@@ -463,7 +457,7 @@ class StoreApiClientResultAndEndpointsTest {
             assertThat(borrowedWrapper.isClosed()).isTrue();
 
             // Shared HttpClient remains usable by a second StoreApiClient
-            try (StoreApiClient secondWrapper = new StoreApiClient(
+            try (var secondWrapper = new StoreApiClient(
                     URI.create("http://127.0.0.1:" + port),
                     sharedHttpClient,
                     mapper,
@@ -494,17 +488,17 @@ class StoreApiClientResultAndEndpointsTest {
     // -------------------------------------------------------------------------
 
     private void handleProducts(HttpExchange exchange) throws IOException {
-        String path = exchange.getRequestURI().getRawPath();
+        var path = exchange.getRequestURI().getRawPath();
         if (ApiPaths.PRODUCTS.equals(path)) {
-            String query = exchange.getRequestURI().getRawQuery();
-            boolean filtered = query != null && (query.contains("category=")
+            var query = exchange.getRequestURI().getRawQuery();
+            var filtered = query != null && (query.contains("category=")
                     || query.contains("minPrice=")
                     || query.contains("maxPrice=")
                     || query.contains("sort="));
-            ExecutionBranch branch = filtered
+            var branch = filtered
                     ? ExecutionBranch.CATALOG_FILTERED_SORTED
                     : ExecutionBranch.CATALOG_FAST_HOT_LIST;
-            CatalogPageResponse response = new CatalogPageResponse(
+            var response = new CatalogPageResponse(
                     List.of(new ProductSummaryResponse(
                             BranchScenarioTemplate.SEED_ACTIVE_SKU,
                             "Pro Wireless Mouse",
@@ -526,11 +520,11 @@ class StoreApiClientResultAndEndpointsTest {
             return;
         }
 
-        String sku = decodeTail(path, ApiPaths.PRODUCTS + "/");
+        var sku = decodeTail(path, ApiPaths.PRODUCTS + "/");
         if (sku.startsWith("SKU-MISSING")) {
             respondError(exchange, 404, ExecutionBranch.PRODUCT_NOT_FOUND, "PRODUCT_NOT_FOUND", "Unknown SKU: " + sku);
         } else if (sku.startsWith("SKU-DISC")) {
-            ProductDetailResponse detail = new ProductDetailResponse(
+            var detail = new ProductDetailResponse(
                     sku,
                     "Legacy Dock",
                     "Discontinued generation dock",
@@ -545,7 +539,7 @@ class StoreApiClientResultAndEndpointsTest {
             );
             respondJson(exchange, 200, ExecutionBranch.PRODUCT_DETAIL_DISCONTINUED, detail);
         } else {
-            ProductDetailResponse detail = new ProductDetailResponse(
+            var detail = new ProductDetailResponse(
                     sku,
                     "Active Retail Product",
                     "In-stock active item",
@@ -563,9 +557,9 @@ class StoreApiClientResultAndEndpointsTest {
     }
 
     private void handlePricingQuote(HttpExchange exchange) throws IOException {
-        byte[] bodyBytes = exchange.getRequestBody().readAllBytes();
-        PriceQuoteRequest req = mapper.readValue(bodyBytes, PriceQuoteRequest.class);
-        String promo = req.promoCode();
+        var bodyBytes = exchange.getRequestBody().readAllBytes();
+        var req = mapper.readValue(bodyBytes, PriceQuoteRequest.class);
+        var promo = req.promoCode();
 
         if (promo != null && !promo.isBlank()) {
             if (promo.startsWith("EXPIRED")
@@ -584,13 +578,14 @@ class StoreApiClientResultAndEndpointsTest {
             return;
         }
 
-        boolean hasBulk = req.items().stream().anyMatch(item -> item.quantity() >= 5);
-        if (hasBulk && req.customerTier() == CustomerTier.STANDARD) {
+        var tier = Objects.requireNonNullElse(req.customerTier(), CustomerTier.STANDARD);
+        var hasBulk = req.items().stream().anyMatch(item -> item.quantity() >= 5);
+        if (hasBulk && tier == CustomerTier.STANDARD) {
             respondQuote(exchange, req, ExecutionBranch.QUOTE_BULK_DISCOUNT, null);
             return;
         }
 
-        if (req.customerTier().isVipOrHigher()) {
+        if (tier.isVipOrHigher()) {
             respondQuote(exchange, req, ExecutionBranch.QUOTE_VIP_TIER, null);
             return;
         }
@@ -602,15 +597,15 @@ class StoreApiClientResultAndEndpointsTest {
             HttpExchange exchange,
             PriceQuoteRequest req,
             ExecutionBranch branch,
-            String appliedPromo
+            @Nullable String appliedPromo
     ) throws IOException {
-        PriceQuoteResponse payload = new PriceQuoteResponse(
+        var payload = new PriceQuoteResponse(
                 req.customerId(),
-                req.customerTier(),
+                Objects.requireNonNullElse(req.customerTier(), CustomerTier.STANDARD),
                 appliedPromo,
                 branch,
                 List.of(new QuoteLineBreakdown(
-                        req.items().getFirst().sku(),
+                        Objects.requireNonNullElse(req.items().getFirst().sku(), ""),
                         "Quoted Item",
                         req.items().getFirst().quantity(),
                         new BigDecimal("50.00"),
@@ -632,26 +627,27 @@ class StoreApiClientResultAndEndpointsTest {
     }
 
     private void handleInventory(HttpExchange exchange) throws IOException {
-        String path = exchange.getRequestURI().getRawPath();
+        var path = exchange.getRequestURI().getRawPath();
         if (ApiPaths.INVENTORY_RESERVE.equals(path)) {
-            InventoryReserveRequest req = mapper.readValue(
+            var req = mapper.readValue(
                     exchange.getRequestBody().readAllBytes(),
                     InventoryReserveRequest.class
             );
-            if (req.sku().startsWith("SKU-OOS") || (!req.allowPartial() && req.requestedQuantity() > 1_000)) {
+            var reqSku = Objects.requireNonNullElse(req.sku(), "");
+            if (reqSku.startsWith("SKU-OOS") || (!req.allowPartial() && req.requestedQuantity() > 1_000)) {
                 respondError(
                         exchange,
                         409,
                         ExecutionBranch.RESERVE_OUT_OF_STOCK,
                         "OUT_OF_STOCK",
-                        "Insufficient stock for " + req.sku()
+                        "Insufficient stock for " + reqSku
                 );
                 return;
             }
-            if (req.allowPartial() && (isLowOrScarceSku(req.sku()) || req.requestedQuantity() >= 50)) {
-                InventoryReserveResponse partial = new InventoryReserveResponse(
+            if (req.allowPartial() && (isLowOrScarceSku(reqSku) || req.requestedQuantity() >= 50)) {
+                var partial = new InventoryReserveResponse(
                         "res-partial-1",
-                        req.sku(),
+                        reqSku,
                         req.requestedQuantity(),
                         2,
                         0,
@@ -661,9 +657,9 @@ class StoreApiClientResultAndEndpointsTest {
                 respondJson(exchange, 200, ExecutionBranch.RESERVE_PARTIAL_ALLOWED, partial);
                 return;
             }
-            InventoryReserveResponse full = new InventoryReserveResponse(
+            var full = new InventoryReserveResponse(
                     "res-full-1",
-                    req.sku(),
+                    reqSku,
                     req.requestedQuantity(),
                     req.requestedQuantity(),
                     500,
@@ -674,12 +670,12 @@ class StoreApiClientResultAndEndpointsTest {
             return;
         }
 
-        String sku = decodeTail(path, "/api/inventory/");
-        boolean lowStock = isLowOrScarceSku(sku);
-        ExecutionBranch branch = lowStock
+        var sku = decodeTail(path, "/api/inventory/");
+        var lowStock = isLowOrScarceSku(sku);
+        var branch = lowStock
                 ? ExecutionBranch.INVENTORY_LOW_STOCK_ALERT
                 : ExecutionBranch.INVENTORY_IN_STOCK;
-        InventoryStatusResponse status = new InventoryStatusResponse(
+        var status = new InventoryStatusResponse(
                 sku,
                 lowStock ? 3 : 800,
                 1,
@@ -691,10 +687,10 @@ class StoreApiClientResultAndEndpointsTest {
     }
 
     private void handleOrders(HttpExchange exchange) throws IOException {
-        String path = exchange.getRequestURI().getRawPath();
+        var path = exchange.getRequestURI().getRawPath();
         if ("GET".equals(exchange.getRequestMethod()) && path.startsWith(ApiPaths.ORDERS + "/")) {
-            String orderId = decodeTail(path, ApiPaths.ORDERS + "/");
-            OrderResponse found = persistedOrdersById.get(orderId);
+            var orderId = decodeTail(path, ApiPaths.ORDERS + "/");
+            var found = persistedOrdersById.get(orderId);
             if (found == null) {
                 respondError(exchange, 404, null, "ORDER_NOT_FOUND", "Order not found: " + orderId);
             } else {
@@ -703,16 +699,16 @@ class StoreApiClientResultAndEndpointsTest {
             return;
         }
 
-        String idemKey = exchange.getRequestHeaders().getFirst(ApiHeaders.IDEMPOTENCY_KEY);
-        CreateOrderRequest req = mapper.readValue(
+        var idemKey = exchange.getRequestHeaders().getFirst(ApiHeaders.IDEMPOTENCY_KEY);
+        var req = mapper.readValue(
                 exchange.getRequestBody().readAllBytes(),
                 CreateOrderRequest.class
         );
 
         if (idemKey != null && !idemKey.isBlank()) {
-            OrderResponse existing = persistedOrdersByIdemKey.get(idemKey);
+            var existing = persistedOrdersByIdemKey.get(idemKey);
             if (existing != null) {
-                OrderResponse replayed = sampleOrderResponse(
+                var replayed = sampleOrderResponse(
                         existing.orderId(),
                         idemKey,
                         true,
@@ -725,13 +721,18 @@ class StoreApiClientResultAndEndpointsTest {
             }
         }
 
-        boolean invalid = req.customerId() == null
-                || req.customerId().isBlank()
-                || req.paymentToken() == null
-                || req.paymentToken().isBlank()
+        var customerId = req.customerId();
+        var paymentToken = req.paymentToken();
+        var invalid = customerId == null
+                || customerId.isBlank()
+                || paymentToken == null
+                || paymentToken.isBlank()
                 || req.items().isEmpty()
-                || req.items().stream().anyMatch(i -> i.quantity() <= 0 || i.sku() == null || i.sku().isBlank());
-        if (invalid) {
+                || req.items().stream().anyMatch(i -> {
+                    var sku = i.sku();
+                    return i.quantity() <= 0 || sku == null || sku.isBlank();
+                });
+        if (invalid || customerId == null) {
             respondError(
                     exchange,
                     400,
@@ -742,8 +743,9 @@ class StoreApiClientResultAndEndpointsTest {
             return;
         }
 
-        boolean insufficientStock = req.items().stream()
-                .anyMatch(item -> item.sku().startsWith("SKU-OOS") || item.quantity() >= 1_000);
+        var insufficientStock = req.items().stream()
+                .anyMatch(item -> Objects.requireNonNullElse(item.sku(), "").startsWith("SKU-OOS")
+                        || item.quantity() >= 1_000);
         if (insufficientStock) {
             respondError(
                     exchange,
@@ -755,19 +757,18 @@ class StoreApiClientResultAndEndpointsTest {
             return;
         }
 
-        ExecutionBranch branch = (req.expeditedShipping()
-                && req.customerTier() != null
-                && req.customerTier().isVipOrHigher())
+        var tier = Objects.requireNonNullElse(req.customerTier(), CustomerTier.STANDARD);
+        var branch = (req.expeditedShipping() && tier.isVipOrHigher())
                 ? ExecutionBranch.ORDER_CREATED_EXPEDITED_VIP
                 : ExecutionBranch.ORDER_CREATED_STANDARD;
 
-        String orderId = "ORD-" + (10_000 + persistedOrdersById.size() + 1);
-        OrderResponse created = sampleOrderResponse(
+        var orderId = "ORD-" + (10_000 + persistedOrdersById.size() + 1);
+        var created = sampleOrderResponse(
                 orderId,
                 (idemKey == null || idemKey.isBlank()) ? null : idemKey,
                 false,
-                req.customerId(),
-                req.customerTier(),
+                customerId,
+                tier,
                 req.expeditedShipping()
         );
         persistedOrdersById.put(orderId, created);
@@ -779,7 +780,7 @@ class StoreApiClientResultAndEndpointsTest {
 
     private static OrderResponse sampleOrderResponse(
             String orderId,
-            String idempotencyKey,
+            @Nullable String idempotencyKey,
             boolean replay,
             String customerId,
             CustomerTier tier,
@@ -821,11 +822,11 @@ class StoreApiClientResultAndEndpointsTest {
     private void respondError(
             HttpExchange exchange,
             int status,
-            ExecutionBranch branch,
+            @Nullable ExecutionBranch branch,
             String errorCode,
             String message
     ) throws IOException {
-        ApiErrorResponse error = new ApiErrorResponse(
+        var error = new ApiErrorResponse(
                 errorCode,
                 message,
                 status,
@@ -837,15 +838,19 @@ class StoreApiClientResultAndEndpointsTest {
         respondJson(exchange, status, branch, error);
     }
 
-    private void respondJson(HttpExchange exchange, int status, ExecutionBranch branch, Object payload)
-            throws IOException {
-        byte[] bytes = mapper.writeValueAsBytes(payload);
+    private void respondJson(
+            HttpExchange exchange,
+            int status,
+            @Nullable ExecutionBranch branch,
+            Object payload
+    ) throws IOException {
+        var bytes = mapper.writeValueAsBytes(payload);
         exchange.getResponseHeaders().set("Content-Type", "application/json");
         if (branch != null) {
             exchange.getResponseHeaders().set(ApiHeaders.EXECUTION_BRANCH, branch.headerValue());
         }
         exchange.sendResponseHeaders(status, bytes.length);
-        try (OutputStream os = exchange.getResponseBody()) {
+        try (var os = exchange.getResponseBody()) {
             os.write(bytes);
         }
     }

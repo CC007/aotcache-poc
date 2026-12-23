@@ -13,6 +13,7 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
+import org.jspecify.annotations.Nullable;
 import org.springframework.http.ResponseEntity;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -48,10 +49,10 @@ public class InventoryController {
     }
 
     public record ValidatedInventoryReserveBody(
-            @NotBlank(message = "Inventory reservation SKU must not be blank") String sku,
+            @NotBlank(message = "Inventory reservation SKU must not be blank") @Nullable String sku,
             @Positive(message = "requestedQuantity must be positive") int requestedQuantity,
             boolean allowPartial,
-            String customerId) {
+            @Nullable String customerId) {
 
         public InventoryReserveRequest toContractRequest() {
             return new InventoryReserveRequest(sku, requestedQuantity, allowPartial, customerId);

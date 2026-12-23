@@ -1,5 +1,9 @@
 package com.example.aotcache.store.repository;
 
+import static java.util.Objects.requireNonNull;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
 import com.example.aotcache.store.config.StorePersistenceConfig;
 import com.example.aotcache.store.domain.CustomerTier;
 import com.example.aotcache.store.domain.InventoryItemEntity;
@@ -27,9 +31,6 @@ import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.stereotype.Repository;
-
-import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 @DataJpaTest(
         properties = {
@@ -228,7 +229,7 @@ class StoreJpaRepositoriesSliceTest {
 
         readerOne.reserveUpTo(4, false, now.plusSeconds(5));
         var committed = inventoryRepository.saveAndFlush(readerOne);
-        assertThat(committed.getVersion()).isGreaterThan(readerTwo.getVersion());
+        assertThat(requireNonNull(committed.getVersion())).isGreaterThan(requireNonNull(readerTwo.getVersion()));
 
         readerTwo.reserveUpTo(3, false, now.plusSeconds(10));
         assertThatThrownBy(() -> inventoryRepository.saveAndFlush(readerTwo))
@@ -267,7 +268,7 @@ class StoreJpaRepositoriesSliceTest {
 
         snapshotOne.recordCachedResponsePayload("{\"orderId\":\"ORD-LOCK-001\"}");
         var updatedOrder = orderRepository.saveAndFlush(snapshotOne);
-        assertThat(updatedOrder.getVersion()).isGreaterThan(snapshotTwo.getVersion());
+        assertThat(requireNonNull(updatedOrder.getVersion())).isGreaterThan(requireNonNull(snapshotTwo.getVersion()));
         assertThat(updatedOrder.getCachedResponsePayload()).isEqualTo("{\"orderId\":\"ORD-LOCK-001\"}");
 
         snapshotTwo.transitionStatus(OrderStatus.CANCELLED);

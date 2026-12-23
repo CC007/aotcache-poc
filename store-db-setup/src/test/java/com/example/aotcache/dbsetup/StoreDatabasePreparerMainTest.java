@@ -1,29 +1,7 @@
 package com.example.aotcache.dbsetup;
 
-import com.example.aotcache.contract.ContractJson;
-import com.example.aotcache.contract.CustomerTier;
-import com.example.aotcache.contract.OrderResponse;
-import com.example.aotcache.contract.OrderStatus;
-import com.example.aotcache.contract.ProductStatus;
-import java.io.IOException;
-import java.math.BigDecimal;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.sql.Connection;
-import java.sql.DatabaseMetaData;
-import java.sql.DriverManager;
-import java.sql.SQLException;
-import java.util.HashSet;
-import java.util.List;
-import java.util.Locale;
-import java.util.Set;
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.io.TempDir;
-
 import static com.example.aotcache.dbsetup.StoreDbSetupTestSupport.DEFAULT_H2_PASSWORD;
 import static com.example.aotcache.dbsetup.StoreDbSetupTestSupport.DEFAULT_H2_USERNAME;
-import static com.example.aotcache.dbsetup.StoreDbSetupTestSupport.H2_DRIVER_CLASS_NAME;
 import static com.example.aotcache.dbsetup.StoreDbSetupTestSupport.SQLITE_DIALECT_CLASS_NAME;
 import static com.example.aotcache.dbsetup.StoreDbSetupTestSupport.SQLITE_DRIVER_CLASS_NAME;
 import static com.example.aotcache.dbsetup.StoreDbSetupTestSupport.h2JdbcUrl;
@@ -46,6 +24,27 @@ import static com.example.aotcache.dbsetup.StoreSeedDataInitializer.TOTAL_PRODUC
 import static com.example.aotcache.dbsetup.StoreSeedDataInitializer.skuForIndex;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import com.example.aotcache.contract.ContractJson;
+import com.example.aotcache.contract.CustomerTier;
+import com.example.aotcache.contract.OrderResponse;
+import com.example.aotcache.contract.OrderStatus;
+import com.example.aotcache.contract.ProductStatus;
+import java.io.IOException;
+import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.sql.Connection;
+import java.sql.DatabaseMetaData;
+import java.sql.DriverManager;
+import java.sql.SQLException;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Set;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 /**
  * Dedicated CLI entry-point tests for {@link StoreDatabasePreparerMain#main(String[])}, verifying

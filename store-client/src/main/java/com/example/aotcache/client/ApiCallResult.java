@@ -3,11 +3,11 @@ package com.example.aotcache.client;
 import com.example.aotcache.contract.ApiErrorResponse;
 import com.example.aotcache.contract.ApiHeaders;
 import com.example.aotcache.contract.ExecutionBranch;
-
 import java.net.http.HttpHeaders;
 import java.time.Duration;
 import java.util.Objects;
 import java.util.Optional;
+import org.jspecify.annotations.Nullable;
 
 /**
  * Immutable generic HTTP response envelope returned by {@link StoreApiClient}.
@@ -25,10 +25,11 @@ public record ApiCallResult<T>(
         Optional<ApiErrorResponse> errorBody,
         Optional<ExecutionBranch> executionBranch,
         HttpHeaders headers,
-        String rawBody,
+        @Nullable String rawBody,
         long durationNanos
 ) {
 
+    @SuppressWarnings("Var")
     public ApiCallResult {
         Objects.requireNonNull(body, "body");
         Objects.requireNonNull(errorBody, "errorBody");
@@ -38,6 +39,11 @@ public record ApiCallResult<T>(
         if (durationNanos <= 0L) {
             throw new IllegalArgumentException("durationNanos must be strictly positive, got: " + durationNanos);
         }
+    }
+
+    @Override
+    public String rawBody() {
+        return rawBody == null ? "" : rawBody;
     }
 
     /**

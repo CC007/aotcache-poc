@@ -24,6 +24,7 @@ import com.example.aotcache.store.repository.ProductRepository;
 import com.example.aotcache.store.repository.PromoCodeRepository;
 import com.example.aotcache.store.web.BranchBusinessException;
 import com.example.aotcache.store.web.BranchResult;
+import com.google.errorprone.annotations.Var;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.Clock;
@@ -36,6 +37,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -97,19 +99,19 @@ public class PricingService {
         this.clock = requireNonNull(clock, "clock");
     }
 
-    public BranchResult<PriceQuoteResponse> calculateQuote(PriceQuoteRequest request) {
+    public BranchResult<PriceQuoteResponse> calculateQuote(@Nullable PriceQuoteRequest request) {
         if (request == null) {
             throw new IllegalArgumentException("Quote request payload must not be null");
         }
         var requestedItems = request.items();
-        if (requestedItems == null || requestedItems.isEmpty()) {
+        if (requestedItems.isEmpty()) {
             throw new IllegalArgumentException("Quote request must contain at least one item");
         }
 
         var normalizedLines = new ArrayList<NormalizedLine>(requestedItems.size());
         var distinctSkus = new ArrayList<String>(requestedItems.size());
-        var totalQuantity = 0;
-        var maxLineQuantity = 0;
+        @Var var totalQuantity = 0;
+        @Var var maxLineQuantity = 0;
 
         for (var item : requestedItems) {
             if (item == null) {
@@ -148,13 +150,12 @@ public class PricingService {
             }
         }
 
-        var subtotal = ZERO;
-        for (var line : normalizedLines) {
-            var product = requireNonNull(productsBySku.get(line.sku()));
-            var lineSubtotal = scaleMoney(product.getUnitPrice().multiply(BigDecimal.valueOf(line.quantity())));
-            subtotal = subtotal.add(lineSubtotal);
-        }
-        subtotal = scaleMoney(subtotal);
+        var subtotal = scaleMoney(normalizedLines.stream()
+                .map(line -> {
+                    var product = requireNonNull(productsBySku.get(line.sku()));
+                    return scaleMoney(product.getUnitPrice().multiply(BigDecimal.valueOf(line.quantity())));
+                })
+                .reduce(ZERO, BigDecimal::add));
 
         var now = Instant.now(clock);
         var domainTier = toDomainCustomerTier(request.customerTier());
@@ -301,7 +302,8 @@ public class PricingService {
                             "expiresAt", promo.getExpiresAt().toString()));
         }
 
-        if (promo.getMaxUses() != null && promo.getCurrentUses() >= promo.getMaxUses()) {
+        var maxUses = promo.getMaxUses();
+        if (maxUses != null && promo.getCurrentUses() >= maxUses) {
             throw new BranchBusinessException(
                     QUOTE_PROMO_REJECTED,
                     "PROMO_MAX_USES_EXCEEDED",
@@ -327,12 +329,10 @@ public class PricingService {
     }
 
     private static BigDecimal computePromoDiscount(PromoCodeEntity promo, BigDecimal subtotal) {
-        var percentDiscount = ZERO;
-        if (promo.getDiscountPercent() != null && promo.getDiscountPercent().signum() > 0) {
-            percentDiscount = scaleMoney(
-                    subtotal.multiply(promo.getDiscountPercent()).divide(ONE_HUNDRED, 6, RoundingMode.HALF_UP));
-        }
-        var flatDiscount = promo.getFlatDiscountAmount() != null ? scaleMoney(promo.getFlatDiscountAmount()) : ZERO;
+        var percentDiscount = promo.getDiscountPercent().signum() > 0
+                ? scaleMoney(subtotal.multiply(promo.getDiscountPercent()).divide(ONE_HUNDRED, 6, RoundingMode.HALF_UP))
+                : ZERO;
+        var flatDiscount = scaleMoney(promo.getFlatDiscountAmount());
         var combined = scaleMoney(percentDiscount.add(flatDiscount));
         return combined.compareTo(subtotal) > 0 ? subtotal : combined;
     }
@@ -371,7 +371,7 @@ public class PricingService {
         return STANDARD_SHIPPING_FEE;
     }
 
-    private static CustomerTier toDomainCustomerTier(com.example.aotcache.contract.CustomerTier wireTier) {
+    private static CustomerTier toDomainCustomerTier(com.example.aotcache.contract.@Nullable CustomerTier wireTier) {
         if (wireTier == null) {
             return STANDARD;
         }
@@ -394,7 +394,7 @@ public class PricingService {
         return value.setScale(2, RoundingMode.HALF_UP);
     }
 
-    private static Optional<String> normalizeOptional(String value) {
+    private static Optional<String> normalizeOptional(@Nullable String value) {
         return Optional.ofNullable(value)
                 .map(String::trim)
                 .filter(not(String::isEmpty));

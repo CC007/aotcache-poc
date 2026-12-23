@@ -29,6 +29,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import org.jspecify.annotations.Nullable;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
@@ -78,13 +79,13 @@ public class CatalogService {
     }
 
     public BranchResult<CatalogPageResponse> browseProducts(
-            Boolean featuredOnly,
-            String category,
-            BigDecimal minPrice,
-            BigDecimal maxPrice,
-            String sortParam,
-            Integer page,
-            Integer size) {
+            @Nullable Boolean featuredOnly,
+            @Nullable String category,
+            @Nullable BigDecimal minPrice,
+            @Nullable BigDecimal maxPrice,
+            @Nullable String sortParam,
+            @Nullable Integer page,
+            @Nullable Integer size) {
         var normalizedCategory = normalizeOptional(category);
         var normalizedSortParam = normalizeOptional(sortParam);
         validatePagination(page, size);
@@ -153,7 +154,7 @@ public class CatalogService {
         return BranchResult.of(CATALOG_FILTERED_SORTED, response);
     }
 
-    private BranchResult<CatalogPageResponse> browseFastHotList(Integer page, Integer size) {
+    private BranchResult<CatalogPageResponse> browseFastHotList(@Nullable Integer page, @Nullable Integer size) {
         List<ProductCatalogProjection> featuredProjections;
         long totalElements;
         if (page != null || size != null) {
@@ -184,7 +185,7 @@ public class CatalogService {
         return BranchResult.of(CATALOG_FAST_HOT_LIST, response);
     }
 
-    public BranchResult<ProductDetailResponse> getProductBySku(String rawSku) {
+    public BranchResult<ProductDetailResponse> getProductBySku(@Nullable String rawSku) {
         var normalizedSku = normalizeOptional(rawSku);
         if (normalizedSku == null) {
             throw productNotFound("");
@@ -232,7 +233,7 @@ public class CatalogService {
         };
     }
 
-    private static void validatePagination(Integer page, Integer size) {
+    private static void validatePagination(@Nullable Integer page, @Nullable Integer size) {
         if (page != null && page < 0) {
             throw new IllegalArgumentException("page must not be negative");
         }
@@ -241,7 +242,7 @@ public class CatalogService {
         }
     }
 
-    private static void validatePriceRange(BigDecimal minPrice, BigDecimal maxPrice) {
+    private static void validatePriceRange(@Nullable BigDecimal minPrice, @Nullable BigDecimal maxPrice) {
         if (minPrice != null && minPrice.signum() < 0) {
             throw new IllegalArgumentException("minPrice must not be negative");
         }
@@ -261,7 +262,7 @@ public class CatalogService {
                 Map.of("sku", sku));
     }
 
-    private static String normalizeOptional(String value) {
+    private static @Nullable String normalizeOptional(@Nullable String value) {
         if (value == null) {
             return null;
         }

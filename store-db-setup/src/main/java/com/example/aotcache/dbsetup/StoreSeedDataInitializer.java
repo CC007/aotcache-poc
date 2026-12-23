@@ -1,5 +1,7 @@
 package com.example.aotcache.dbsetup;
 
+import static java.util.Objects.requireNonNull;
+
 import com.example.aotcache.contract.ContractJson;
 import com.example.aotcache.contract.OrderLineResponse;
 import com.example.aotcache.contract.OrderResponse;
@@ -31,8 +33,6 @@ import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-
-import static java.util.Objects.requireNonNull;
 
 /**
  * Spring Boot {@link ApplicationRunner} service that deterministically populates the store database
@@ -151,7 +151,7 @@ class StoreSeedDataInitializer implements ApplicationRunner {
                     ? "ELECTRONICS"
                     : CATEGORIES.get((idx - 1) % CATEGORIES.size());
             var adjective = ADJECTIVES.get((idx - 1) % ADJECTIVES.size());
-            var nouns = CATEGORY_NOUNS.get(category);
+            var nouns = requireNonNull(CATEGORY_NOUNS.get(category));
             var noun = nouns.get(((idx - 1) / CATEGORIES.size()) % nouns.size());
             var name = adjective + " " + noun + " #" + idx;
 
@@ -161,13 +161,15 @@ class StoreSeedDataInitializer implements ApplicationRunner {
             // Indices 1..30 (30 SKUs, including SKU-HOT-001 and SKU-HOT-002) are featured hot-list items
             var featured = !discontinued && idx <= FEATURED_PRODUCT_COUNT;
 
-            var replacementSkus = List.<String>of();
+            List<String> replacementSkus;
             if (discontinued) {
                 var primaryReplacementIdx = ((idx - DISCONTINUED_START_INDEX) % FEATURED_PRODUCT_COUNT) + 1;
                 var secondaryReplacementIdx = ((idx - DISCONTINUED_START_INDEX + 8) % FEATURED_PRODUCT_COUNT) + 1;
                 replacementSkus = List.of(
                         skuForIndex(primaryReplacementIdx),
                         skuForIndex(secondaryReplacementIdx));
+            } else {
+                replacementSkus = List.of();
             }
 
             // Deterministic unit prices spanning $14.99 .. $489.99; SKU-HOT-001=$79.99, SKU-HOT-002=$129.99
@@ -213,7 +215,7 @@ class StoreSeedDataInitializer implements ApplicationRunner {
         var items = new ArrayList<InventoryItemEntity>(TOTAL_PRODUCT_COUNT);
         for (var idx = 1; idx <= TOTAL_PRODUCT_COUNT; idx++) {
             var sku = skuForIndex(idx);
-            var product = productsBySku.get(sku);
+            var product = requireNonNull(productsBySku.get(sku));
             var warehouse = WAREHOUSES.get((idx - 1) % WAREHOUSES.size());
             var updatedAt = product.getCreatedAt().plusSeconds(300L);
 
@@ -439,8 +441,8 @@ class StoreSeedDataInitializer implements ApplicationRunner {
                     : String.format("seed-idem-%04d", i);
             var promoCode = (i % 3 == 0) ? SEED_VALID_PROMO_CODE : null;
 
-            var firstProduct = productsBySku.get(skuForIndex(i));
-            var secondProduct = productsBySku.get(skuForIndex(i + 10));
+            var firstProduct = requireNonNull(productsBySku.get(skuForIndex(i)));
+            var secondProduct = requireNonNull(productsBySku.get(skuForIndex(i + 10)));
 
             var firstQty = (i == 1) ? 1 : ((i % 3) + 1);
             var secondQty = 1;

@@ -24,6 +24,7 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -47,7 +48,7 @@ public class InventoryService {
     }
 
     @Transactional(readOnly = true)
-    public BranchResult<InventoryStatusResponse> getInventoryStatus(String rawSku) {
+    public BranchResult<InventoryStatusResponse> getInventoryStatus(@Nullable String rawSku) {
         var sku = normalizeOptional(rawSku).orElseThrow(() -> productNotFound(""));
 
         var item = inventoryRepository.findBySku(sku)
@@ -69,7 +70,7 @@ public class InventoryService {
     }
 
     @Transactional
-    public BranchResult<InventoryReserveResponse> reserveStock(InventoryReserveRequest request) {
+    public BranchResult<InventoryReserveResponse> reserveStock(@Nullable InventoryReserveRequest request) {
         if (request == null) {
             throw new IllegalArgumentException("Inventory reservation request payload must not be null");
         }
@@ -138,7 +139,7 @@ public class InventoryService {
                 Map.of("sku", sku));
     }
 
-    private static Optional<String> normalizeOptional(String value) {
+    private static Optional<String> normalizeOptional(@Nullable String value) {
         return Optional.ofNullable(value)
                 .map(String::trim)
                 .filter(not(String::isEmpty));
