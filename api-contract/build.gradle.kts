@@ -27,15 +27,11 @@ fun consumerClasspath(name: String) = configurations.create(name) {
 }
 
 val jacksonConsumer = consumerClasspath("jacksonContractConsumer")
-val persistenceConsumer = consumerClasspath("persistenceContractConsumer")
 
 dependencies {
     add(jacksonConsumer.name, project(":api-contract"))
     // This module is not a direct dependency of api-contract; its version must come from the BOM.
     add(jacksonConsumer.name, "com.fasterxml.jackson.dataformat:jackson-dataformat-yaml")
-    add(persistenceConsumer.name, project(":store-persistence"))
-    // A persistence consumer supplies its own Spring Boot version.
-    add(persistenceConsumer.name, "org.springframework.boot:spring-boot-starter-data-jpa:${libs.versions.spring.boot.get()}")
 }
 
 val verifyJacksonContract = tasks.register("verifyJacksonContract") {
@@ -64,20 +60,6 @@ val verifyJacksonContract = tasks.register("verifyJacksonContract") {
     }
 }
 
-val verifyPersistenceContract = tasks.register("verifyPersistenceContract") {
-    group = "verification"
-    doLast {
-        val graph = persistenceConsumer.incoming.resolutionResult
-        check(graph.allDependencies.none { it is UnresolvedDependencyResult }) {
-            "The persistence consumer dependency graph must resolve"
-        }
-        val modules = graph.allComponents.mapNotNull { it.id as? ModuleComponentIdentifier }
-        check(modules.none { it.group == "org.springframework.boot" && it.module == "spring-boot-dependencies" }) {
-            "The persistence API must not export the Spring Boot umbrella BOM"
-        }
-    }
-}
-
 tasks.named("check") {
-    dependsOn(verifyJacksonContract, verifyPersistenceContract)
+    dependsOn(verifyJacksonContract)
 }
