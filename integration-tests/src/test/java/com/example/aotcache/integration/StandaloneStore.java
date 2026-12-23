@@ -10,6 +10,7 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.StandardOpenOption;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -105,14 +106,20 @@ final class StandaloneStore implements AutoCloseable {
             throw new IllegalStateException("Server was not launched");
         }
         var deadline = System.nanoTime() + timeout.toNanos();
+        @Var @Nullable URI discoveredUri = null;
         try (var client = HttpClient.newBuilder().connectTimeout(PROBE_TIMEOUT).build()) {
             while (System.nanoTime() < deadline) {
                 if (!process.isAlive()) {
                     throw failure("Server exited with code " + process.exitValue(), serverLog);
                 }
-                var matcher = PORT.matcher(Files.readString(serverLog));
-                if (matcher.find()) {
-                    var uri = URI.create("http://127.0.0.1:" + matcher.group(1));
+                if (discoveredUri == null) {
+                    var matcher = PORT.matcher(readTail(serverLog));
+                    if (matcher.find()) {
+                        discoveredUri = URI.create("http://127.0.0.1:" + matcher.group(1));
+                    }
+                }
+                var uri = discoveredUri;
+                if (uri != null) {
                     var remaining = deadline - System.nanoTime();
                     if (remaining <= 0) {
                         break;
@@ -140,11 +147,23 @@ final class StandaloneStore implements AutoCloseable {
     }
 
     private static IOException failure(String message, Path log) throws IOException {
-        @Var var output = Files.exists(log) ? Files.readString(log, StandardCharsets.UTF_8) : "";
-        if (output.length() > DIAGNOSTIC_LIMIT) {
-            output = "... (truncated)\n" + output.substring(output.length() - DIAGNOSTIC_LIMIT);
+        return new IOException(message + "\nChild output:\n" + readTail(log));
+    }
+
+    private static String readTail(Path log) throws IOException {
+        if (!Files.exists(log)) {
+            return "";
         }
-        return new IOException(message + "\nChild output:\n" + output);
+        try (var channel = Files.newByteChannel(log, StandardOpenOption.READ)) {
+            var start = Math.max(0, channel.size() - DIAGNOSTIC_LIMIT);
+            channel.position(start);
+            var bytes = java.nio.ByteBuffer.allocate(DIAGNOSTIC_LIMIT);
+            while (bytes.hasRemaining() && channel.read(bytes) > 0) {
+                // Read at most the diagnostic limit, even if the child is still writing.
+            }
+            bytes.flip();
+            return (start > 0 ? "... (truncated)\n" : "") + StandardCharsets.UTF_8.decode(bytes);
+        }
     }
 
     @Override
