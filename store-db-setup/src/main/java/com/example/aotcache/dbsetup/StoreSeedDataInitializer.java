@@ -37,6 +37,8 @@ import static java.util.Objects.requireNonNull;
 /**
  * Spring Boot {@link ApplicationRunner} service that deterministically populates the store database
  * via {@code :store-persistence}'s Spring Data JPA {@code @Entity} and {@code @Repository} types.
+ * This initializer owns the persisted fixture identities and quantities; coordinate changes to SKUs,
+ * stock, promo codes, and replay keys with {@code :store-client}'s {@code BranchScenarioTemplate}.
  */
 @Service
 class StoreSeedDataInitializer implements ApplicationRunner {
