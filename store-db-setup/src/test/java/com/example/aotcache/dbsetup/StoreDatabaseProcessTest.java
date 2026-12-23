@@ -20,7 +20,8 @@ class StoreDatabaseProcessTest {
         var unrelated = Files.writeString(db.resolve("notes.txt"), "keep");
         var log = temp.resolve("setup.log");
         var java = Path.of(System.getProperty("java.home"), "bin", "java");
-        var process = new ProcessBuilder(java.toString(), "-jar", System.getProperty("store.db.setup.jar"),
+        var jar = Path.of("build", "libs", "store-db-setup.jar").toAbsolutePath();
+        var process = new ProcessBuilder(java.toString(), "-jar", jar.toString(),
                 "--store.db.dir=" + db)
                 .redirectErrorStream(true)
                 .redirectOutput(log.toFile())
