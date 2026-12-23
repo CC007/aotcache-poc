@@ -266,9 +266,9 @@ class PricingAndInventoryControllerIntegrationTest {
         var response = restTemplate.postForEntity(PRICING_QUOTE, request, ApiErrorResponse.class);
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
-        assertThat(response.getBody()).isNotNull();
-        assertThat(response.getBody().errorCode()).isEqualTo("BAD_REQUEST");
-        assertThat(response.getBody().message()).isEqualTo("Total quote quantity exceeds the maximum supported value");
+        var body = requireNonNull(response.getBody());
+        assertThat(body.errorCode()).isEqualTo("BAD_REQUEST");
+        assertThat(body.message()).isEqualTo("Total quote quantity exceeds the maximum supported value");
     }
 
     @Test
@@ -420,17 +420,12 @@ class PricingAndInventoryControllerIntegrationTest {
         assertThat(exhaustedResp.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
         assertThat(exhaustedResp.getHeaders().getFirst(EXECUTION_BRANCH))
                 .isEqualTo(RESERVE_OUT_OF_STOCK.headerValue());
-<<<<<<< HEAD
-        assertThat(exhaustedResp.getBody()).isNotNull();
-        assertThat(exhaustedResp.getBody().branch()).isEqualTo(RESERVE_OUT_OF_STOCK);
+        assertThat(requireNonNull(exhaustedResp.getBody()).branch())
+                .isEqualTo(RESERVE_OUT_OF_STOCK);
 
         var untouched = inventoryRepository.findBySku(SEED_OUT_OF_STOCK_SKU).orElseThrow();
         assertThat(untouched.getAvailableQuantity()).isZero();
         assertThat(untouched.getReservedQuantity()).isEqualTo(12);
-=======
-        assertThat(requireNonNull(exhaustedResp.getBody()).branch())
-                .isEqualTo(RESERVE_OUT_OF_STOCK);
->>>>>>> efc5740 (Enforce JSpecify nullability and var/mutability rules across store-app main and test sources)
     }
 
     @Test
@@ -472,8 +467,7 @@ class PricingAndInventoryControllerIntegrationTest {
         assertThat(stdQuote.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(stdQuote.getHeaders().getFirst(EXECUTION_BRANCH))
                 .isEqualTo(QUOTE_STANDARD.headerValue());
-        assertThat(stdQuote.getBody()).isNotNull();
-        assertThat(stdQuote.getBody().quotedAt()).isEqualTo(FIXED_TEST_INSTANT);
+        assertThat(requireNonNull(stdQuote.getBody()).quotedAt()).isEqualTo(FIXED_TEST_INSTANT);
     }
 
     @Test
