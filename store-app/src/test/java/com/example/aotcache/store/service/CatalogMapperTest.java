@@ -21,17 +21,10 @@ class CatalogMapperTest {
     }
 
     @Test
-    void translatesEveryProductStatusRoundTripBetweenPersistenceAndWireContract() {
+    void translatesEveryPersistenceProductStatusToWireContract() {
         for (var domainStatus : com.example.aotcache.store.domain.ProductStatus.values()) {
             var wireStatus = CatalogMapper.toWireStatus(domainStatus);
             assertThat(wireStatus.name()).isEqualTo(domainStatus.name());
-            assertThat(CatalogMapper.toDomainStatus(wireStatus)).isEqualTo(domainStatus);
-        }
-
-        for (var wireStatus : ProductStatus.values()) {
-            var domainStatus = CatalogMapper.toDomainStatus(wireStatus);
-            assertThat(domainStatus.name()).isEqualTo(wireStatus.name());
-            assertThat(CatalogMapper.toWireStatus(domainStatus)).isEqualTo(wireStatus);
         }
     }
 

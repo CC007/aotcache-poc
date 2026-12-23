@@ -103,18 +103,6 @@ public class HealthService {
                 jvmAotArguments);
     }
 
-    public StoreDatabaseProperties getDatabaseProperties() {
-        return databaseProperties;
-    }
-
-    public String getConfiguredJdbcUrl() {
-        return configuredJdbcUrl;
-    }
-
-    public String getConfiguredDriverClassName() {
-        return configuredDriverClassName;
-    }
-
     private static String resolveJdbcUrl(String configuredJdbcUrl, StoreDatabaseProperties databaseProperties) {
         if (configuredJdbcUrl != null && !configuredJdbcUrl.isBlank()) {
             return configuredJdbcUrl;

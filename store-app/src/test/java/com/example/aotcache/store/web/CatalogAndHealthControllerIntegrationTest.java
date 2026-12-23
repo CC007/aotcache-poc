@@ -29,7 +29,6 @@ import com.example.aotcache.store.domain.InventoryItemEntity;
 import com.example.aotcache.store.domain.ProductEntity;
 import com.example.aotcache.store.repository.InventoryRepository;
 import com.example.aotcache.store.repository.ProductRepository;
-import com.example.aotcache.store.service.HealthService;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
@@ -72,9 +71,6 @@ class CatalogAndHealthControllerIntegrationTest {
 
     @Autowired
     private MockMvc mockMvc;
-
-    @Autowired
-    private HealthService healthService;
 
     @Autowired
     private ProductRepository productRepository;
@@ -174,7 +170,6 @@ class CatalogAndHealthControllerIntegrationTest {
         assertThat(body.databaseDriver()).isEqualTo("org.h2.Driver");
         assertThat(body.databaseUrl()).startsWith("jdbc:h2:mem:catalog_health_it");
         assertThat(body.jvmAotArguments()).isNotNull();
-        assertThat(healthService.getDatabaseProperties()).isNotNull();
 
         mockMvc.perform(get(HEALTH))
                 .andExpect(status().isOk())

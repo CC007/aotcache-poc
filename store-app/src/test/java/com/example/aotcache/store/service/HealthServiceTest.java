@@ -90,9 +90,6 @@ class HealthServiceTest {
         assertThat(up.databaseDriver()).isEqualTo("org.h2.Driver");
         assertThat(up.aotCacheActive()).isTrue();
         assertThat(up.jvmAotArguments()).containsExactly("-XX:AOTCache=/tmp/store-app.aot");
-        assertThat(service.getDatabaseProperties()).isEqualTo(DEFAULT_DB_PROPS);
-        assertThat(service.getConfiguredJdbcUrl()).isEqualTo("jdbc:h2:file:/tmp/store-db/retail;AUTO_SERVER=FALSE");
-        assertThat(service.getConfiguredDriverClassName()).isEqualTo("org.h2.Driver");
     }
 
     @Test

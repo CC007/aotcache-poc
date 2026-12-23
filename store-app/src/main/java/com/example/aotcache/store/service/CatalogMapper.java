@@ -25,14 +25,6 @@ public enum CatalogMapper {
         };
     }
 
-    public static ProductStatus toDomainStatus(com.example.aotcache.contract.ProductStatus status) {
-        requireNonNull(status, "status");
-        return switch (status) {
-            case ACTIVE -> ProductStatus.ACTIVE;
-            case DISCONTINUED -> ProductStatus.DISCONTINUED;
-        };
-    }
-
     public static ProductSummaryResponse toSummaryResponse(ProductCatalogProjection projection) {
         requireNonNull(projection, "projection");
         return new ProductSummaryResponse(
