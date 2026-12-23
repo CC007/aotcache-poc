@@ -283,8 +283,7 @@ class CatalogControllerIntegrationTest {
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(response.getHeaders().getFirst(EXECUTION_BRANCH))
                 .isEqualTo(CATALOG_FILTERED_SORTED.headerValue());
-        var body = response.getBody();
-        assertThat(body).isNotNull();
+        var body = requireNonNull(response.getBody());
         assertThat(body.hotList()).isFalse();
         assertThat(body.totalElements()).isEqualTo(8);
         assertThat(body.items()).hasSize(8).allSatisfy(item -> {
@@ -305,8 +304,7 @@ class CatalogControllerIntegrationTest {
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(response.getHeaders().getFirst(EXECUTION_BRANCH))
                 .isEqualTo(CATALOG_FILTERED_SORTED.headerValue());
-        var body = response.getBody();
-        assertThat(body).isNotNull();
+        var body = requireNonNull(response.getBody());
         assertThat(body.totalElements()).isEqualTo(FEATURED_PRODUCT_COUNT);
         assertThat(body.items()).extracting(ProductSummaryResponse::sku)
                 .containsExactly("SKU-HOT-001", "SKU-0006", "SKU-0007");
