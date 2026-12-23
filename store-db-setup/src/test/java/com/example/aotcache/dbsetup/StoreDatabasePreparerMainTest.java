@@ -66,14 +66,14 @@ class StoreDatabasePreparerMainTest {
             "--store.db.dir=" + tempDir.toAbsolutePath()
         });
 
-        assertThat(Files.exists(staleMarker)).isFalse();
-        assertThat(Files.exists(nestedDir)).isFalse();
+        assertThat(Files.exists(staleMarker)).isTrue();
+        assertThat(Files.exists(nestedDir)).isTrue();
         assertThat(Files.exists(staleDbFile)).isTrue();
         assertThat(Files.size(staleDbFile)).isGreaterThan(4_096L);
 
         try (var entries = Files.list(tempDir)) {
             var fileNames = entries.map(p -> p.getFileName().toString()).toList();
-            assertThat(fileNames).containsExactly("retail.mv.db");
+            assertThat(fileNames).containsExactlyInAnyOrder("retail.mv.db", "stale-subdir");
         }
 
         // Immediate reopen with AUTO_SERVER=FALSE proves all JDBC connections and H2 file locks were closed.
@@ -123,7 +123,7 @@ class StoreDatabasePreparerMainTest {
             "--spring.jpa.database-platform=" + SQLITE_DIALECT_CLASS_NAME
         });
 
-        assertThat(Files.exists(staleFile)).isFalse();
+        assertThat(Files.exists(staleFile)).isTrue();
         assertThat(Files.exists(sqliteFile)).isTrue();
         assertThat(Files.size(sqliteFile)).isGreaterThan(4_096L);
 

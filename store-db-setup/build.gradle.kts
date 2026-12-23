@@ -34,6 +34,14 @@ artifacts {
     add(dbSetupBootJarArtifact.name, bootJarTask)
 }
 
+tasks.named<Test>("test") {
+    dependsOn(bootJarTask)
+    inputs.file(bootJarTask.flatMap { it.archiveFile })
+    jvmArgumentProviders.add(CommandLineArgumentProvider {
+        listOf("-Dstore.db.setup.jar=${bootJarTask.get().archiveFile.get().asFile.absolutePath}")
+    })
+}
+
 val defaultStoreDbDir = rootProject.layout.buildDirectory.dir("data/store-db")
 
 tasks.named<BootRun>("bootRun") {

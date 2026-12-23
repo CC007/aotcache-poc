@@ -71,12 +71,14 @@ enum StoreDbSetupTestSupport {
         mergedProperties.put("store.db.dir", dbDir.toAbsolutePath().normalize().toString());
         mergedProperties.putAll(propertyOverrides);
 
+        var args = mergedProperties.entrySet().stream()
+                .map(entry -> "--" + entry.getKey() + "=" + entry.getValue())
+                .toArray(String[]::new);
         try (var ignored = new SpringApplicationBuilder(StoreDatabasePreparerMain.class)
                 .web(WebApplicationType.NONE)
                 .bannerMode(Banner.Mode.OFF)
                 .registerShutdownHook(false)
-                .initializers(context -> applyHighPriorityProperties(context, mergedProperties))
-                .run()) {
+                .run(args)) {
             // StoreSeedDataInitializer runs during context startup; closing the context shuts down
             // EntityManagerFactory and HikariDataSource cleanly.
         }
