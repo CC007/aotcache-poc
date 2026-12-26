@@ -236,10 +236,10 @@ class StoreDatabasePreparerMainTest {
         assertThat(queryLong(conn, "SELECT COUNT(*) FROM inventory_items"))
                 .isEqualTo(TOTAL_PRODUCT_COUNT);
         assertThat(queryLong(conn, "SELECT COUNT(*) FROM inventory_items WHERE available_quantity > low_stock_threshold"))
-                .isEqualTo(189L);
+                .isEqualTo(185L);
         assertThat(queryLong(conn,
                 "SELECT COUNT(*) FROM inventory_items WHERE available_quantity > 0 AND available_quantity <= low_stock_threshold"))
-                .isEqualTo(21L);
+                .isEqualTo(25L);
         assertThat(queryLong(conn, "SELECT COUNT(*) FROM inventory_items WHERE available_quantity = 0"))
                 .isEqualTo(40L);
         assertThat(queryLong(conn, "SELECT COUNT(*) FROM inventory_items WHERE version = 0"))
@@ -248,7 +248,7 @@ class StoreDatabasePreparerMainTest {
         assertInventorySku(conn, SEED_ACTIVE_SKU, 100_000, 1, 25);
         assertInventorySku(conn, SEED_SECONDARY_ACTIVE_SKU, 100_000, 2, 25);
         assertInventorySku(conn, SEED_LOW_STOCK_SKU, 6, 4, 15);
-        assertInventorySku(conn, SEED_SCARCE_RESERVE_SKU, 49, 2, 5);
+        assertInventorySku(conn, SEED_SCARCE_RESERVE_SKU, 18, 2, 25);
         assertInventorySku(conn, SEED_OUT_OF_STOCK_SKU, 0, 12, 10);
         assertInventorySku(conn, SEED_DISCONTINUED_SKU, 0, 0, 5);
 

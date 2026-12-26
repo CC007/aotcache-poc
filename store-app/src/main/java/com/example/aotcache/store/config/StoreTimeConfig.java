@@ -7,7 +7,7 @@ import org.springframework.context.annotation.Configuration;
 
 /**
  * Provides the default UTC {@link Clock} bean for deterministic time-sensitive domain checks
- * (such as promo code validity windows and stock reservation expirations).
+ * (such as promo code validity windows).
  */
 @Configuration(proxyBeanMethods = false)
 public class StoreTimeConfig {

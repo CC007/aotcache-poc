@@ -31,8 +31,6 @@ import org.springframework.web.servlet.resource.NoResourceFoundException;
 @RestControllerAdvice
 public class GlobalApiExceptionHandler {
 
-    private static final String INVENTORY_PREFIX = "/api/inventory/";
-
     @ExceptionHandler(BranchBusinessException.class)
     public ResponseEntity<ApiErrorResponse> handleBranchBusinessException(
             BranchBusinessException ex,
@@ -122,8 +120,7 @@ public class GlobalApiExceptionHandler {
             NoResourceFoundException ex,
             HttpServletRequest request) {
         var path = resolvePath(request);
-        if ("GET".equalsIgnoreCase(request.getMethod())
-                && (path.startsWith(PRODUCTS + "/") || path.startsWith(INVENTORY_PREFIX))) {
+        if ("GET".equalsIgnoreCase(request.getMethod()) && path.startsWith(PRODUCTS + "/")) {
             var body = new ApiErrorResponse(
                     "PRODUCT_NOT_FOUND",
                     "Product was not found",
