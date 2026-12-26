@@ -34,6 +34,11 @@ artifacts {
     add(dbSetupBootJarArtifact.name, bootJarTask)
 }
 
+tasks.named<Test>("test") {
+    dependsOn(bootJarTask)
+    inputs.file(bootJarTask.flatMap { it.archiveFile })
+}
+
 val defaultStoreDbDir = rootProject.layout.buildDirectory.dir("data/store-db")
 
 tasks.named<BootRun>("bootRun") {

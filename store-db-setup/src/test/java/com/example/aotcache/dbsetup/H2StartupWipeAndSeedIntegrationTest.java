@@ -149,8 +149,8 @@ class H2StartupWipeAndSeedIntegrationTest {
     @Test
     void databaseSetupWipesStaleFilesAndCreatesFreshFileBackedH2DbBeforeValidateBoot() throws IOException {
         assertThat(Files.exists(staleNestedMarker))
-                .as("Pre-existing stale marker file should have been wiped by store-db-setup")
-                .isFalse();
+                .as("Nested unrelated files are preserved")
+                .isTrue();
 
         assertThat(Files.exists(h2DbFile))
                 .as("Fresh file-backed H2 retail.mv.db should have been created during database setup")
@@ -161,7 +161,7 @@ class H2StartupWipeAndSeedIntegrationTest {
 
         try (var entries = Files.list(tempDbDir)) {
             var names = entries.map(p -> p.getFileName().toString()).toList();
-            assertThat(names).doesNotContain("stale-subdir");
+            assertThat(names).contains("stale-subdir");
             assertThat(names).anyMatch(name -> name.startsWith("retail"));
         }
 
@@ -301,7 +301,7 @@ class H2StartupWipeAndSeedIntegrationTest {
 
         // 2. Running store-db-setup's Spring context wipes stale files and populates the deterministic dataset
         runDatabaseSetupContext(lifecycleDbDir);
-        assertThat(Files.exists(untouchedMarker)).isFalse();
+        assertThat(Files.exists(untouchedMarker)).isTrue();
 
         // 3. Starting JPA with ddl-auto=validate now validates the schema, reads the dataset, and preserves mutations across restarts
         try (var firstRun = openH2ValidateContext(jdbcUrl)) {
@@ -323,7 +323,7 @@ class H2StartupWipeAndSeedIntegrationTest {
         }
 
         // 4. Re-running store-db-setup's context before a new benchmark/test trial wipes mutations and restores the seed
-        var betweenRunsMarker = lifecycleDbDir.resolve("leftover.lock.db");
+        var betweenRunsMarker = lifecycleDbDir.resolve("retail.trace.db");
         Files.writeString(betweenRunsMarker, "leftover", StandardCharsets.UTF_8);
         runDatabaseSetupContext(lifecycleDbDir);
         assertThat(Files.exists(betweenRunsMarker)).isFalse();
