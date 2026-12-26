@@ -63,9 +63,9 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
  * <ol>
  *   <li>{@link #runDatabaseSetupBeforeValidateContextBoot()} runs during JUnit's {@code @BeforeAll}
  *       phase (before Spring Test initializes the {@code @SpringBootTest} context): it plants
- *       corrupted/stale files in {@link #tempDbDir}, runs {@code store-db-setup}'s standalone
- *       Spring Boot setup context ({@code ddl-auto=create} + fixture seeding), and closes that
- *       setup context so H2 file locks are released.</li>
+ *       a corrupted database and an unrelated nested file in {@link #tempDbDir}, then runs and
+ *       closes {@code store-db-setup}'s standalone Spring Boot setup context
+ *       ({@code ddl-auto=create} + fixture seeding), releasing H2 file locks.</li>
  *   <li>{@link #registerValidateProperties(DynamicPropertyRegistry)} strictly binds dynamic H2
  *       datasource and {@code spring.jpa.hibernate.ddl-auto=validate} properties on the separate
  *       {@link PersistenceValidateTestApplication} test context, proving that a downstream
@@ -114,8 +114,7 @@ class H2StartupWipeAndSeedIntegrationTest {
         staleNestedMarker = nested.resolve("leftover.trace.db");
         Files.writeString(staleNestedMarker, "STALE_MARKER", StandardCharsets.UTF_8);
 
-        // Phase 1: Boot and close store-db-setup's Spring context to wipe stale files,
-        // create the schema from :store-persistence entities, and seed deterministic fixtures.
+        // Remove the configured database, create the shared JPA schema, and seed fixtures.
         runDatabaseSetupContext(tempDbDir);
     }
 
@@ -299,7 +298,7 @@ class H2StartupWipeAndSeedIntegrationTest {
                 .as("Normal ddl-auto=validate boot must not wipe directory files")
                 .isTrue();
 
-        // 2. Running store-db-setup's Spring context wipes stale files and populates the deterministic dataset
+        // 2. Setup replaces the database and preserves unrelated files.
         runDatabaseSetupContext(lifecycleDbDir);
         assertThat(Files.exists(untouchedMarker)).isTrue();
 

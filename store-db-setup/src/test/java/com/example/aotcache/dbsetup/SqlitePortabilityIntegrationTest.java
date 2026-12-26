@@ -115,12 +115,14 @@ class SqlitePortabilityIntegrationTest {
     void bootsCleanlyWithDdlValidateAgainstPreSeededSqliteDatabase() throws IOException {
         assertThat(Files.exists(sqliteFile)).isTrue();
         assertThat(Files.size(sqliteFile)).isGreaterThan(4_096L);
-
         assertThat(productRepository.count()).isEqualTo(TOTAL_PRODUCT_COUNT);
         assertThat(inventoryRepository.count()).isEqualTo(TOTAL_PRODUCT_COUNT);
         assertThat(promoCodeRepository.count()).isEqualTo(SEED_PROMO_CODE_COUNT);
         assertThat(orderRepository.count()).isGreaterThanOrEqualTo(SEED_ORDER_COUNT);
+    }
 
+    @Test
+    void sqliteSupportsFeaturedAndFilteredCatalogQueries() {
         var featured = productRepository.findFeaturedCatalogProjections(ProductStatus.ACTIVE);
         assertThat(featured).hasSize(FEATURED_PRODUCT_COUNT);
         assertThat(featured.getFirst().sku()).isEqualTo(SEED_ACTIVE_SKU);
@@ -136,7 +138,7 @@ class SqlitePortabilityIntegrationTest {
     }
 
     @Test
-    void supportsOrderPersistenceWithRecordEmbeddableTotalsAndOptimisticLockingOnSqlite() {
+    void detectsStaleInventoryUpdatesOnSqlite() {
         var snapshotA = inventoryRepository.findBySku("SKU-0235").orElseThrow();
         var snapshotB = inventoryRepository.findBySku("SKU-0235").orElseThrow();
 
@@ -148,7 +150,10 @@ class SqlitePortabilityIntegrationTest {
         snapshotB.reserveUpTo(3, false, Instant.parse("2026-03-01T15:00:01Z"));
         assertThatThrownBy(() -> inventoryRepository.saveAndFlush(snapshotB))
                 .isInstanceOf(ObjectOptimisticLockingFailureException.class);
+    }
 
+    @Test
+    void persistsOrdersWithRecordEmbeddableTotalsOnSqlite() {
         var newOrderId = "ORD-SQLITE-" + UUID.randomUUID();
         var totals = new OrderTotals(
                 new BigDecimal("200.00"),

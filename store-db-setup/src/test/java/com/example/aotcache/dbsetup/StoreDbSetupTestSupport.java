@@ -19,8 +19,9 @@ import static java.util.Objects.requireNonNull;
  * <p>Production execution separates database setup from runtime server boot into two distinct
  * processes:
  * <ol>
- *   <li><b>Setup phase ({@link StoreDatabasePreparerMain})</b>: Wipes stale files in
- *       {@code store.db.dir}, auto-generates the relational schema from {@code :store-persistence}
+ *   <li><b>Setup phase ({@link StoreDatabasePreparerMain})</b>: Removes the configured database
+ *       file and known sidecars in {@code store.db.dir} while preserving unrelated files,
+ *       auto-generates the relational schema from {@code :store-persistence}
  *       entities ({@code spring.jpa.hibernate.ddl-auto=create}), seeds deterministic retail
  *       fixtures via {@link StoreSeedDataInitializer}, and closes its Spring context so all JDBC
  *       connections and file locks are released.</li>
