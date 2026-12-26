@@ -15,7 +15,6 @@ import com.example.aotcache.contract.ProductSort;
 import com.example.aotcache.contract.ProductSummaryResponse;
 import com.example.aotcache.store.domain.InventoryItemEntity;
 import com.example.aotcache.store.domain.ProductEntity;
-import com.example.aotcache.store.repository.FeaturedCatalogRepository;
 import com.example.aotcache.store.repository.InventoryRepository;
 import com.example.aotcache.store.repository.ProductCatalogProjection;
 import com.example.aotcache.store.repository.ProductRepository;
@@ -64,15 +63,10 @@ public class CatalogService {
                     .thenComparing(ProductSummaryResponse::sku);
 
     private final ProductRepository productRepository;
-    private final FeaturedCatalogRepository featuredCatalogRepository;
     private final InventoryRepository inventoryRepository;
 
-    public CatalogService(
-            ProductRepository productRepository,
-            FeaturedCatalogRepository featuredCatalogRepository,
-            InventoryRepository inventoryRepository) {
+    public CatalogService(ProductRepository productRepository, InventoryRepository inventoryRepository) {
         this.productRepository = productRepository;
-        this.featuredCatalogRepository = featuredCatalogRepository;
         this.inventoryRepository = inventoryRepository;
     }
 
@@ -110,7 +104,7 @@ public class CatalogService {
             var pageable = page != null || size != null
                     ? PageRequest.of(page != null ? page : 0, size != null ? size : 20, jpaSort)
                     : org.springframework.data.domain.Pageable.unpaged(jpaSort);
-            var productPage = featuredCatalogRepository.findFeaturedFilteredProducts(
+            var productPage = productRepository.findFeaturedFilteredProducts(
                     ACTIVE, upperCategory, minPrice, maxPrice, pageable);
             matchedProducts = productPage.getContent();
             totalElements = productPage.getTotalElements();
