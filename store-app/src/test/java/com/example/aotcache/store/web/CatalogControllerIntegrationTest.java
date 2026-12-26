@@ -1,7 +1,6 @@
 package com.example.aotcache.store.web;
 
 import static com.example.aotcache.contract.ApiHeaders.EXECUTION_BRANCH;
-import static com.example.aotcache.contract.ApiPaths.HEALTH;
 import static com.example.aotcache.contract.ApiPaths.PRODUCTS;
 import static com.example.aotcache.contract.ApiPaths.productBySku;
 import static com.example.aotcache.contract.ExecutionBranch.CATALOG_FAST_HOT_LIST;
@@ -21,7 +20,6 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.example.aotcache.contract.ApiErrorResponse;
 import com.example.aotcache.contract.CatalogPageResponse;
-import com.example.aotcache.contract.HealthMetadataResponse;
 import com.example.aotcache.contract.ProductDetailResponse;
 import com.example.aotcache.contract.ProductStatus;
 import com.example.aotcache.contract.ProductSummaryResponse;
@@ -49,12 +47,12 @@ import org.springframework.test.web.servlet.MockMvc;
 @SpringBootTest(
         webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
         properties = {
-            "spring.datasource.url=jdbc:h2:mem:catalog_health_it;DB_CLOSE_DELAY=-1",
+            "spring.datasource.url=jdbc:h2:mem:catalog_it;DB_CLOSE_DELAY=-1",
             "spring.jpa.hibernate.ddl-auto=create-drop"
         })
 @AutoConfigureMockMvc
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
-class CatalogAndHealthControllerIntegrationTest {
+class CatalogControllerIntegrationTest {
 
     private static final int FEATURED_PRODUCT_COUNT = 25;
     private static final int ACTIVE_PRODUCT_COUNT = 40;
@@ -153,32 +151,6 @@ class CatalogAndHealthControllerIntegrationTest {
 
     private static String deterministicUuid(String key) {
         return UUID.nameUUIDFromBytes(key.getBytes(StandardCharsets.UTF_8)).toString();
-    }
-
-    @Test
-    void getApiHealthReturns200WithStartupEpochNanosDatabaseMetadataAndAotArguments() throws Exception {
-        var response = restTemplate.getForEntity(HEALTH, HealthMetadataResponse.class);
-
-        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
-        var body = response.getBody();
-        assertThat(body).isNotNull();
-        assertThat(body.status()).isEqualTo("UP");
-        assertThat(body.startupEpochMillis()).isPositive();
-        assertThat(body.startupNanoTime()).isPositive();
-        assertThat(body.readyEpochMillis()).isGreaterThanOrEqualTo(body.startupEpochMillis());
-        assertThat(body.javaVersion()).startsWith("27");
-        assertThat(body.databaseDriver()).isEqualTo("org.h2.Driver");
-        assertThat(body.databaseUrl()).startsWith("jdbc:h2:mem:catalog_health_it");
-        assertThat(body.jvmAotArguments()).isNotNull();
-
-        mockMvc.perform(get(HEALTH))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.status").value("UP"))
-                .andExpect(jsonPath("$.databaseDriver").value("org.h2.Driver"))
-                .andExpect(jsonPath("$.startupEpochMillis").isNumber())
-                .andExpect(jsonPath("$.startupNanoTime").isNumber())
-                .andExpect(jsonPath("$.readyEpochMillis").isNumber())
-                .andExpect(jsonPath("$.jvmAotArguments").isArray());
     }
 
     @Test
