@@ -54,6 +54,13 @@ public class InventoryService {
             throw new IllegalArgumentException("requestedQuantity must be positive");
         }
         var item = findItem(request.sku());
+        var possibleAllocation = item.getAvailableQuantity() >= request.requestedQuantity()
+                ? request.requestedQuantity()
+                : request.allowPartial() ? item.getAvailableQuantity() : 0;
+        if (possibleAllocation > Integer.MAX_VALUE - item.getReservedQuantity()) {
+            throw new BranchBusinessException(RESERVE_OUT_OF_STOCK, "INVENTORY_CAPACITY_EXCEEDED",
+                    "Inventory reservation capacity exceeded", Map.of("sku", item.getSku()));
+        }
         var allocated = item.reserveUpTo(request.requestedQuantity(), request.allowPartial(), Instant.now());
         if (allocated == 0) {
             throw new BranchBusinessException(RESERVE_OUT_OF_STOCK, "OUT_OF_STOCK",
