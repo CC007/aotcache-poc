@@ -13,14 +13,22 @@ import static com.example.aotcache.contract.ExecutionBranch.ORDER_VALIDATION_ERR
 import static com.example.aotcache.contract.ExecutionBranch.PRODUCT_NOT_FOUND;
 import static com.example.aotcache.contract.ExecutionBranch.QUOTE_PROMO_REJECTED;
 import static com.example.aotcache.contract.ExecutionBranch.RESERVE_OUT_OF_STOCK;
+import static com.example.aotcache.store.web.OrderController.ORDER_FOUND_BRANCH;
+import static com.example.aotcache.store.web.OrderController.ORDER_NOT_FOUND_BRANCH;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.example.aotcache.contract.ExecutionBranch;
+import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
+import org.springframework.core.MethodParameter;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.validation.BeanPropertyBindingResult;
+import org.springframework.validation.BindException;
+import org.springframework.validation.FieldError;
+import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 class BranchResponseAndExceptionHandlerTest {
@@ -28,7 +36,7 @@ class BranchResponseAndExceptionHandlerTest {
     private final GlobalApiExceptionHandler handler = new GlobalApiExceptionHandler();
 
     @Test
-    void branchResponseZeroInstanceEnumBuildsOkResponseWithExecutionBranchHeader() {
+    void branchResponseOfBranchResultPopulates200AndHeader() {
         assertThat(BranchResponse.values()).isEmpty();
 
         var okResponse = BranchResponse.of(
@@ -41,7 +49,7 @@ class BranchResponseAndExceptionHandlerTest {
     }
 
     @Test
-    void branchResponseBuildsCreatedResponseUsingBranchExpectedHttpStatus() {
+    void branchResponseOfExecutionBranchPopulates201CreatedAndHeader() {
         var createdResponse = BranchResponse.of(
                 ORDER_CREATED_STANDARD,
                 Map.of("orderId", "ORD-1"));
@@ -52,7 +60,18 @@ class BranchResponseAndExceptionHandlerTest {
     }
 
     @Test
-    void exceptionHandlerEmits404ProductNotFoundBranch() {
+    void branchResponseStatusStringHeaderPopulatesOrderFoundHeader() {
+        var foundOrderResponse = BranchResponse.status(
+                HttpStatus.OK,
+                ORDER_FOUND_BRANCH,
+                Map.of("orderId", "ORD-1"));
+        assertThat(foundOrderResponse.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(foundOrderResponse.getHeaders().getFirst(EXECUTION_BRANCH))
+                .isEqualTo("ORDER_FOUND");
+    }
+
+    @Test
+    void exceptionHandlerEmitsProductNotFoundBranchHeader() {
         assertBranchExceptionResponse(
                 PRODUCT_NOT_FOUND,
                 "PRODUCT_NOT_FOUND",
@@ -63,7 +82,7 @@ class BranchResponseAndExceptionHandlerTest {
     }
 
     @Test
-    void exceptionHandlerEmits422QuotePromoRejectedBranch() {
+    void exceptionHandlerEmitsQuotePromoRejectedBranchHeader() {
         assertBranchExceptionResponse(
                 QUOTE_PROMO_REJECTED,
                 "PROMO_EXPIRED",
@@ -74,7 +93,7 @@ class BranchResponseAndExceptionHandlerTest {
     }
 
     @Test
-    void exceptionHandlerEmits409ReserveOutOfStockBranch() {
+    void exceptionHandlerEmitsReserveOutOfStockBranchHeader() {
         assertBranchExceptionResponse(
                 RESERVE_OUT_OF_STOCK,
                 "OUT_OF_STOCK",
@@ -85,7 +104,7 @@ class BranchResponseAndExceptionHandlerTest {
     }
 
     @Test
-    void exceptionHandlerEmits409OrderRejectedInsufficientStockBranch() {
+    void exceptionHandlerEmitsOrderRejectedInsufficientStockBranchHeader() {
         assertBranchExceptionResponse(
                 ORDER_REJECTED_INSUFFICIENT_STOCK,
                 "INSUFFICIENT_STOCK",
@@ -96,7 +115,7 @@ class BranchResponseAndExceptionHandlerTest {
     }
 
     @Test
-    void exceptionHandlerEmits400OrderValidationErrorBranch() {
+    void exceptionHandlerEmitsOrderValidationErrorBranchHeader() {
         assertBranchExceptionResponse(
                 ORDER_VALIDATION_ERROR,
                 "INVALID_PAYMENT_TOKEN",
@@ -107,7 +126,7 @@ class BranchResponseAndExceptionHandlerTest {
     }
 
     @Test
-    void badRequestOnOrdersEndpointAutomaticallyEmitsOrderValidationErrorBranch() {
+    void badRequestExceptionOnOrdersEndpointEmitsOrderValidationErrorBranch() {
         var ordersRequest = new MockHttpServletRequest("POST", ORDERS);
 
         var orderError = handler.handleBadRequestException(
@@ -123,7 +142,53 @@ class BranchResponseAndExceptionHandlerTest {
     }
 
     @Test
-    void badRequestOnCatalogEndpointOmitsExecutionBranchHeader() {
+    void methodArgumentNotValidExceptionOnOrdersEndpointEmitsOrderValidationErrorBranch() throws Exception {
+        var ordersRequest = new MockHttpServletRequest("POST", ORDERS);
+        var bindingResult = sampleInvalidOrderBindingResult();
+        var controllerMethod = OrderController.class.getMethod(
+                "createOrder", String.class, OrderController.ValidatedOrderPayload.class);
+        var parameter = new MethodParameter(controllerMethod, 1);
+        var manve = new MethodArgumentNotValidException(parameter, bindingResult);
+
+        var manveResp = handler.handleBindAndMethodArgumentNotValid(manve, ordersRequest);
+        assertThat(manveResp.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(manveResp.getHeaders().getFirst(EXECUTION_BRANCH))
+                .isEqualTo(ORDER_VALIDATION_ERROR.headerValue());
+        assertThat(manveResp.getBody()).isNotNull();
+        assertThat(manveResp.getBody().errorCode()).isEqualTo("VALIDATION_ERROR");
+        assertThat(manveResp.getBody().branch()).isEqualTo(ORDER_VALIDATION_ERROR);
+        assertThat(manveResp.getBody().details()).containsKeys("customerId", "items");
+    }
+
+    @Test
+    void bindExceptionOnOrdersEndpointEmitsOrderValidationErrorBranch() {
+        var ordersRequest = new MockHttpServletRequest("POST", ORDERS);
+        var bindEx = new BindException(sampleInvalidOrderBindingResult());
+
+        var bindResp = handler.handleBindAndMethodArgumentNotValid(bindEx, ordersRequest);
+        assertThat(bindResp.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(bindResp.getHeaders().getFirst(EXECUTION_BRANCH))
+                .isEqualTo(ORDER_VALIDATION_ERROR.headerValue());
+        assertThat(bindResp.getBody()).isNotNull();
+        assertThat(bindResp.getBody().branch()).isEqualTo(ORDER_VALIDATION_ERROR);
+    }
+
+    private static BeanPropertyBindingResult sampleInvalidOrderBindingResult() {
+        var invalidPayload = new OrderController.ValidatedOrderPayload(
+                "",
+                null,
+                null,
+                "",
+                false,
+                List.of());
+        var bindingResult = new BeanPropertyBindingResult(invalidPayload, "payload");
+        bindingResult.addError(new FieldError("payload", "customerId", "customerId must not be blank"));
+        bindingResult.addError(new FieldError("payload", "items", "items must contain at least one order line"));
+        return bindingResult;
+    }
+
+    @Test
+    void badRequestOnNonOrdersEndpointOmitsExecutionBranchHeader() {
         var catalogRequest = new MockHttpServletRequest("GET", PRODUCTS);
 
         var catalogError = handler.handleBadRequestException(
@@ -149,6 +214,21 @@ class BranchResponseAndExceptionHandlerTest {
                 .isEqualTo(PRODUCT_NOT_FOUND.headerValue());
         assertThat(productMiss.getBody()).isNotNull();
         assertThat(productMiss.getBody().branch()).isEqualTo(PRODUCT_NOT_FOUND);
+    }
+
+    @Test
+    void noResourceFoundUnderOrdersPathEmitsOrderNotFoundBranchHeader() {
+        var orderMissRequest = new MockHttpServletRequest("GET", "/api/orders/");
+        var orderMiss = handler.handleNoResourceFound(
+                new NoResourceFoundException(HttpMethod.GET, "api/orders/"),
+                orderMissRequest);
+
+        assertThat(orderMiss.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+        assertThat(orderMiss.getHeaders().getFirst(EXECUTION_BRANCH))
+                .isEqualTo(ORDER_NOT_FOUND_BRANCH);
+        assertThat(orderMiss.getBody()).isNotNull();
+        assertThat(orderMiss.getBody().errorCode()).isEqualTo(ORDER_NOT_FOUND_BRANCH);
+        assertThat(orderMiss.getBody().branch()).isNull();
     }
 
     private void assertBranchExceptionResponse(

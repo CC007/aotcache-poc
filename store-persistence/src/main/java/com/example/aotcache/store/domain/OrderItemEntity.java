@@ -1,5 +1,7 @@
 package com.example.aotcache.store.domain;
 
+import static java.util.Objects.requireNonNull;
+
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.FetchType;
@@ -9,8 +11,6 @@ import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 import java.math.BigDecimal;
-
-import static java.util.Objects.requireNonNull;
 
 /**
  * Portable JPA entity representing an immutable line item belonging to an {@link OrderEntity}.
