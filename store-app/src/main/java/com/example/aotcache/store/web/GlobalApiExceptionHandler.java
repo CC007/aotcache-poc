@@ -20,6 +20,7 @@ import org.springframework.web.bind.MissingRequestHeaderException;
 import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.method.annotation.HandlerMethodValidationException;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 
@@ -76,6 +77,27 @@ public class GlobalApiExceptionHandler {
                 request,
                 "VALIDATION_ERROR",
                 "Request constraint validation failed",
+                details);
+    }
+
+    @ExceptionHandler(HandlerMethodValidationException.class)
+    public ResponseEntity<ApiErrorResponse> handleHandlerMethodValidation(
+            HandlerMethodValidationException ex,
+            HttpServletRequest request) {
+        var details = new LinkedHashMap<String, String>();
+        for (var result : ex.getParameterValidationResults()) {
+            var paramName = result.getMethodParameter().getParameterName();
+            var key = paramName != null ? paramName : "parameter";
+            for (var error : result.getResolvableErrors()) {
+                details.putIfAbsent(
+                        key,
+                        error.getDefaultMessage() != null ? error.getDefaultMessage() : "Invalid value");
+            }
+        }
+        return buildBadRequestResponse(
+                request,
+                "VALIDATION_ERROR",
+                "Request parameter validation failed",
                 details);
     }
 
