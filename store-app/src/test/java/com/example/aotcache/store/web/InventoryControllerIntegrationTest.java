@@ -20,6 +20,8 @@ import com.example.aotcache.store.repository.InventoryRepository;
 import java.time.Instant;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -96,6 +98,21 @@ class InventoryControllerIntegrationTest {
         var item = inventory.findBySku("SKU").orElseThrow();
         assertThat(item.getAvailableQuantity()).isEqualTo(10);
         assertThat(item.getReservedQuantity()).isEqualTo(2);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void reservationThatOverflowsReservedQuantityDoesNotMutate(boolean partial) throws Exception {
+        inventory.deleteAllInBatch();
+        inventory.saveAndFlush(new InventoryItemEntity(
+                "item", "SKU", 2, Integer.MAX_VALUE - 1, 0, "WH", Instant.now()));
+
+        reserve(partial ? 3 : 2, partial).andExpect(status().isConflict())
+                .andExpect(header().string(EXECUTION_BRANCH, RESERVE_OUT_OF_STOCK.headerValue()))
+                .andExpect(jsonPath("$.errorCode").value("INVENTORY_CAPACITY_EXCEEDED"));
+        var item = inventory.findBySku("SKU").orElseThrow();
+        assertThat(item.getAvailableQuantity()).isEqualTo(2);
+        assertThat(item.getReservedQuantity()).isEqualTo(Integer.MAX_VALUE - 1);
     }
 
     @Test
