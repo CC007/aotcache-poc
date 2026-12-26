@@ -87,6 +87,17 @@ class SeedDeterminismIntegrationTest {
             assertThat(inventory.get("SKU-LOW-001").threshold()).isEqualTo(15);
             assertThat(inventory.get("SKU-SCARCE-001").available()).isEqualTo(18);
             assertThat(inventory.get("SKU-OOS-001").available()).isZero();
+            assertThat(inventory.get("SKU-HOT-001").reserved()).isEqualTo(1);
+            assertThat(inventory.get("SKU-HOT-002").reserved()).isEqualTo(2);
+            assertThat(inventory.get("SKU-LOW-001").reserved()).isEqualTo(4);
+            assertThat(inventory.get("SKU-SCARCE-001").reserved()).isEqualTo(2);
+            assertThat(inventory.get("SKU-SCARCE-001").threshold()).isEqualTo(25);
+            assertThat(inventory.get("SKU-OOS-001").reserved()).isEqualTo(12);
+            assertThat(inventory.get("SKU-OOS-001").threshold()).isEqualTo(10);
+            assertThat(inventory.get("SKU-DISC-001").available()).isZero();
+            assertThat(inventory.get("SKU-DISC-001").reserved()).isZero();
+            assertThat(inventory.get("SKU-DISC-001").threshold()).isEqualTo(5);
+            assertThat(inventory.values()).allSatisfy(stock -> assertThat(stock.version()).isZero());
         }
     }
 
@@ -104,7 +115,10 @@ class SeedDeterminismIntegrationTest {
             assertThat(flash.starts()).isBefore(evaluationTime);
             assertThat(flash.expires()).isAfter(evaluationTime);
             assertThat(promotions.get("HIGHROLLER100").minimum()).isEqualByComparingTo("500.00");
+            assertThat(promotions.get("HIGHROLLER100").flat()).isEqualByComparingTo("100.00");
+            assertThat(promotions.get("EXPIRED99").percent()).isEqualByComparingTo("20.00");
             assertThat(promotions.get("EXPIRED99").expires()).isBefore(evaluationTime);
+            assertThat(promotions.get("DISABLED30").percent()).isEqualByComparingTo("30.00");
             assertThat(promotions.get("DISABLED30").active()).isFalse();
         }
     }
