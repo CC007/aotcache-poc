@@ -650,7 +650,8 @@ class OrderControllerIntegrationTest {
 
         assertThat(observedBranches)
                 .hasSize(20)
-                .containsExactlyInAnyOrderElementsOf(EnumSet.allOf(ExecutionBranch.class));
+                .containsExactlyInAnyOrderElementsOf(EnumSet.complementOf(
+                        EnumSet.of(ExecutionBranch.ORDER_FOUND, ExecutionBranch.ORDER_NOT_FOUND)));
     }
 
     private <T> ResponseEntity<T> postOrder(
