@@ -326,7 +326,7 @@ class ColdStartBenchmarkRunnerTest {
                     Thread.currentThread().interrupt();
                 }
                 HealthMetadataResponse payload = new HealthMetadataResponse(
-                        "UP", 10L, 20L, 15L, "27", false, List.of()
+                        "UP", 10L, 20L, 15L, "27", null, null, false, List.of()
                 );
                 FakeServerInstance.respondJson(exchange, 200, null, payload);
             });
@@ -444,7 +444,7 @@ class ColdStartBenchmarkRunnerTest {
             HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
             server.createContext(ApiPaths.HEALTH, exchange -> {
                 HealthMetadataResponse payload = new HealthMetadataResponse(
-                        "UP", 10L, 20L, 15L, "27", false, List.of()
+                        "UP", 10L, 20L, 15L, "27", null, null, false, List.of()
                 );
                 FakeServerInstance.respondJson(exchange, 200, null, payload);
             });
@@ -549,6 +549,8 @@ class ColdStartBenchmarkRunnerTest {
                         2000L,
                         1050L,
                         "27",
+                        "jdbc:h2:file:./build/data/store-db/retail",
+                        "org.h2.Driver",
                         aotCacheEnabled,
                         aotCacheEnabled ? List.of("-XX:AOTCache=store-app.aot") : List.of()
                 );

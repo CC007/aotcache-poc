@@ -96,6 +96,8 @@ class StoreApiClientResultAndEndpointsTest {
                     98_765_432L,
                     1_780_000_000_120L,
                     "27",
+                    "jdbc:h2:file:./build/data/store-db/retail",
+                    "org.h2.Driver",
                     true,
                     List.of("-XX:AOTCache=store-app.aot")
             );

@@ -15,6 +15,8 @@ public record HealthMetadataResponse(
         @JsonProperty("startupNanoTime") long startupNanoTime,
         @JsonProperty("readyEpochMillis") long readyEpochMillis,
         @JsonProperty("javaVersion") String javaVersion,
+        @JsonProperty("databaseUrl") String databaseUrl,
+        @JsonProperty("databaseDriver") String databaseDriver,
         @JsonProperty("aotCacheActive") boolean aotCacheActive,
         @JsonProperty("jvmAotArguments") List<String> jvmAotArguments
 ) {

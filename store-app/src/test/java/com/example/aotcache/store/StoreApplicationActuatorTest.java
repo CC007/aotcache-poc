@@ -1,5 +1,8 @@
 package com.example.aotcache.store;
 
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
 import com.example.aotcache.store.config.StoreDatabaseProperties;
 import com.example.aotcache.store.config.StorePersistenceConfig;
 import com.example.aotcache.store.repository.InventoryRepository;
@@ -21,9 +24,6 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.client.TestRestTemplate;
 import org.springframework.context.ApplicationContext;
 import org.springframework.http.HttpStatus;
-
-import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 @SpringBootTest(
         webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
@@ -52,21 +52,29 @@ class StoreApplicationActuatorTest {
     private OrderRepository orderRepository;
 
     @Test
-    void exposesActuatorHealthConfiguresShutdownAndDiscoversSharedPersistenceBeans() {
+    void registersPersistenceConfigurationDatabasePropertiesAndEmptyUnseededRepositories() {
         assertThat(applicationContext.getBeansOfType(StorePersistenceConfig.class)).hasSize(1);
         assertThat(applicationContext.getBeansOfType(StoreDatabaseProperties.class)).hasSize(1);
-
         assertThat(productRepository.count()).isZero();
         assertThat(inventoryRepository.count()).isZero();
         assertThat(promoCodeRepository.count()).isZero();
         assertThat(orderRepository.count()).isZero();
+    }
 
+    @Test
+    void exposesActuatorHealthEndpointWithUpStatus() {
         var healthResponse = restTemplate.getForEntity("/actuator/health", String.class);
+
         assertThat(healthResponse.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(healthResponse.getBody()).contains("\"status\":\"UP\"");
+    }
 
+    @Test
+    void exposesActuatorShutdownBeanAndRejectsHttpGetRequests() {
         assertThat(applicationContext.getBeansOfType(ShutdownEndpoint.class)).hasSize(1);
+
         var shutdownGet = restTemplate.getForEntity("/actuator/shutdown", String.class);
+
         assertThat(shutdownGet.getStatusCode()).isEqualTo(HttpStatus.METHOD_NOT_ALLOWED);
     }
 

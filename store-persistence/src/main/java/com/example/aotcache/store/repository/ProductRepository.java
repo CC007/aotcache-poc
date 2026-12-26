@@ -43,6 +43,46 @@ public interface ProductRepository extends JpaRepository<ProductEntity, String> 
             """)
     List<ProductCatalogProjection> findFeaturedCatalogProjections(@Param("status") ProductStatus status);
 
+    @Query(
+            value = """
+                    select new com.example.aotcache.store.repository.ProductCatalogProjection(
+                        p.sku,
+                        p.name,
+                        p.category,
+                        p.unitPrice,
+                        p.status,
+                        p.featured,
+                        p.popularityScore,
+                        coalesce(i.availableQuantity, 0)
+                    )
+                    from ProductEntity p
+                    left join InventoryItemEntity i on i.sku = p.sku
+                    where p.featured = true and p.status = :status
+                    order by p.popularityScore desc, p.sku asc
+                    """,
+            countQuery = """
+                    select count(p)
+                    from ProductEntity p
+                    where p.featured = true and p.status = :status
+                    """)
+    Page<ProductCatalogProjection> findFeaturedCatalogProjectionsPage(
+            @Param("status") ProductStatus status,
+            Pageable pageable);
+
+    @Query("""
+            select p from ProductEntity p
+            where p.featured = true and p.status = :status
+              and (:category is null or p.category = :category)
+              and (:minPrice is null or p.unitPrice >= :minPrice)
+              and (:maxPrice is null or p.unitPrice <= :maxPrice)
+            """)
+    Page<ProductEntity> findFeaturedFilteredProducts(
+            @Param("status") ProductStatus status,
+            @Param("category") String category,
+            @Param("minPrice") BigDecimal minPrice,
+            @Param("maxPrice") BigDecimal maxPrice,
+            Pageable pageable);
+
     long countByFeaturedTrueAndStatus(ProductStatus status);
 
     long countByStatus(ProductStatus status);
