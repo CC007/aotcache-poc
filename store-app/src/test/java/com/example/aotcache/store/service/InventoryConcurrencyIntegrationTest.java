@@ -36,7 +36,7 @@ class InventoryConcurrencyIntegrationTest {
             } finally {
                 proceed.countDown();
             }
-            assertThat(first.get(15, TimeUnit.SECONDS) != second.get(15, TimeUnit.SECONDS)).isTrue();
+            assertThat(first.get(15, TimeUnit.SECONDS)).isNotEqualTo(second.get(15, TimeUnit.SECONDS));
         }
         var item = inventory.findBySku("RACE").orElseThrow();
         assertThat(item.getAvailableQuantity()).isEqualTo(1);
