@@ -8,6 +8,7 @@ import static com.example.aotcache.contract.ExecutionBranch.PRODUCT_NOT_FOUND;
 import static com.example.aotcache.contract.ProductSort.POPULARITY;
 import static com.example.aotcache.store.domain.ProductStatus.ACTIVE;
 import static com.example.aotcache.store.domain.ProductStatus.DISCONTINUED;
+import static com.example.aotcache.store.service.NormalizedStrings.normalizeOptional;
 
 import com.example.aotcache.contract.CatalogPageResponse;
 import com.example.aotcache.contract.ProductDetailResponse;
@@ -78,8 +79,8 @@ public class CatalogService {
             String sortParam,
             Integer page,
             Integer size) {
-        var normalizedCategory = normalizeOptional(category);
-        var normalizedSortParam = normalizeOptional(sortParam);
+        var normalizedCategory = normalizeOptional(category).orElse(null);
+        var normalizedSortParam = normalizeOptional(sortParam).orElse(null);
         validatePagination(page, size);
         var resolvedSort = ProductSort.fromString(normalizedSortParam);
 
@@ -178,7 +179,7 @@ public class CatalogService {
     }
 
     public BranchResult<ProductDetailResponse> getProductBySku(String rawSku) {
-        var normalizedSku = normalizeOptional(rawSku);
+        var normalizedSku = normalizeOptional(rawSku).orElse(null);
         if (normalizedSku == null) {
             throw productNotFound("");
         }
@@ -254,11 +255,4 @@ public class CatalogService {
                 Map.of("sku", sku));
     }
 
-    private static String normalizeOptional(String value) {
-        if (value == null) {
-            return null;
-        }
-        var trimmed = value.trim();
-        return trimmed.isEmpty() ? null : trimmed;
-    }
 }

@@ -11,7 +11,7 @@ import static com.example.aotcache.store.domain.CustomerTier.STANDARD;
 import static com.example.aotcache.store.domain.CustomerTier.VIP;
 import static com.example.aotcache.store.domain.ProductStatus.DISCONTINUED;
 import static java.util.Objects.requireNonNull;
-import static java.util.function.Predicate.not;
+import static com.example.aotcache.store.service.NormalizedStrings.normalizeOptional;
 
 import com.example.aotcache.contract.ExecutionBranch;
 import com.example.aotcache.contract.PriceQuoteRequest;
@@ -33,7 +33,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Optional;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
@@ -392,12 +391,6 @@ public class PricingService {
 
     private static BigDecimal scaleMoney(BigDecimal value) {
         return value.setScale(2, RoundingMode.HALF_UP);
-    }
-
-    private static Optional<String> normalizeOptional(String value) {
-        return Optional.ofNullable(value)
-                .map(String::trim)
-                .filter(not(String::isEmpty));
     }
 
     private record NormalizedLine(String sku, int quantity) {
