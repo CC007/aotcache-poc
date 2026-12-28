@@ -28,6 +28,7 @@ import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -79,9 +80,9 @@ class PricingServiceTest {
                 List.of(),
                 FIXED_NOW);
 
-        when(productRepository.findBySkuIn(List.of("SKU-FIFTY"))).thenReturn(List.of(fiftyDollarItem));
-        when(productRepository.findBySkuIn(List.of("SKU-TWENTY"))).thenReturn(List.of(twentyDollarItem));
-        when(productRepository.findBySkuIn(List.of("SKU-FIFTY", "SKU-TWENTY")))
+        when(productRepository.findBySkuIn(Set.of("SKU-FIFTY"))).thenReturn(List.of(fiftyDollarItem));
+        when(productRepository.findBySkuIn(Set.of("SKU-TWENTY"))).thenReturn(List.of(twentyDollarItem));
+        when(productRepository.findBySkuIn(Set.of("SKU-FIFTY", "SKU-TWENTY")))
                 .thenReturn(List.of(fiftyDollarItem, twentyDollarItem));
     }
 
@@ -356,7 +357,7 @@ class PricingServiceTest {
                 ACTIVE,
                 List.of(),
                 FIXED_NOW);
-        when(productRepository.findBySkuIn(List.of("SKU-ODD"))).thenReturn(List.of(oddPricedItem));
+        when(productRepository.findBySkuIn(Set.of("SKU-ODD"))).thenReturn(List.of(oddPricedItem));
 
         var result = pricingService.calculateQuote(new PriceQuoteRequest(
                 "cust-rounding",
@@ -386,6 +387,18 @@ class PricingServiceTest {
         assertThatThrownBy(() -> pricingService.calculateQuote(
                 new PriceQuoteRequest("c1", STANDARD, null, List.of(new QuoteItemRequest("SKU-FIFTY", 0)))))
                 .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void duplicateNormalizedSkusShareLookupButRemainSeparateLines() {
+        var request = new PriceQuoteRequest("c1", STANDARD, null,
+                List.of(new QuoteItemRequest(" SKU-FIFTY ", 1), new QuoteItemRequest("SKU-FIFTY", 2)));
+
+        var result = pricingService.calculateQuote(request);
+
+        assertThat(result.body().lines()).hasSize(2);
+        assertThat(result.body().subtotal()).isEqualByComparingTo("150.00");
+        org.mockito.Mockito.verify(productRepository).findBySkuIn(Set.of("SKU-FIFTY"));
     }
 
     @Test
@@ -428,7 +441,7 @@ class PricingServiceTest {
                 DISCONTINUED,
                 List.of("SKU-FIFTY"),
                 FIXED_NOW);
-        when(productRepository.findBySkuIn(List.of("SKU-DISC"))).thenReturn(List.of(discontinued));
+        when(productRepository.findBySkuIn(Set.of("SKU-DISC"))).thenReturn(List.of(discontinued));
 
         assertThatThrownBy(() -> pricingService.calculateQuote(
                 new PriceQuoteRequest("c1", STANDARD, null, List.of(new QuoteItemRequest("SKU-DISC", 1)))))

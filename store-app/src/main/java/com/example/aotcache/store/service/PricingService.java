@@ -16,6 +16,7 @@ import static com.example.aotcache.store.service.NormalizedStrings.normalizeOpti
 import com.example.aotcache.contract.ExecutionBranch;
 import com.example.aotcache.contract.PriceQuoteRequest;
 import com.example.aotcache.contract.PriceQuoteResponse;
+import com.example.aotcache.contract.QuoteItemRequest;
 import com.example.aotcache.contract.QuoteLineBreakdown;
 import com.example.aotcache.store.domain.CustomerTier;
 import com.example.aotcache.store.domain.ProductEntity;
@@ -105,35 +106,18 @@ public class PricingService {
             throw new IllegalArgumentException("Quote request must contain at least one item");
         }
 
-        var normalizedLines = new ArrayList<NormalizedLine>(requestedItems.size());
-        var distinctSkus = new ArrayList<String>(requestedItems.size());
-        var totalQuantity = 0;
-        var maxLineQuantity = 0;
-
-        for (var item : requestedItems) {
-            if (item == null) {
-                throw new IllegalArgumentException("Quote line item must not be null");
-            }
-            var sku = normalizeOptional(item.sku()).orElseThrow(
-                    () -> new IllegalArgumentException("Quote line item SKU must not be blank"));
-            if (item.quantity() <= 0) {
-                throw new IllegalArgumentException("Quote line item quantity must be positive for SKU '" + sku + "'");
-            }
-            if (item.quantity() > Integer.MAX_VALUE - totalQuantity) {
-                throw new IllegalArgumentException("Total quote quantity exceeds the maximum supported value");
-            }
-            normalizedLines.add(new NormalizedLine(sku, item.quantity()));
-            if (!distinctSkus.contains(sku)) {
-                distinctSkus.add(sku);
-            }
-            totalQuantity += item.quantity();
-            maxLineQuantity = Math.max(maxLineQuantity, item.quantity());
+        var normalizedLines = requestedItems.stream().map(PricingService::normalizeLine).toList();
+        var quantity = normalizedLines.stream().mapToLong(NormalizedLine::quantity).sum();
+        if (quantity > Integer.MAX_VALUE) {
+            throw new IllegalArgumentException("Total quote quantity exceeds the maximum supported value");
         }
+        var distinctSkus = normalizedLines.stream().map(NormalizedLine::sku)
+                .collect(Collectors.toUnmodifiableSet());
 
         var productsBySku = productRepository.findBySkuIn(distinctSkus).stream()
                 .collect(Collectors.toMap(ProductEntity::getSku, Function.identity(), (a, b) -> a));
 
-        for (var sku : distinctSkus) {
+        for (var sku : normalizedLines.stream().map(NormalizedLine::sku).distinct().toList()) {
             var product = productsBySku.get(sku);
             if (product == null) {
                 throw new BranchBusinessException(
@@ -147,77 +131,38 @@ public class PricingService {
             }
         }
 
-        var subtotal = ZERO;
-        for (var line : normalizedLines) {
-            var product = requireNonNull(productsBySku.get(line.sku()));
-            var lineSubtotal = scaleMoney(product.getUnitPrice().multiply(BigDecimal.valueOf(line.quantity())));
-            subtotal = subtotal.add(lineSubtotal);
-        }
-        subtotal = scaleMoney(subtotal);
+        var subtotal = scaleMoney(normalizedLines.stream()
+                .map(line -> scaleMoney(requireNonNull(productsBySku.get(line.sku())).getUnitPrice()
+                        .multiply(BigDecimal.valueOf(line.quantity()))))
+                .reduce(ZERO, BigDecimal::add));
 
         var now = Instant.now(clock);
         var domainTier = toDomainCustomerTier(request.customerTier());
         var wireTier = toWireCustomerTier(domainTier);
         var normalizedCustomerId = normalizeOptional(request.customerId()).orElse(null);
         var normalizedPromoCode = normalizeOptional(request.promoCode()).orElse(null);
+        var context = new QuoteContext(normalizedCustomerId, wireTier, domainTier, subtotal, now);
 
         // Precedence (1) & (2): Explicit promo code evaluation -> QUOTE_PROMO_REJECTED (422) or QUOTE_PROMO_APPLIED (200)
         if (normalizedPromoCode != null) {
             var promo = validateAndResolvePromo(normalizedPromoCode, subtotal, now);
             var lines = buildLineBreakdowns(normalizedLines, productsBySku, ZERO);
             var promoDiscount = computePromoDiscount(promo, subtotal);
-            var discountedSubtotal = scaleMoney(subtotal.subtract(promoDiscount));
-            var shippingFee = computeShippingFee(domainTier, discountedSubtotal);
-            var taxAmount = scaleMoney(discountedSubtotal.multiply(TAX_RATE));
-            var grandTotal = scaleMoney(discountedSubtotal.add(shippingFee).add(taxAmount));
-
-            var response = new PriceQuoteResponse(
-                    normalizedCustomerId,
-                    wireTier,
-                    promo.getCode(),
-                    QUOTE_PROMO_APPLIED,
-                    lines,
-                    subtotal,
-                    ZERO,
-                    promoDiscount,
-                    ZERO,
-                    shippingFee,
-                    taxAmount,
-                    grandTotal,
-                    CURRENCY_USD,
-                    now);
+            var discounts = new Discounts(ZERO, promoDiscount, ZERO);
+            var response = buildResponse(context, promo.getCode(), QUOTE_PROMO_APPLIED, lines, discounts);
             return BranchResult.of(QUOTE_PROMO_APPLIED, response);
         }
 
         // Precedence (3): Multi-unit bulk quantity break -> QUOTE_BULK_DISCOUNT (200)
-        var effectiveBulkUnits = Math.max(totalQuantity, maxLineQuantity);
-        if (effectiveBulkUnits >= BULK_TIER_ONE_QUANTITY) {
-            var bulkRate = effectiveBulkUnits >= BULK_TIER_TWO_QUANTITY ? BULK_TIER_TWO_RATE : BULK_TIER_ONE_RATE;
+        if (quantity >= BULK_TIER_ONE_QUANTITY) {
+            var bulkRate = quantity >= BULK_TIER_TWO_QUANTITY ? BULK_TIER_TWO_RATE : BULK_TIER_ONE_RATE;
             var lines = buildLineBreakdowns(normalizedLines, productsBySku, bulkRate);
             var bulkDiscountTotal = scaleMoney(lines.stream()
                     .map(QuoteLineBreakdown::bulkDiscount)
                     .reduce(ZERO, BigDecimal::add));
 
-            var discountedSubtotal = scaleMoney(subtotal.subtract(bulkDiscountTotal));
-            var shippingFee = computeShippingFee(domainTier, discountedSubtotal);
-            var taxAmount = scaleMoney(discountedSubtotal.multiply(TAX_RATE));
-            var grandTotal = scaleMoney(discountedSubtotal.add(shippingFee).add(taxAmount));
-
-            var response = new PriceQuoteResponse(
-                    normalizedCustomerId,
-                    wireTier,
-                    null,
-                    QUOTE_BULK_DISCOUNT,
-                    lines,
-                    subtotal,
-                    ZERO,
-                    ZERO,
-                    bulkDiscountTotal,
-                    shippingFee,
-                    taxAmount,
-                    grandTotal,
-                    CURRENCY_USD,
-                    now);
+            var discounts = new Discounts(ZERO, ZERO, bulkDiscountTotal);
+            var response = buildResponse(context, null, QUOTE_BULK_DISCOUNT, lines, discounts);
             return BranchResult.of(QUOTE_BULK_DISCOUNT, response);
         }
 
@@ -226,51 +171,41 @@ public class PricingService {
             var lines = buildLineBreakdowns(normalizedLines, productsBySku, ZERO);
             var tierRate = domainTier == PLATINUM ? PLATINUM_DISCOUNT_RATE : VIP_DISCOUNT_RATE;
             var tierDiscount = scaleMoney(subtotal.multiply(tierRate));
-            var discountedSubtotal = scaleMoney(subtotal.subtract(tierDiscount));
-            var shippingFee = ZERO;
-            var taxAmount = scaleMoney(discountedSubtotal.multiply(TAX_RATE));
-            var grandTotal = scaleMoney(discountedSubtotal.add(shippingFee).add(taxAmount));
-
-            var response = new PriceQuoteResponse(
-                    normalizedCustomerId,
-                    wireTier,
-                    null,
-                    QUOTE_VIP_TIER,
-                    lines,
-                    subtotal,
-                    tierDiscount,
-                    ZERO,
-                    ZERO,
-                    shippingFee,
-                    taxAmount,
-                    grandTotal,
-                    CURRENCY_USD,
-                    now);
+            var discounts = new Discounts(tierDiscount, ZERO, ZERO);
+            var response = buildResponse(context, null, QUOTE_VIP_TIER, lines, discounts);
             return BranchResult.of(QUOTE_VIP_TIER, response);
         }
 
         // Precedence (5): Standard customer tier baseline quote -> QUOTE_STANDARD (200)
         var lines = buildLineBreakdowns(normalizedLines, productsBySku, ZERO);
-        var shippingFee = computeShippingFee(domainTier, subtotal);
-        var taxAmount = scaleMoney(subtotal.multiply(TAX_RATE));
-        var grandTotal = scaleMoney(subtotal.add(shippingFee).add(taxAmount));
-
-        var response = new PriceQuoteResponse(
-                normalizedCustomerId,
-                wireTier,
-                null,
-                QUOTE_STANDARD,
-                lines,
-                subtotal,
-                ZERO,
-                ZERO,
-                ZERO,
-                shippingFee,
-                taxAmount,
-                grandTotal,
-                CURRENCY_USD,
-                now);
+        var discounts = new Discounts(ZERO, ZERO, ZERO);
+        var response = buildResponse(context, null, QUOTE_STANDARD, lines, discounts);
         return BranchResult.of(QUOTE_STANDARD, response);
+    }
+
+    private static PriceQuoteResponse buildResponse(
+            QuoteContext context, String promoCode, ExecutionBranch branch,
+            List<QuoteLineBreakdown> lines, Discounts discounts) {
+        var discountedSubtotal = scaleMoney(context.subtotal().subtract(discounts.tier())
+                .subtract(discounts.promo()).subtract(discounts.bulk()));
+        var shipping = computeShippingFee(context.domainTier(), discountedSubtotal);
+        var tax = scaleMoney(discountedSubtotal.multiply(TAX_RATE));
+        var total = scaleMoney(discountedSubtotal.add(shipping).add(tax));
+        return new PriceQuoteResponse(context.customerId(), context.wireTier(), promoCode, branch, lines,
+                context.subtotal(), discounts.tier(), discounts.promo(), discounts.bulk(), shipping, tax,
+                total, CURRENCY_USD, context.now());
+    }
+
+    private static NormalizedLine normalizeLine(QuoteItemRequest item) {
+        if (item == null) {
+            throw new IllegalArgumentException("Quote line item must not be null");
+        }
+        var sku = normalizeOptional(item.sku()).orElseThrow(
+                () -> new IllegalArgumentException("Quote line item SKU must not be blank"));
+        if (item.quantity() <= 0) {
+            throw new IllegalArgumentException("Quote line item quantity must be positive for SKU '" + sku + "'");
+        }
+        return new NormalizedLine(sku, item.quantity());
     }
 
     private PromoCodeEntity validateAndResolvePromo(String rawCode, BigDecimal subtotal, Instant now) {
@@ -391,6 +326,13 @@ public class PricingService {
 
     private static BigDecimal scaleMoney(BigDecimal value) {
         return value.setScale(2, RoundingMode.HALF_UP);
+    }
+
+    private record QuoteContext(String customerId, com.example.aotcache.contract.CustomerTier wireTier,
+                                CustomerTier domainTier, BigDecimal subtotal, Instant now) {
+    }
+
+    private record Discounts(BigDecimal tier, BigDecimal promo, BigDecimal bulk) {
     }
 
     private record NormalizedLine(String sku, int quantity) {
