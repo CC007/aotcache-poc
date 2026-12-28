@@ -44,6 +44,7 @@ import org.springframework.context.annotation.Primary;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.test.web.servlet.MockMvc;
+import jakarta.validation.Validator;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
     "spring.datasource.url=jdbc:h2:mem:pricing_it;DB_CLOSE_DELAY=-1",
@@ -69,6 +70,7 @@ class PricingControllerIntegrationTest {
     @Autowired private PromoCodeRepository promos;
     @Autowired private TestRestTemplate http;
     @Autowired private MockMvc mockMvc;
+    @Autowired private Validator validator;
 
     @BeforeAll
     void seedPricingFixtures() {
@@ -171,6 +173,21 @@ class PricingControllerIntegrationTest {
     @Test
     void nullLineIsRejected() throws Exception {
         mockMvc.perform(post(PRICING_QUOTE).contentType(APPLICATION_JSON).content("{\"items\":[null]}"))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void contractExposesNestedQuoteConstraintsToClients() {
+        var invalid = new PriceQuoteRequest(null, STANDARD, null, List.of(new QuoteItemRequest(" ", 0)));
+        assertThat(validator.validate(invalid))
+                .extracting(violation -> violation.getPropertyPath().toString())
+                .containsExactlyInAnyOrder("items[0].sku", "items[0].quantity");
+    }
+
+    @Test
+    void blankSkuIsRejected() throws Exception {
+        mockMvc.perform(post(PRICING_QUOTE).contentType(APPLICATION_JSON)
+                        .content("{\"items\":[{\"sku\":\"  \",\"quantity\":1}]}"))
                 .andExpect(status().isBadRequest());
     }
 

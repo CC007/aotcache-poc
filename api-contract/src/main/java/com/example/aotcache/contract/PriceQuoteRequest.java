@@ -2,7 +2,11 @@ package com.example.aotcache.contract;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
-
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotEmpty;
+import jakarta.validation.constraints.NotNull;
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 
 /**
@@ -13,9 +17,10 @@ public record PriceQuoteRequest(
         @JsonProperty("customerId") String customerId,
         @JsonProperty("customerTier") CustomerTier customerTier,
         @JsonProperty("promoCode") String promoCode,
-        @JsonProperty("items") List<QuoteItemRequest> items
+        @JsonProperty("items") @NotEmpty(message = "Quote request must contain at least one item")
+        List<@NotNull @Valid QuoteItemRequest> items
 ) {
     public PriceQuoteRequest {
-        items = items == null ? List.of() : List.copyOf(items);
+        items = items == null ? List.of() : Collections.unmodifiableList(new ArrayList<>(items));
     }
 }
