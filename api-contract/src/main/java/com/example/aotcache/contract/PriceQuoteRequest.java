@@ -21,6 +21,7 @@ public record PriceQuoteRequest(
         List<@NotNull @Valid QuoteItemRequest> items
 ) {
     public PriceQuoteRequest {
+        // Preserve null elements for container-element validation; List.copyOf rejects them immediately.
         items = items == null ? List.of() : Collections.unmodifiableList(new ArrayList<>(items));
     }
 }

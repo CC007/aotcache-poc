@@ -197,9 +197,6 @@ public class PricingService {
     }
 
     private static NormalizedLine normalizeLine(QuoteItemRequest item) {
-        if (item == null) {
-            throw new IllegalArgumentException("Quote line item must not be null");
-        }
         var sku = normalizeOptional(item.sku()).orElseThrow(
                 () -> new IllegalArgumentException("Quote line item SKU must not be blank"));
         if (item.quantity() <= 0) {

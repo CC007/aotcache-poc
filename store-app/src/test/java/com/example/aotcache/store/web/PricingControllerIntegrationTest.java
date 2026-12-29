@@ -13,6 +13,7 @@ import static com.example.aotcache.store.domain.ProductStatus.ACTIVE;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.http.MediaType.APPLICATION_JSON;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.example.aotcache.contract.ApiErrorResponse;
@@ -173,7 +174,9 @@ class PricingControllerIntegrationTest {
     @Test
     void nullLineIsRejected() throws Exception {
         mockMvc.perform(post(PRICING_QUOTE).contentType(APPLICATION_JSON).content("{\"items\":[null]}"))
-                .andExpect(status().isBadRequest());
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errorCode").value("VALIDATION_ERROR"))
+                .andExpect(jsonPath("$.details['items[0]']").exists());
     }
 
     @Test
