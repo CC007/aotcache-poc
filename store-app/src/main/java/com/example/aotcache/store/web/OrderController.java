@@ -59,8 +59,8 @@ public class OrderController {
             @RequestHeader(name = IDEMPOTENCY_KEY, required = false) String idempotencyKey,
             @Valid @NotNull @RequestBody ValidatedOrderPayload payload) {
         try {
-            return BranchResponse.of(orderService.createOrder(payload.toContractRequest(), idempotencyKey));
-        } catch (DataIntegrityViolationException | OptimisticLockingFailureException ex) {
+            return createWithStockRetry(payload.toContractRequest(), idempotencyKey);
+        } catch (DataIntegrityViolationException ex) {
             return orderService.findReplay(idempotencyKey)
                     .map(BranchResponse::of)
                     .orElseThrow(() -> ex);
@@ -71,6 +71,18 @@ public class OrderController {
             return orderService.findReplay(idempotencyKey)
                     .map(BranchResponse::of)
                     .orElseThrow(() -> ex);
+        }
+    }
+
+    private ResponseEntity<OrderResponse> createWithStockRetry(CreateOrderRequest request, String idempotencyKey) {
+        for (var attempt = 0; ; attempt++) {
+            try {
+                return BranchResponse.of(orderService.createOrder(request, idempotencyKey));
+            } catch (OptimisticLockingFailureException ex) {
+                if (attempt >= 2) {
+                    throw ex;
+                }
+            }
         }
     }
 

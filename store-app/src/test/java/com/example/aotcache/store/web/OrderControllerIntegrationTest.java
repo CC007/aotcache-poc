@@ -41,6 +41,9 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -265,6 +268,43 @@ class OrderControllerIntegrationTest {
         var stockAfterReplay = inventoryRepository.findBySku(sku).orElseThrow().getAvailableQuantity();
         assertThat(stockAfterReplay).isEqualTo(stockAfterFirst);
         assertThat(orderRepository.count()).isEqualTo(orderCountBeforeFirst + 1);
+    }
+
+    @Test
+    void concurrentDuplicateKeysReplayEvenWhenTheFirstOrderConsumesAllStock() throws Exception {
+        var sku = SEED_LOW_STOCK_SKU;
+        var before = inventoryRepository.findBySku(sku).orElseThrow().getAvailableQuantity();
+        var orderCountBefore = orderRepository.count();
+        var request = new CreateOrderRequest("cust-concurrent", STANDARD, null, "tok_valid_concurrent",
+                false, List.of(new OrderItemRequest(sku, before)));
+        var ready = new CountDownLatch(2);
+        var start = new CountDownLatch(1);
+        try (var executor = Executors.newFixedThreadPool(2)) {
+            var first = executor.submit(() -> {
+                ready.countDown();
+                if (!start.await(10, TimeUnit.SECONDS)) {
+                    throw new IllegalStateException("Timed out waiting to start");
+                }
+                return postOrder(request, "idem-concurrent", OrderResponse.class);
+            });
+            var second = executor.submit(() -> {
+                ready.countDown();
+                if (!start.await(10, TimeUnit.SECONDS)) {
+                    throw new IllegalStateException("Timed out waiting to start");
+                }
+                return postOrder(request, "idem-concurrent", OrderResponse.class);
+            });
+            assertThat(ready.await(10, TimeUnit.SECONDS)).isTrue();
+            start.countDown();
+            var responses = List.of(first.get(30, TimeUnit.SECONDS), second.get(30, TimeUnit.SECONDS));
+            assertThat(responses).extracting(ResponseEntity::getStatusCode)
+                    .containsExactlyInAnyOrder(HttpStatus.CREATED, HttpStatus.OK);
+            assertThat(responses.stream().map(response -> response.getHeaders().getFirst(EXECUTION_BRANCH)))
+                    .containsExactlyInAnyOrder(ORDER_CREATED_STANDARD.headerValue(), ORDER_IDEMPOTENT_REPLAY.headerValue());
+            assertThat(responses.stream().map(response -> response.getBody().orderId()).distinct()).hasSize(1);
+        }
+        assertThat(orderRepository.count()).isEqualTo(orderCountBefore + 1);
+        assertThat(inventoryRepository.findBySku(sku).orElseThrow().getAvailableQuantity()).isZero();
     }
 
     @Test
