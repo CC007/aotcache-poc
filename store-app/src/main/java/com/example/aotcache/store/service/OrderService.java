@@ -10,6 +10,7 @@ import static com.example.aotcache.contract.ExecutionBranch.ORDER_VALIDATION_ERR
 import static com.example.aotcache.contract.OrderStatus.CONFIRMED;
 import static com.example.aotcache.contract.OrderStatus.EXPEDITED_VIP;
 import static com.example.aotcache.store.domain.ProductStatus.DISCONTINUED;
+import static com.example.aotcache.store.service.NormalizedStrings.normalizeOptional;
 import static com.example.aotcache.store.service.PricingService.BULK_TIER_ONE_QUANTITY;
 import static com.example.aotcache.store.service.PricingService.BULK_TIER_ONE_RATE;
 import static com.example.aotcache.store.service.PricingService.BULK_TIER_TWO_QUANTITY;
@@ -127,7 +128,7 @@ public class OrderService {
                     "Idempotency-Key header must not be blank when provided",
                     Map.of("field", "Idempotency-Key"));
         }
-        var idempotencyKey = normalizeOptional(rawIdempotencyKey);
+        var idempotencyKey = normalizeOptional(rawIdempotencyKey).orElse(null);
         if (idempotencyKey != null && idempotencyKey.length() > MAX_IDEMPOTENCY_KEY_LENGTH) {
             throw validationError(
                     "INVALID_IDEMPOTENCY_KEY",
@@ -286,7 +287,7 @@ public class OrderService {
 
     @Transactional(readOnly = true)
     public Optional<OrderResponse> findOrderById(String rawOrderId) {
-        var orderId = normalizeOptional(rawOrderId);
+        var orderId = normalizeOptional(rawOrderId).orElse(null);
         if (orderId == null) {
             return Optional.empty();
         }
@@ -300,7 +301,7 @@ public class OrderService {
             throw validationError("EMPTY_ORDER_PAYLOAD", "Order request payload must not be null", Map.of());
         }
 
-        var customerId = normalizeOptional(request.customerId());
+        var customerId = normalizeOptional(request.customerId()).orElse(null);
         if (customerId == null) {
             throw validationError(
                     "INVALID_CUSTOMER_ID",
@@ -308,7 +309,7 @@ public class OrderService {
                     Map.of("field", "customerId"));
         }
 
-        var paymentToken = normalizeOptional(request.paymentToken());
+        var paymentToken = normalizeOptional(request.paymentToken()).orElse(null);
         if (paymentToken == null || !isValidPaymentToken(paymentToken)) {
             var details = new LinkedHashMap<String, String>();
             details.put("field", "paymentToken");
@@ -340,7 +341,7 @@ public class OrderService {
                         "Order line item at index " + i + " must not be null",
                         Map.of("index", Integer.toString(i)));
             }
-            var sku = normalizeOptional(item.sku());
+            var sku = normalizeOptional(item.sku()).orElse(null);
             if (sku == null) {
                 throw validationError(
                         "INVALID_SKU",
@@ -364,7 +365,7 @@ public class OrderService {
         var tier = request.customerTier() != null
                 ? request.customerTier()
                 : STANDARD;
-        var promoCode = normalizeOptional(request.promoCode());
+        var promoCode = normalizeOptional(request.promoCode()).orElse(null);
 
         return new ValidatedOrderInput(
                 customerId,
@@ -619,14 +620,6 @@ public class OrderService {
 
     private static BigDecimal scaleMoney(BigDecimal value) {
         return value.setScale(2, RoundingMode.HALF_UP);
-    }
-
-    private static String normalizeOptional(String value) {
-        if (value == null) {
-            return null;
-        }
-        var trimmed = value.trim();
-        return trimmed.isEmpty() ? null : trimmed;
     }
 
     private record NormalizedOrderLine(String sku, int quantity) {
