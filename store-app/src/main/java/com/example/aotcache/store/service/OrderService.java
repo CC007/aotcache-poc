@@ -194,26 +194,6 @@ public class OrderService {
             appliedPromo = validatePromoForOrder(validated.promoCode(), subtotal, now);
         }
 
-        // 2. Deterministic SKU-ordered stock reservation & flush (prevents deadlocks and rolls back on 409)
-        var requestedQuantitiesBySku = new TreeMap<String, Integer>();
-        for (var line : validated.lines()) {
-            requestedQuantitiesBySku.merge(line.sku(), line.quantity(), Math::addExact);
-        }
-        for (var entry : requestedQuantitiesBySku.entrySet()) {
-            var sku = entry.getKey();
-            var requestedQty = entry.getValue();
-            var inventoryItem = inventoryRepository.findBySku(sku)
-                    .orElseThrow(() -> insufficientStockException(sku, requestedQty, 0));
-
-            var availableBefore = inventoryItem.getAvailableQuantity();
-            if (availableBefore < requestedQty) {
-                throw insufficientStockException(sku, requestedQty, availableBefore);
-            }
-
-            inventoryItem.deductAvailableStock(requestedQty, now);
-            inventoryRepository.saveAndFlush(inventoryItem);
-        }
-
         // 3. Calculate discounts, shipping, tax, grand total, and loyalty points
         var customerTier = validated.customerTier();
         var expedited = validated.expeditedShipping() || customerTier.isVipOrHigher();
@@ -277,12 +257,38 @@ public class OrderService {
                     line.lineTotal()));
         }
 
+        // Claim the unique key before stock mutations, so concurrent retries wait for this
+        // transaction and cannot observe a stock failure ahead of an in-flight duplicate.
         orderRepository.saveAndFlush(orderEntity);
+
+        var requestedQuantitiesBySku = new TreeMap<String, Integer>();
+        for (var line : validated.lines()) {
+            requestedQuantitiesBySku.merge(line.sku(), line.quantity(), Math::addExact);
+        }
+        for (var entry : requestedQuantitiesBySku.entrySet()) {
+            var sku = entry.getKey();
+            var requestedQty = entry.getValue();
+            var inventoryItem = inventoryRepository.findBySku(sku)
+                    .orElseThrow(() -> insufficientStockException(sku, requestedQty, 0));
+            var availableBefore = inventoryItem.getAvailableQuantity();
+            if (availableBefore < requestedQty) {
+                throw insufficientStockException(sku, requestedQty, availableBefore);
+            }
+            inventoryItem.deductAvailableStock(requestedQty, now);
+            inventoryRepository.saveAndFlush(inventoryItem);
+        }
 
         var branch = expedited
                 ? ORDER_CREATED_EXPEDITED_VIP
                 : ORDER_CREATED_STANDARD;
         return BranchResult.of(branch, createdResponse);
+    }
+
+    @Transactional(readOnly = true)
+    public Optional<BranchResult<OrderResponse>> findReplay(String rawIdempotencyKey) {
+        return normalizeOptional(rawIdempotencyKey)
+                .flatMap(orderRepository::findByIdempotencyKey)
+                .map(order -> BranchResult.of(ORDER_IDEMPOTENT_REPLAY, resolveReplayResponse(order)));
     }
 
     @Transactional(readOnly = true)

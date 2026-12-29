@@ -364,7 +364,7 @@ class OrderServiceTest {
                             .containsEntry("availableQuantity", "25");
                 });
         assertThat(fiftyDollarInventory.getAvailableQuantity()).isEqualTo(25);
-        verify(orderRepository, never()).saveAndFlush(any());
+        verify(orderRepository).saveAndFlush(any());
     }
 
     @Test

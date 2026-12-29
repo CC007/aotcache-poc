@@ -3,6 +3,7 @@ package com.example.aotcache.store.web;
 import static com.example.aotcache.contract.ApiHeaders.IDEMPOTENCY_KEY;
 import static com.example.aotcache.contract.ApiPaths.ORDERS;
 import static com.example.aotcache.contract.ApiPaths.ORDER_BY_ID_TEMPLATE;
+import static com.example.aotcache.contract.ExecutionBranch.ORDER_REJECTED_INSUFFICIENT_STOCK;
 import static java.util.Objects.requireNonNull;
 
 import com.example.aotcache.contract.ApiErrorResponse;
@@ -22,6 +23,8 @@ import jakarta.validation.constraints.Positive;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.validation.annotation.Validated;
@@ -55,7 +58,20 @@ public class OrderController {
     public ResponseEntity<OrderResponse> createOrder(
             @RequestHeader(name = IDEMPOTENCY_KEY, required = false) String idempotencyKey,
             @Valid @NotNull @RequestBody ValidatedOrderPayload payload) {
-        return BranchResponse.of(orderService.createOrder(payload.toContractRequest(), idempotencyKey));
+        try {
+            return BranchResponse.of(orderService.createOrder(payload.toContractRequest(), idempotencyKey));
+        } catch (DataIntegrityViolationException | OptimisticLockingFailureException ex) {
+            return orderService.findReplay(idempotencyKey)
+                    .map(BranchResponse::of)
+                    .orElseThrow(() -> ex);
+        } catch (BranchBusinessException ex) {
+            if (ex.getBranch() != ORDER_REJECTED_INSUFFICIENT_STOCK) {
+                throw ex;
+            }
+            return orderService.findReplay(idempotencyKey)
+                    .map(BranchResponse::of)
+                    .orElseThrow(() -> ex);
+        }
     }
 
     @GetMapping(ORDER_BY_ID_TEMPLATE)
