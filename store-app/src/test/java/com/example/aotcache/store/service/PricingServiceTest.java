@@ -3,6 +3,7 @@ package com.example.aotcache.store.service;
 import static com.example.aotcache.contract.CustomerTier.PLATINUM;
 import static com.example.aotcache.contract.CustomerTier.STANDARD;
 import static com.example.aotcache.contract.CustomerTier.VIP;
+import static com.example.aotcache.contract.ExecutionBranch.PRODUCT_NOT_FOUND;
 import static com.example.aotcache.contract.ExecutionBranch.QUOTE_BULK_DISCOUNT;
 import static com.example.aotcache.contract.ExecutionBranch.QUOTE_PROMO_APPLIED;
 import static com.example.aotcache.contract.ExecutionBranch.QUOTE_PROMO_REJECTED;
@@ -373,6 +374,44 @@ class PricingServiceTest {
         assertThat(body.taxAmount()).isEqualTo(new BigDecimal("4.32"));
         assertThat(body.grandTotal()).isEqualTo(new BigDecimal("58.29"));
         assertThat(body.grandTotal().scale()).isEqualTo(2);
+    }
+
+    @Test
+    void aggregatesFractionalCentPricesBeforeRoundingSubtotal() {
+        var fractional = new ProductEntity(
+                "prod-fractional", "SKU-FRACTIONAL", "Fractional", "TEST", "Precision fixture",
+                new BigDecimal("0.005"), new BigDecimal("0.050"), 1, false, ACTIVE, List.of(), FIXED_NOW);
+        when(productRepository.findBySkuIn(Set.of("SKU-FRACTIONAL"))).thenReturn(List.of(fractional));
+
+        var result = pricingService.calculateQuote(new PriceQuoteRequest(
+                "c1", STANDARD, null,
+                List.of(new QuoteItemRequest("SKU-FRACTIONAL", 1), new QuoteItemRequest("SKU-FRACTIONAL", 1))));
+
+        assertThat(result.body().subtotal()).isEqualByComparingTo("0.01");
+        assertThat(result.body().grandTotal()).isEqualByComparingTo("8.00");
+    }
+
+    @Test
+    void defaultsMissingTierToStandardInResponse() {
+        var result = pricingService.calculateQuote(new PriceQuoteRequest(
+                "c1", null, null, List.of(new QuoteItemRequest("SKU-FIFTY", 1))));
+
+        assertThat(result.branch()).isEqualTo(QUOTE_STANDARD);
+        assertThat(result.body().customerTier()).isEqualTo(STANDARD);
+    }
+
+    @Test
+    void missingProductIsReportedWhenRepositoryReturnsOnlySomeRequestedSkus() {
+        when(productRepository.findBySkuIn(Set.of("SKU-FIFTY", "MISSING")))
+                .thenReturn(List.of(fiftyDollarItem));
+        var request = new PriceQuoteRequest("c1", STANDARD, null,
+                List.of(new QuoteItemRequest("SKU-FIFTY", 1), new QuoteItemRequest("MISSING", 1)));
+
+        assertThatThrownBy(() -> pricingService.calculateQuote(request))
+                .isInstanceOfSatisfying(BranchBusinessException.class, ex -> {
+                    assertThat(ex.getBranch()).isEqualTo(PRODUCT_NOT_FOUND);
+                    assertThat(ex.getDetails()).containsEntry("sku", "MISSING");
+                });
     }
 
     @Test
