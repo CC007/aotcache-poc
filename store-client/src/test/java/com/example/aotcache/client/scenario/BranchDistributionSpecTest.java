@@ -314,12 +314,8 @@ class BranchDistributionSpecTest {
         missingRareAt1000.put(ExecutionBranch.ORDER_VALIDATION_ERROR, 0L);
         missingRareAt1000.put(
                 ExecutionBranch.ORDER_CREATED_STANDARD,
-<<<<<<< HEAD
-                missingRareAt1000.get(ExecutionBranch.ORDER_CREATED_STANDARD)
+                Objects.requireNonNull(missingRareAt1000.get(ExecutionBranch.ORDER_CREATED_STANDARD))
                         + BranchDistributionSpec.basisPoints(ExecutionBranch.ORDER_VALIDATION_ERROR) / 10L
-=======
-                Objects.requireNonNull(missingRareAt1000.get(ExecutionBranch.ORDER_CREATED_STANDARD)) + 10L
->>>>>>> 2150675 (Enforce JSpecify nullability and var/mutability rules across store-db-setup and store-client)
         );
         var missingResult = BranchDistributionSpec.validateDistribution(missingRareAt1000);
         assertThat(missingResult.passed()).isFalse();
