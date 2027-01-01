@@ -1,5 +1,6 @@
 package com.example.aotcache.dbsetup;
 
+import com.google.errorprone.annotations.Var;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
@@ -30,7 +31,7 @@ enum StoreDatabaseCleanup {
         }
         var names = databaseFiles(dir, jdbcUrl);
         try {
-            var current = dir.getRoot();
+            @Var var current = dir.getRoot();
             for (var part : dir) {
                 current = current.resolve(part);
                 if (Files.isSymbolicLink(current)) {
