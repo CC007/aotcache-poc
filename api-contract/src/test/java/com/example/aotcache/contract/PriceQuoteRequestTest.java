@@ -10,13 +10,15 @@ import org.junit.jupiter.api.Test;
 
 class PriceQuoteRequestTest {
     @Test
-    void nullLineIsRejectedWithDescriptiveMessage() {
+    void nullLineIsPreservedInAnImmutableSnapshotForValidation() {
         var items = new ArrayList<QuoteItemRequest>();
         items.add(null);
+        var request = new PriceQuoteRequest(null, null, null, items);
 
-        assertThatThrownBy(() -> new PriceQuoteRequest(null, null, null, items))
-                .isInstanceOf(IllegalArgumentException.class)
-                .hasMessage("Quote line items must not contain null");
+        items.clear();
+
+        assertThat(request.items()).containsExactly((QuoteItemRequest) null);
+        assertThatThrownBy(() -> request.items().clear()).isInstanceOf(UnsupportedOperationException.class);
     }
 
     @Test
@@ -55,7 +57,7 @@ class PriceQuoteRequestTest {
         var items = List.of(item);
         var request = new PriceQuoteRequest(null, null, null, items);
 
-        assertThat(request.items()).isSameAs(items).containsExactly(item);
+        assertThat(request.items()).containsExactly(item);
         assertThatThrownBy(() -> request.items().clear()).isInstanceOf(UnsupportedOperationException.class);
     }
 }
