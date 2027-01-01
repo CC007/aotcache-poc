@@ -8,6 +8,7 @@ import jakarta.validation.constraints.NotNull;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Objects;
 
 /**
  * Pricing quote request payload for {@code POST /api/pricing/quote}.
@@ -21,7 +22,14 @@ public record PriceQuoteRequest(
         List<@NotNull @Valid QuoteItemRequest> items
 ) {
     public PriceQuoteRequest {
-        // Preserve null elements for container-element validation; List.copyOf rejects them immediately.
-        items = items == null ? List.of() : Collections.unmodifiableList(new ArrayList<>(items));
+        if (items == null) {
+            items = List.of();
+        } else if (items.stream().anyMatch(Objects::isNull)) {
+            // Preserve null elements for container-element validation; List.copyOf rejects them.
+            items = Collections.unmodifiableList(new ArrayList<>(items));
+        } else {
+            // List.copyOf can reuse recognized immutable lists and snapshots mutable inputs.
+            items = List.copyOf(items);
+        }
     }
 }

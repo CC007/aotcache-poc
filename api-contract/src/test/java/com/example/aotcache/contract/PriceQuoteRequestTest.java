@@ -4,6 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
 import org.junit.jupiter.api.Test;
 
 class PriceQuoteRequestTest {
@@ -16,6 +18,38 @@ class PriceQuoteRequestTest {
         items.clear();
 
         assertThat(request.items()).containsExactly((QuoteItemRequest) null);
+        assertThatThrownBy(() -> request.items().clear()).isInstanceOf(UnsupportedOperationException.class);
+    }
+
+    @Test
+    void nullFreeMutableItemsAreAnImmutableSnapshot() {
+        var item = new QuoteItemRequest("SKU", 1);
+        var items = new ArrayList<>(List.of(item));
+        var request = new PriceQuoteRequest(null, null, null, items);
+
+        items.clear();
+
+        assertThat(request.items()).containsExactly(item);
+        assertThatThrownBy(() -> request.items().clear()).isInstanceOf(UnsupportedOperationException.class);
+    }
+
+    @Test
+    void unmodifiableViewIsSnapshottedRatherThanTrustedAsImmutable() {
+        var item = new QuoteItemRequest("SKU", 1);
+        var backing = new ArrayList<>(List.of(item));
+        var request = new PriceQuoteRequest(null, null, null, Collections.unmodifiableList(backing));
+
+        backing.clear();
+
+        assertThat(request.items()).containsExactly(item);
+    }
+
+    @Test
+    void immutableItemsRemainUnmodifiable() {
+        var item = new QuoteItemRequest("SKU", 1);
+        var request = new PriceQuoteRequest(null, null, null, List.of(item));
+
+        assertThat(request.items()).containsExactly(item);
         assertThatThrownBy(() -> request.items().clear()).isInstanceOf(UnsupportedOperationException.class);
     }
 }
