@@ -11,6 +11,7 @@ import static com.example.aotcache.contract.ExecutionBranch.QUOTE_STANDARD;
 import static com.example.aotcache.contract.ExecutionBranch.QUOTE_VIP_TIER;
 import static com.example.aotcache.store.domain.ProductStatus.ACTIVE;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.containsString;
 import static org.springframework.http.MediaType.APPLICATION_JSON;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -175,8 +176,8 @@ class PricingControllerIntegrationTest {
     void nullLineIsRejected() throws Exception {
         mockMvc.perform(post(PRICING_QUOTE).contentType(APPLICATION_JSON).content("{\"items\":[null]}"))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.errorCode").value("VALIDATION_ERROR"))
-                .andExpect(jsonPath("$.details['items[0]']").exists());
+                .andExpect(jsonPath("$.errorCode").value("BAD_REQUEST"))
+                .andExpect(jsonPath("$.message", containsString("Quote line items must not contain null")));
     }
 
     @Test
