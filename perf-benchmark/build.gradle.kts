@@ -20,6 +20,7 @@ val aotCache = configurations.create("aotCache") {
 
 dependencies {
     implementation(project(":store-client"))
+    testRuntimeOnly(libs.h2)
 
     bootJar(project(path = ":store-app", configuration = "bootJarArtifact"))
     dbSetupJar(project(path = ":store-db-setup", configuration = "dbSetupBootJarArtifact"))

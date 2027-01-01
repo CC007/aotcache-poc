@@ -144,6 +144,82 @@ class ColdStartBenchmarkRunnerTest {
     }
 
     @Test
+    void setupFailureAbortsTrialBeforeServerLaunch(@TempDir Path tempDir) {
+        TargetProcessLauncher launcher = (config, aot) -> {
+            throw new IOException("setup failed");
+        };
+        var config = new BenchmarkConfig(tempDir.resolve("app.jar"), AotMode.FALSE, null,
+                tempDir.resolve("reports"), 0, 1, 1, Duration.ofMillis(2), Duration.ofSeconds(5),
+                Duration.ofSeconds(5), BenchmarkConfig.currentJavaExecutable(), List.of());
+        assertThatThrownBy(() -> new ColdStartBenchmarkRunner(launcher).runSingle(config, false))
+                .isInstanceOf(IOException.class).hasMessageContaining("setup failed");
+    }
+
+    @Test
+    void preparedResourcesAreClosedWhenServerStartFails(@TempDir Path tempDir) {
+        var closed = new AtomicBoolean();
+        TargetProcessLauncher launcher = (config, aot) -> new PreparedTarget() {
+            @Override
+            public URI baseUri() {
+                return URI.create("http://127.0.0.1:1234");
+            }
+
+            @Override
+            public TargetProcessHandle start() throws IOException {
+                throw new IOException("launch failed");
+            }
+
+            @Override
+            public void close() {
+                closed.set(true);
+            }
+        };
+        var config = new BenchmarkConfig(tempDir.resolve("app.jar"), AotMode.FALSE, null,
+                tempDir.resolve("reports"), 0, 1, 1, Duration.ofMillis(2), Duration.ofSeconds(5),
+                Duration.ofSeconds(5), BenchmarkConfig.currentJavaExecutable(), List.of());
+        assertThatThrownBy(() -> new ColdStartBenchmarkRunner(launcher).runSingle(config, false))
+                .isInstanceOf(IOException.class).hasMessageContaining("launch failed");
+        assertThat(closed).isTrue();
+    }
+
+    @Test
+    void setupFinishesBeforeRecordedStartAndServerLaunch(@TempDir Path tempDir) throws Exception {
+        var setup = new StoreJarProcessLauncher(Path.of(System.getProperty("store.db.setup.jar")),
+                Duration.ofSeconds(60), tempDir);
+        var server = new FakeServerLauncher(0, 0);
+        var setupFinished = new java.util.concurrent.atomic.AtomicReference<Instant>();
+        TargetProcessLauncher launcher = (config, aot) -> {
+            var database = setup.prepare(config, aot);
+            setupFinished.set(Instant.now());
+            var target = server.prepare(config, aot);
+            return new PreparedTarget() {
+                @Override
+                public URI baseUri() {
+                    return target.baseUri();
+                }
+
+                @Override
+                public TargetProcessHandle start() throws IOException {
+                    assertThat(setupFinished.get()).isNotNull();
+                    return target.start();
+                }
+
+                @Override
+                public void close() {
+                    target.close();
+                    database.close();
+                }
+            };
+        };
+        var config = new BenchmarkConfig(tempDir.resolve("app.jar"), AotMode.FALSE, null,
+                tempDir.resolve("reports"), 0, 1, 1, Duration.ofMillis(2), Duration.ofSeconds(5),
+                Duration.ofSeconds(5), BenchmarkConfig.currentJavaExecutable(), List.of());
+        var result = new ColdStartBenchmarkRunner(launcher).runSingle(config, false);
+        assertThat(result.startedAt()).isAfterOrEqualTo(setupFinished.get());
+        assertThat(server.instances()).hasSize(1);
+    }
+
+    @Test
     void executesFullEndToEndBenchmarkAndExportsCsvAndJson(@TempDir Path tempDir) throws Exception {
         FakeServerLauncher launcher = new FakeServerLauncher(1, 0);
         ColdStartBenchmarkRunner runner = new ColdStartBenchmarkRunner(launcher);
