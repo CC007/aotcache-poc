@@ -20,7 +20,7 @@ public enum BenchmarkPngChart {
 
     public static final int WIDTH = 1200;
     public static final int HEIGHT = 760;
-    public static final String FILENAME = "benchmark.png";
+    public static final String FILENAME = "latency-graph.png";
     static final Color BASELINE = new Color(28, 93, 164);
     static final Color CACHE = new Color(194, 91, 24);
     private static final Color TEXT = new Color(35, 40, 48);
@@ -54,6 +54,7 @@ public enum BenchmarkPngChart {
     private static void draw(Graphics2D g, BenchmarkSuiteResult suite) {
         g.setColor(Color.WHITE);
         g.fillRect(0, 0, WIDTH, HEIGHT);
+        g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
         g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
         g.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 22));
         g.setColor(TEXT);
@@ -62,13 +63,13 @@ public enum BenchmarkPngChart {
         g.drawString("Each dot is a measurement; startup points are completed runs only.", LEFT, 63);
         marker(g, BASELINE, 120, 87, true);
         g.setColor(TEXT);
-        g.drawString("Cache disabled", 133, 92);
-        marker(g, CACHE, 300, 87, true);
+        g.drawString("Baseline (cache disabled)", 133, 92);
+        marker(g, CACHE, 350, 87, true);
         g.setColor(TEXT);
-        g.drawString("Cache enabled", 313, 92);
-        marker(g, TEXT, 478, 87, false);
+        g.drawString("Cached (cache enabled)", 363, 92);
+        marker(g, TEXT, 570, 87, false);
         g.setColor(TEXT);
-        g.drawString("Failed / mismatched request", 492, 92);
+        g.drawString("Failed / mismatched request", 584, 92);
 
         var maxTtfr = suite.runs().stream().mapToLong(BenchmarkRunResult::ttfrNanos).max().orElse(0L);
         var maxRequest = suite.runs().stream().flatMap(run -> run.samples().stream())

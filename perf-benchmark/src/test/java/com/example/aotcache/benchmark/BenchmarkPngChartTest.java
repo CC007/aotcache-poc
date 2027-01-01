@@ -85,7 +85,7 @@ class BenchmarkPngChartTest {
     @Test
     void exporterPublishesChartPath() throws Exception {
         var artifacts = new BenchmarkDataExporter().export(suite(AotMode.FALSE, List.of()), tempDir);
-        assertThat(artifacts.chartPng()).isEqualTo(tempDir.resolve("benchmark.png")).exists();
+        assertThat(artifacts.chartPng()).isEqualTo(tempDir.resolve("latency-graph.png")).exists();
         assertThat(ImageIO.read(artifacts.chartPng().toFile())).isNotNull();
     }
 
