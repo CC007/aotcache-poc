@@ -12,6 +12,9 @@ dependencies {
     api(libs.jackson.databind)
     api(libs.jackson.datatype.jsr310)
     api(libs.jakarta.validation.api)
+
+    testImplementation(platform(libs.spring.boot.dependencies))
+    testImplementation("org.hibernate.validator:hibernate-validator")
 }
 
 // Compile as a separate consumer so api versus implementation visibility is exercised.
