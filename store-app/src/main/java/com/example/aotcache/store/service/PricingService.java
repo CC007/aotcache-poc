@@ -131,8 +131,9 @@ public class PricingService {
             }
         }
 
+        // Every normalized SKU was checked against this local map above.
         var subtotal = roundToCents(normalizedLines.stream()
-                .map(line -> requireNonNull(productsBySku.get(line.sku())).getUnitPrice()
+                .map(line -> productsBySku.get(line.sku()).getUnitPrice()
                         .multiply(BigDecimal.valueOf(line.quantity())))
                 .reduce(ZERO, BigDecimal::add));
 
@@ -274,7 +275,7 @@ public class PricingService {
         var breakdowns = new ArrayList<QuoteLineBreakdown>(normalizedLines.size());
         var applyBulk = bulkRate.signum() > 0;
         for (var line : normalizedLines) {
-            var product = requireNonNull(productsBySku.get(line.sku()));
+            var product = productsBySku.get(line.sku());
             var unitPrice = roundToCents(product.getUnitPrice());
             var lineSubtotal = roundToCents(product.getUnitPrice().multiply(BigDecimal.valueOf(line.quantity())));
             var bulkDiscount = applyBulk ? roundToCents(lineSubtotal.multiply(bulkRate)) : ZERO;

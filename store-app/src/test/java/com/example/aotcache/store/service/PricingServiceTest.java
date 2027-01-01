@@ -436,6 +436,8 @@ class PricingServiceTest {
         var result = pricingService.calculateQuote(request);
 
         assertThat(result.body().lines()).hasSize(2);
+        assertThat(result.body().lines().get(0).lineSubtotal()).isEqualByComparingTo("50.00");
+        assertThat(result.body().lines().get(1).lineSubtotal()).isEqualByComparingTo("100.00");
         assertThat(result.body().subtotal()).isEqualByComparingTo("150.00");
         org.mockito.Mockito.verify(productRepository).findBySkuIn(Set.of("SKU-FIFTY"));
     }
