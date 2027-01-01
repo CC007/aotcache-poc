@@ -115,7 +115,18 @@ public final class ColdStartBenchmarkRunner {
             List<BranchScenarioTemplate> scenarioSequence,
             HttpClient httpClient
     ) throws IOException, InterruptedException {
-        PreparedTarget preparedTarget = processLauncher.prepare(config, aotCacheEnabled);
+        try (var preparedTarget = processLauncher.prepare(config, aotCacheEnabled)) {
+            return executePreparedRun(config, aotCacheEnabled, scenarioSequence, httpClient, preparedTarget);
+        }
+    }
+
+    private BenchmarkRunResult executePreparedRun(
+            BenchmarkConfig config,
+            boolean aotCacheEnabled,
+            List<BranchScenarioTemplate> scenarioSequence,
+            HttpClient httpClient,
+            PreparedTarget preparedTarget
+    ) throws IOException, InterruptedException {
         URI baseUri = preparedTarget.baseUri();
 
         Duration probeTimeout = minDuration(HEALTH_PROBE_TIMEOUT, config.startupTimeout());

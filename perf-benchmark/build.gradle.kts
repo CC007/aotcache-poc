@@ -34,6 +34,13 @@ val aotCacheMode = providers.gradleProperty("aotCache")
     .map { it.lowercase() }
     .getOrElse("compare")
 
+tasks.named<Test>("test") {
+    inputs.files(dbSetupJar).withPathSensitivity(PathSensitivity.RELATIVE)
+    jvmArgumentProviders.add(CommandLineArgumentProvider {
+        listOf("-Dstore.db.setup.jar=${dbSetupJar.singleFile.absolutePath}")
+    })
+}
+
 val perfReportDir = layout.buildDirectory.dir("reports/perf")
 
 tasks.register<JavaExec>("perfTest") {

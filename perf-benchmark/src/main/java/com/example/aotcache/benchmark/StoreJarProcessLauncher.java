@@ -6,6 +6,7 @@ import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -23,8 +24,38 @@ public final class StoreJarProcessLauncher implements TargetProcessLauncher {
 
     private static final long GRACEFUL_EXIT_WAIT_MILLIS = 3_000L;
 
+    private static final Duration DEFAULT_SETUP_TIMEOUT = Duration.ofSeconds(60);
+    private final Path setupJar;
+    private final Duration setupTimeout;
+    private final Path trialRoot;
+
+    public StoreJarProcessLauncher() {
+        this(requiredSetupJar(), DEFAULT_SETUP_TIMEOUT, Path.of(System.getProperty("java.io.tmpdir")));
+    }
+
+    StoreJarProcessLauncher(Path setupJar, Duration setupTimeout, Path trialRoot) {
+        this.setupJar = requireNonNull(setupJar, "setupJar").toAbsolutePath().normalize();
+        this.setupTimeout = requireNonNull(setupTimeout, "setupTimeout");
+        this.trialRoot = requireNonNull(trialRoot, "trialRoot");
+        if (setupTimeout.isNegative() || setupTimeout.isZero()) {
+            throw new IllegalArgumentException("setupTimeout must be positive");
+        }
+    }
+
+    private static Path requiredSetupJar() {
+        var value = System.getProperty("store.db.setup.jar");
+        if (value == null || value.isBlank()) {
+            throw new IllegalArgumentException("Missing required system property -Dstore.db.setup.jar");
+        }
+        var path = Path.of(value).toAbsolutePath().normalize();
+        if (!Files.isRegularFile(path)) {
+            throw new IllegalArgumentException("store.db.setup.jar does not exist or is not a file: " + path);
+        }
+        return path;
+    }
+
     @Override
-    public PreparedTarget prepare(BenchmarkConfig config, boolean aotCacheEnabled) throws IOException {
+    public PreparedTarget prepare(BenchmarkConfig config, boolean aotCacheEnabled) throws IOException, InterruptedException {
         requireNonNull(config, "config");
         if (config.storeAppJar() == null) {
             throw new IllegalArgumentException("BenchmarkConfig.storeAppJar must not be null");
@@ -33,37 +64,65 @@ public final class StoreJarProcessLauncher implements TargetProcessLauncher {
             throw new IllegalArgumentException("BenchmarkConfig.aotCacheFile must not be null when aotCacheEnabled=true");
         }
 
-        int port = allocateEphemeralPort();
-        Path workDir = Files.createTempDirectory("aotcache-perf-run-");
-        Path dataDir = workDir.resolve("data");
-        Files.createDirectories(dataDir);
-        Path logFile = workDir.resolve("store-app.log");
+        var port = allocateEphemeralPort();
+        var workDir = Files.createTempDirectory(trialRoot, "aotcache-perf-run-").toRealPath();
+        try {
+            var dataDir = workDir.resolve("data");
+            Files.createDirectories(dataDir);
+            runSetup(config, workDir, dataDir);
+            var logFile = workDir.resolve("store-app.log");
+            var command = buildCommand(config, aotCacheEnabled, port, dataDir);
+            var baseUri = URI.create("http://127.0.0.1:" + port);
+            var processBuilder = new ProcessBuilder(command)
+                    .directory(workDir.toFile())
+                    .redirectErrorStream(true)
+                    .redirectOutput(ProcessBuilder.Redirect.to(logFile.toFile()));
 
-        List<String> command = buildCommand(config, aotCacheEnabled, port, dataDir);
-        URI baseUri = URI.create("http://127.0.0.1:" + port);
+            return new PreparedTarget() {
+                @Override
+                public URI baseUri() {
+                    return baseUri;
+                }
 
-        ProcessBuilder processBuilder = new ProcessBuilder(command)
+                @Override
+                public TargetProcessHandle start() throws IOException {
+                    var process = processBuilder.start();
+                    return new OsProcessHandle(baseUri, process, logFile, workDir);
+                }
+
+                @Override
+                public void close() {
+                    deleteRecursivelyQuietly(workDir);
+                }
+            };
+        } catch (IOException | InterruptedException | RuntimeException ex) {
+            deleteRecursivelyQuietly(workDir);
+            throw ex;
+        }
+    }
+
+    private void runSetup(BenchmarkConfig config, Path workDir, Path dataDir) throws IOException, InterruptedException {
+        var logFile = workDir.resolve("setup.log");
+        var process = new ProcessBuilder(
+                config.javaExecutable().toAbsolutePath().toString(), "-jar", setupJar.toString(),
+                "--store.db.dir=" + dataDir)
                 .directory(workDir.toFile())
                 .redirectErrorStream(true)
-                .redirectOutput(ProcessBuilder.Redirect.to(logFile.toFile()));
-
-        return new PreparedTarget() {
-            @Override
-            public URI baseUri() {
-                return baseUri;
+                .redirectOutput(logFile.toFile())
+                .start();
+        try {
+            if (!process.waitFor(setupTimeout.toNanos(), TimeUnit.NANOSECONDS)) {
+                OsProcessHandle.destroyTreeForcibly(process);
+                throw new IOException("Database setup timed out after " + setupTimeout + ":\n" + readDiagnostics(logFile));
             }
-
-            @Override
-            public TargetProcessHandle start() throws IOException {
-                try {
-                    Process process = processBuilder.start();
-                    return new OsProcessHandle(baseUri, process, logFile, workDir);
-                } catch (IOException | RuntimeException ex) {
-                    deleteRecursivelyQuietly(workDir);
-                    throw ex;
-                }
+            if (process.exitValue() != 0) {
+                throw new IOException("Database setup failed with exit code " + process.exitValue() + ":\n" + readDiagnostics(logFile));
             }
-        };
+        } finally {
+            if (process.isAlive()) {
+                OsProcessHandle.destroyTreeForcibly(process);
+            }
+        }
     }
 
     public static List<String> buildCommand(
@@ -90,7 +149,7 @@ public final class StoreJarProcessLauncher implements TargetProcessLauncher {
         cmd.add(config.storeAppJar().toAbsolutePath().toString());
         cmd.add("--server.address=127.0.0.1");
         cmd.add("--server.port=" + port);
-        cmd.add("--store.data.dir=" + dataDir.toAbsolutePath());
+        cmd.add("--store.db.dir=" + dataDir.toAbsolutePath());
         cmd.add("--management.endpoint.shutdown.access=unrestricted");
         cmd.add("--management.endpoint.shutdown.enabled=true");
         cmd.add("--management.endpoints.web.exposure.include=health,shutdown");
@@ -130,19 +189,7 @@ public final class StoreJarProcessLauncher implements TargetProcessLauncher {
 
         @Override
         public String diagnostics() {
-            if (!Files.isRegularFile(logFile)) {
-                return "";
-            }
-            try {
-                String content = Files.readString(logFile, StandardCharsets.UTF_8);
-                int maxTailChars = 4_000;
-                if (content.length() <= maxTailChars) {
-                    return content;
-                }
-                return "...(truncated)...\n" + content.substring(content.length() - maxTailChars);
-            } catch (IOException ignored) {
-                return "";
-            }
+            return readDiagnostics(logFile);
         }
 
         @Override
@@ -183,6 +230,19 @@ public final class StoreJarProcessLauncher implements TargetProcessLauncher {
             } catch (InterruptedException ie) {
                 Thread.currentThread().interrupt();
             }
+        }
+    }
+
+    private static String readDiagnostics(Path logFile) {
+        try (var file = new java.io.RandomAccessFile(logFile.toFile(), "r")) {
+            var size = file.length();
+            var tailSize = (int) Math.min(size, 4_000);
+            var tail = new byte[tailSize];
+            file.seek(size - tailSize);
+            file.readFully(tail);
+            return (size > tailSize ? "...(truncated)...\n" : "") + new String(tail, StandardCharsets.UTF_8);
+        } catch (IOException ignored) {
+            return "(diagnostics unavailable)";
         }
     }
 
