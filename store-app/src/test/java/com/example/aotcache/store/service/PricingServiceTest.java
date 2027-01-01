@@ -14,6 +14,8 @@ import static com.example.aotcache.store.domain.ProductStatus.DISCONTINUED;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.example.aotcache.contract.PriceQuoteRequest;
@@ -439,7 +441,42 @@ class PricingServiceTest {
         assertThat(result.body().lines().get(0).lineSubtotal()).isEqualByComparingTo("50.00");
         assertThat(result.body().lines().get(1).lineSubtotal()).isEqualByComparingTo("100.00");
         assertThat(result.body().subtotal()).isEqualByComparingTo("150.00");
-        org.mockito.Mockito.verify(productRepository).findBySkuIn(Set.of("SKU-FIFTY"));
+        verify(productRepository).findBySkuIn(Set.of("SKU-FIFTY"));
+    }
+
+    @Test
+    void blankOptionalValuesAreAbsentAndSkuIsTrimmed() {
+        var result = pricingService.calculateQuote(new PriceQuoteRequest(
+                " \t ", STANDARD, "  ", List.of(new QuoteItemRequest(" SKU-FIFTY ", 1))));
+
+        assertThat(result.branch()).isEqualTo(QUOTE_STANDARD);
+        assertThat(result.body().customerId()).isNull();
+        assertThat(result.body().appliedPromoCode()).isNull();
+        assertThat(result.body().lines().get(0).sku()).isEqualTo("SKU-FIFTY");
+        verifyNoInteractions(promoCodeRepository);
+    }
+
+    @Test
+    void duplicateSkuQuantitiesReachBulkThresholdAndRetainPerLineRounding() {
+        var fractional = new ProductEntity(
+                "prod-fractional", "SKU-FRACTIONAL", "Fractional", "TEST", "Precision fixture",
+                new BigDecimal("0.065"), new BigDecimal("0.050"), 1, false, ACTIVE, List.of(), FIXED_NOW);
+        when(productRepository.findBySkuIn(Set.of("SKU-FRACTIONAL"))).thenReturn(List.of(fractional));
+
+        var result = pricingService.calculateQuote(new PriceQuoteRequest(
+                " c1 ", STANDARD, null,
+                List.of(new QuoteItemRequest(" SKU-FRACTIONAL ", 2), new QuoteItemRequest("SKU-FRACTIONAL", 3))));
+
+        assertThat(result.branch()).isEqualTo(QUOTE_BULK_DISCOUNT);
+        assertThat(result.body().customerId()).isEqualTo("c1");
+        assertThat(result.body().subtotal()).isEqualByComparingTo("0.33");
+        assertThat(result.body().lines()).hasSize(2);
+        assertThat(result.body().lines().get(0).lineSubtotal()).isEqualByComparingTo("0.13");
+        assertThat(result.body().lines().get(1).lineSubtotal()).isEqualByComparingTo("0.20");
+        assertThat(result.body().lines().get(0).bulkDiscount()).isEqualByComparingTo("0.01");
+        assertThat(result.body().lines().get(1).bulkDiscount()).isEqualByComparingTo("0.02");
+        assertThat(result.body().bulkDiscountTotal()).isEqualByComparingTo("0.03");
+        verify(productRepository).findBySkuIn(Set.of("SKU-FRACTIONAL"));
     }
 
     @Test
