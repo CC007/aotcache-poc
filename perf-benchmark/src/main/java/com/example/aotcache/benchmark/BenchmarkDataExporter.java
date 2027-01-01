@@ -53,11 +53,12 @@ public final class BenchmarkDataExporter {
     }
 
     /**
-     * Paths of exported machine-readable benchmark artifacts.
+     * Paths of exported benchmark artifacts.
      */
     public record ExportedArtifacts(
             Path metricsCsv,
-            Path summaryJson
+            Path summaryJson,
+            Path chartPng
     ) {
     }
 
@@ -68,11 +69,13 @@ public final class BenchmarkDataExporter {
         Files.createDirectories(reportDir);
         Path csvPath = reportDir.resolve(METRICS_CSV_FILENAME);
         Path jsonPath = reportDir.resolve(SUMMARY_JSON_FILENAME);
+        var chartPath = reportDir.resolve(BenchmarkPngChart.FILENAME);
 
         writeMetricsCsv(suiteResult, csvPath);
         writeSummaryJson(suiteResult, jsonPath);
+        BenchmarkPngChart.write(suiteResult, chartPath);
 
-        return new ExportedArtifacts(csvPath, jsonPath);
+        return new ExportedArtifacts(csvPath, jsonPath, chartPath);
     }
 
     public void writeMetricsCsv(BenchmarkSuiteResult suiteResult, Path csvFile) throws IOException {

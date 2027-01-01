@@ -21,6 +21,7 @@ public enum PerfBenchmarkMain {
         ExportedArtifacts exported = executeAndExport(config, runner, exporter, System.out);
         System.out.printf(Locale.ROOT, "Exported CSV metrics : %s%n", exported.metricsCsv());
         System.out.printf(Locale.ROOT, "Exported JSON summary: %s%n", exported.summaryJson());
+        System.out.printf(Locale.ROOT, "Exported PNG chart   : %s%n", exported.chartPng());
     }
 
     public static ExportedArtifacts executeAndExport(

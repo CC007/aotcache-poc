@@ -30,6 +30,10 @@ val aotCacheMode = providers.gradleProperty("aotCache")
 
 val perfReportDir = layout.buildDirectory.dir("reports/perf")
 
+tasks.withType<Test>().configureEach {
+    systemProperty("java.awt.headless", "true")
+}
+
 tasks.register<JavaExec>("perfTest") {
     group = "verification"
     description = "Runs cold-start TTFR and post-startup latency benchmarks."
