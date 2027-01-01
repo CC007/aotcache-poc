@@ -185,7 +185,7 @@ public class PricingService {
     }
 
     private static PriceQuoteResponse buildResponse(
-            QuoteContext context, String promoCode, ExecutionBranch branch,
+            QuoteContext context, @Nullable String promoCode, ExecutionBranch branch,
             List<QuoteLineBreakdown> lines, Discounts discounts) {
         var discountedSubtotal = roundToCents(context.subtotal().subtract(discounts.tier())
                 .subtract(discounts.promo()).subtract(discounts.bulk()));
@@ -275,7 +275,7 @@ public class PricingService {
         var breakdowns = new ArrayList<QuoteLineBreakdown>(normalizedLines.size());
         var applyBulk = bulkRate.signum() > 0;
         for (var line : normalizedLines) {
-            var product = productsBySku.get(line.sku());
+            var product = requireNonNull(productsBySku.get(line.sku()));
             var unitPrice = roundToCents(product.getUnitPrice());
             var lineSubtotal = roundToCents(product.getUnitPrice().multiply(BigDecimal.valueOf(line.quantity())));
             var bulkDiscount = applyBulk ? roundToCents(lineSubtotal.multiply(bulkRate)) : ZERO;

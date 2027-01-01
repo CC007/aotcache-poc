@@ -79,9 +79,9 @@ public interface ProductRepository extends JpaRepository<ProductEntity, String> 
             """)
     Page<ProductEntity> findFeaturedFilteredProducts(
             @Param("status") ProductStatus status,
-            @Param("category") String category,
-            @Param("minPrice") BigDecimal minPrice,
-            @Param("maxPrice") BigDecimal maxPrice,
+            @Param("category") @Nullable String category,
+            @Param("minPrice") @Nullable BigDecimal minPrice,
+            @Param("maxPrice") @Nullable BigDecimal maxPrice,
             Pageable pageable);
 
     long countByFeaturedTrueAndStatus(ProductStatus status);
