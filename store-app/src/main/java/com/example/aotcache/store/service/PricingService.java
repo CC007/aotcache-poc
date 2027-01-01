@@ -10,8 +10,8 @@ import static com.example.aotcache.store.domain.CustomerTier.PLATINUM;
 import static com.example.aotcache.store.domain.CustomerTier.STANDARD;
 import static com.example.aotcache.store.domain.CustomerTier.VIP;
 import static com.example.aotcache.store.domain.ProductStatus.DISCONTINUED;
-import static java.util.Objects.requireNonNull;
 import static com.example.aotcache.store.service.NormalizedStrings.normalizeOptional;
+import static java.util.Objects.requireNonNull;
 
 import com.example.aotcache.contract.ExecutionBranch;
 import com.example.aotcache.contract.PriceQuoteRequest;
@@ -29,7 +29,6 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.Clock;
 import java.time.Instant;
-import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -272,24 +271,22 @@ public class PricingService {
             List<NormalizedLine> normalizedLines,
             Map<String, ProductEntity> productsBySku,
             BigDecimal bulkRate) {
-        var breakdowns = new ArrayList<QuoteLineBreakdown>(normalizedLines.size());
         var applyBulk = bulkRate.signum() > 0;
-        for (var line : normalizedLines) {
+        return normalizedLines.stream().map(line -> {
             var product = productsBySku.get(line.sku());
             var unitPrice = roundToCents(product.getUnitPrice());
             var lineSubtotal = roundToCents(product.getUnitPrice().multiply(BigDecimal.valueOf(line.quantity())));
             var bulkDiscount = applyBulk ? roundToCents(lineSubtotal.multiply(bulkRate)) : ZERO;
             var lineTotal = roundToCents(lineSubtotal.subtract(bulkDiscount));
-            breakdowns.add(new QuoteLineBreakdown(
+            return new QuoteLineBreakdown(
                     product.getSku(),
                     product.getName(),
                     line.quantity(),
                     unitPrice,
                     lineSubtotal,
                     bulkDiscount,
-                    lineTotal));
-        }
-        return breakdowns;
+                    lineTotal);
+        }).toList();
     }
 
     private static BigDecimal computeShippingFee(CustomerTier customerTier, BigDecimal netMerchandiseSubtotal) {
