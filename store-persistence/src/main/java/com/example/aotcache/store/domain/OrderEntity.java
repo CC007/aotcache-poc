@@ -1,5 +1,7 @@
 package com.example.aotcache.store.domain;
 
+import static java.util.Objects.requireNonNull;
+
 import jakarta.persistence.CascadeType;
 import jakarta.persistence.Column;
 import jakarta.persistence.Embedded;
@@ -9,6 +11,7 @@ import jakarta.persistence.Enumerated;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Index;
+import jakarta.persistence.Lob;
 import jakarta.persistence.OneToMany;
 import jakarta.persistence.OrderBy;
 import jakarta.persistence.Table;
@@ -18,8 +21,6 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
-
-import static java.util.Objects.requireNonNull;
 
 /**
  * Portable JPA entity representing a persisted customer order and its line items with
@@ -68,7 +69,8 @@ public class OrderEntity {
     @Column(name = "loyalty_points_earned", nullable = false, updatable = false)
     private int loyaltyPointsEarned;
 
-    @Column(name = "cached_response_payload", length = 4096)
+    @Lob
+    @Column(name = "cached_response_payload")
     private String cachedResponsePayload;
 
     @Column(name = "created_at", nullable = false, updatable = false)
