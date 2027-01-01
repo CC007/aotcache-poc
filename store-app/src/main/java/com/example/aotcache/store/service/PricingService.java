@@ -130,10 +130,14 @@ public class PricingService {
             }
         }
 
-        // Every normalized SKU was checked against this local map above.
-        var subtotal = roundToCents(normalizedLines.stream()
-                .map(line -> productsBySku.get(line.sku()).getUnitPrice()
-                        .multiply(BigDecimal.valueOf(line.quantity())))
+        // Keep raw line amounts until after subtotal aggregation; line amounts are rounded separately.
+        var pricedLines = normalizedLines.stream().map(line -> {
+            var product = productsBySku.get(line.sku());
+            var amount = product.getUnitPrice().multiply(BigDecimal.valueOf(line.quantity()));
+            return new PricedLine(product, line.quantity(), amount);
+        }).toList();
+        var subtotal = roundToCents(pricedLines.stream()
+                .map(PricedLine::amount)
                 .reduce(ZERO, BigDecimal::add));
 
         var now = Instant.now(clock);
@@ -142,44 +146,34 @@ public class PricingService {
         var normalizedPromoCode = normalizeOptional(request.promoCode()).orElse(null);
         var context = new QuoteContext(normalizedCustomerId, tier, subtotal, now);
 
-        // Precedence (1) & (2): Explicit promo code evaluation -> QUOTE_PROMO_REJECTED (422) or QUOTE_PROMO_APPLIED (200)
+        var branch = QUOTE_STANDARD;
+        String appliedPromoCode = null;
+        var tierDiscount = ZERO;
+        var promoDiscount = ZERO;
+        var bulkRate = ZERO;
+
+        // A supplied promo is resolved first (including rejection), then bulk, then loyalty.
         if (normalizedPromoCode != null) {
             var promo = validateAndResolvePromo(normalizedPromoCode, subtotal, now);
-            var lines = buildLineBreakdowns(normalizedLines, productsBySku, ZERO);
-            var promoDiscount = computePromoDiscount(promo, subtotal);
-            var discounts = new Discounts(ZERO, promoDiscount, ZERO);
-            var response = buildResponse(context, promo.getCode(), QUOTE_PROMO_APPLIED, lines, discounts);
-            return BranchResult.of(QUOTE_PROMO_APPLIED, response);
-        }
-
-        // Precedence (3): Multi-unit bulk quantity break -> QUOTE_BULK_DISCOUNT (200)
-        if (quantity >= BULK_TIER_ONE_QUANTITY) {
-            var bulkRate = quantity >= BULK_TIER_TWO_QUANTITY ? BULK_TIER_TWO_RATE : BULK_TIER_ONE_RATE;
-            var lines = buildLineBreakdowns(normalizedLines, productsBySku, bulkRate);
-            var bulkDiscountTotal = roundToCents(lines.stream()
-                    .map(QuoteLineBreakdown::bulkDiscount)
-                    .reduce(ZERO, BigDecimal::add));
-
-            var discounts = new Discounts(ZERO, ZERO, bulkDiscountTotal);
-            var response = buildResponse(context, null, QUOTE_BULK_DISCOUNT, lines, discounts);
-            return BranchResult.of(QUOTE_BULK_DISCOUNT, response);
-        }
-
-        // Precedence (4): VIP / PLATINUM loyalty tier discount -> QUOTE_VIP_TIER (200)
-        if (tier.isVipOrHigher()) {
-            var lines = buildLineBreakdowns(normalizedLines, productsBySku, ZERO);
+            branch = QUOTE_PROMO_APPLIED;
+            appliedPromoCode = promo.getCode();
+            promoDiscount = computePromoDiscount(promo, subtotal);
+        } else if (quantity >= BULK_TIER_ONE_QUANTITY) {
+            branch = QUOTE_BULK_DISCOUNT;
+            bulkRate = quantity >= BULK_TIER_TWO_QUANTITY ? BULK_TIER_TWO_RATE : BULK_TIER_ONE_RATE;
+        } else if (tier.isVipOrHigher()) {
+            branch = QUOTE_VIP_TIER;
             var tierRate = tier == PLATINUM ? PLATINUM_DISCOUNT_RATE : VIP_DISCOUNT_RATE;
-            var tierDiscount = roundToCents(subtotal.multiply(tierRate));
-            var discounts = new Discounts(tierDiscount, ZERO, ZERO);
-            var response = buildResponse(context, null, QUOTE_VIP_TIER, lines, discounts);
-            return BranchResult.of(QUOTE_VIP_TIER, response);
+            tierDiscount = roundToCents(subtotal.multiply(tierRate));
         }
 
-        // Precedence (5): Standard customer tier baseline quote -> QUOTE_STANDARD (200)
-        var lines = buildLineBreakdowns(normalizedLines, productsBySku, ZERO);
-        var discounts = new Discounts(ZERO, ZERO, ZERO);
-        var response = buildResponse(context, null, QUOTE_STANDARD, lines, discounts);
-        return BranchResult.of(QUOTE_STANDARD, response);
+        var lines = buildLineBreakdowns(pricedLines, bulkRate);
+        var bulkDiscount = roundToCents(lines.stream()
+                .map(QuoteLineBreakdown::bulkDiscount)
+                .reduce(ZERO, BigDecimal::add));
+        var discounts = new Discounts(tierDiscount, promoDiscount, bulkDiscount);
+        var response = buildResponse(context, appliedPromoCode, branch, lines, discounts);
+        return BranchResult.of(branch, response);
     }
 
     private static PriceQuoteResponse buildResponse(
@@ -267,15 +261,12 @@ public class PricingService {
         return combined.compareTo(subtotal) > 0 ? subtotal : combined;
     }
 
-    private static List<QuoteLineBreakdown> buildLineBreakdowns(
-            List<NormalizedLine> normalizedLines,
-            Map<String, ProductEntity> productsBySku,
-            BigDecimal bulkRate) {
+    private static List<QuoteLineBreakdown> buildLineBreakdowns(List<PricedLine> pricedLines, BigDecimal bulkRate) {
         var applyBulk = bulkRate.signum() > 0;
-        return normalizedLines.stream().map(line -> {
-            var product = productsBySku.get(line.sku());
+        return pricedLines.stream().map(line -> {
+            var product = line.product();
             var unitPrice = roundToCents(product.getUnitPrice());
-            var lineSubtotal = roundToCents(product.getUnitPrice().multiply(BigDecimal.valueOf(line.quantity())));
+            var lineSubtotal = roundToCents(line.amount());
             var bulkDiscount = applyBulk ? roundToCents(lineSubtotal.multiply(bulkRate)) : ZERO;
             var lineTotal = roundToCents(lineSubtotal.subtract(bulkDiscount));
             return new QuoteLineBreakdown(
@@ -329,5 +320,8 @@ public class PricingService {
     }
 
     private record NormalizedLine(String sku, int quantity) {
+    }
+
+    private record PricedLine(ProductEntity product, int quantity, BigDecimal amount) {
     }
 }
