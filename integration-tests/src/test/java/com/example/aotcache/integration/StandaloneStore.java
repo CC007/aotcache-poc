@@ -2,7 +2,6 @@ package com.example.aotcache.integration;
 
 import static com.example.aotcache.contract.ApiPaths.HEALTH;
 
-import com.google.errorprone.annotations.Var;
 import java.io.IOException;
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -18,7 +17,6 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
 import java.util.regex.Pattern;
-import org.jspecify.annotations.Nullable;
 
 /** Owns both child processes and the temporary database for one standalone test run. */
 final class StandaloneStore implements AutoCloseable {
@@ -29,9 +27,9 @@ final class StandaloneStore implements AutoCloseable {
     private final Path directory;
     private final Path setupLog;
     private final Path serverLog;
-    private @Nullable Process setup;
-    private @Nullable Process server;
-    private @Nullable URI baseUri;
+    private Process setup;
+    private Process server;
+    private URI baseUri;
 
     private StandaloneStore(Path parent) throws IOException {
         directory = Files.createTempDirectory(parent, "standalone-store-");
@@ -106,7 +104,7 @@ final class StandaloneStore implements AutoCloseable {
             throw new IllegalStateException("Server was not launched");
         }
         var deadline = System.nanoTime() + timeout.toNanos();
-        @Var @Nullable URI discoveredUri = null;
+        URI discoveredUri = null;
         try (var client = HttpClient.newBuilder().connectTimeout(PROBE_TIMEOUT).build()) {
             while (System.nanoTime() < deadline) {
                 if (!process.isAlive()) {
@@ -168,7 +166,7 @@ final class StandaloneStore implements AutoCloseable {
 
     @Override
     public void close() throws IOException {
-        @Var var interrupted = Thread.interrupted();
+        var interrupted = Thread.interrupted();
         try {
             interrupted |= stop(server);
             interrupted |= stop(setup);
@@ -184,13 +182,13 @@ final class StandaloneStore implements AutoCloseable {
         }
     }
 
-    private static boolean stop(@Nullable Process process) throws IOException {
+    private static boolean stop(Process process) throws IOException {
         if (process == null || !process.isAlive()) {
             return false;
         }
-        @Var var interrupted = false;
+        var interrupted = false;
         process.destroy();
-        @Var var deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+        var deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
         while (process.isAlive() && System.nanoTime() < deadline) {
             try {
                 process.waitFor(100, TimeUnit.MILLISECONDS);
