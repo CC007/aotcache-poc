@@ -145,6 +145,37 @@ class PricingServiceTest {
     }
 
     @Test
+    void fourUnitsRemainInVipBranchBelowBulkThreshold() {
+        var result = pricingService.calculateQuote(new PriceQuoteRequest(
+                "c1", VIP, null, List.of(new QuoteItemRequest("SKU-TWENTY", 4))));
+
+        assertThat(result.branch()).isEqualTo(QUOTE_VIP_TIER);
+        assertThat(result.body().tierDiscount()).isEqualByComparingTo("8.00");
+        assertThat(result.body().bulkDiscountTotal()).isEqualByComparingTo("0.00");
+        assertThat(result.body().grandTotal()).isEqualByComparingTo("77.76");
+    }
+
+    @Test
+    void nineUnitsUseFirstBulkTierBelowSecondThreshold() {
+        var result = pricingService.calculateQuote(new PriceQuoteRequest(
+                "c1", STANDARD, null, List.of(new QuoteItemRequest("SKU-TWENTY", 9))));
+
+        assertThat(result.branch()).isEqualTo(QUOTE_BULK_DISCOUNT);
+        assertThat(result.body().bulkDiscountTotal()).isEqualByComparingTo("14.40");
+        assertThat(result.body().grandTotal()).isEqualByComparingTo("178.85");
+    }
+
+    @Test
+    void standardQuoteHasFreeShippingAtThreshold() {
+        var result = pricingService.calculateQuote(new PriceQuoteRequest(
+                "c1", STANDARD, null, List.of(new QuoteItemRequest("SKU-FIFTY", 2))));
+
+        assertThat(result.branch()).isEqualTo(QUOTE_STANDARD);
+        assertThat(result.body().shippingFee()).isEqualByComparingTo("0.00");
+        assertThat(result.body().grandTotal()).isEqualByComparingTo("108.00");
+    }
+
+    @Test
     void bulkTierOneDiscountAppliesEightPercentAtFiveUnits() {
         var bulkFive = pricingService.calculateQuote(new PriceQuoteRequest(
                 "cust-bulk-5",
@@ -220,6 +251,23 @@ class PricingServiceTest {
         assertThat(applied.body().bulkDiscountTotal()).isEqualByComparingTo("0.00");
         assertThat(applied.body().tierDiscount()).isEqualByComparingTo("0.00");
         assertThat(applied.body().grandTotal()).isEqualByComparingTo("183.60");
+    }
+
+    @Test
+    void promoAppliesAtExactMinimumAndCapsCombinedDiscountAtSubtotal() {
+        var promo = new PromoCodeEntity(
+                "promo-cap", "CAP", "Capped promotion", new BigDecimal("50.00"),
+                new BigDecimal("40.00"), new BigDecimal("50.00"), true,
+                Instant.parse("2025-01-01T00:00:00Z"), Instant.parse("2030-01-01T00:00:00Z"), 100, 0);
+        when(promoCodeRepository.findByCodeIgnoreCase("CAP")).thenReturn(Optional.of(promo));
+
+        var result = pricingService.calculateQuote(new PriceQuoteRequest(
+                " c1 ", STANDARD, " cap ", List.of(new QuoteItemRequest(" SKU-FIFTY ", 1))));
+
+        assertThat(result.branch()).isEqualTo(QUOTE_PROMO_APPLIED);
+        assertThat(result.body().customerId()).isEqualTo("c1");
+        assertThat(result.body().promoDiscount()).isEqualByComparingTo("50.00");
+        assertThat(result.body().grandTotal()).isEqualByComparingTo("7.99");
     }
 
     @Test
