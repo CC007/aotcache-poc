@@ -37,6 +37,8 @@ import com.example.aotcache.store.repository.OrderRepository;
 import com.example.aotcache.store.repository.ProductRepository;
 import com.example.aotcache.store.repository.PromoCodeRepository;
 import com.example.aotcache.store.web.BranchBusinessException;
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Instant;
@@ -268,6 +270,23 @@ class OrderServiceTest {
         assertThat(replay.body().idempotentReplay()).isTrue();
         verify(inventoryRepository, never()).saveAndFlush(any());
         verify(orderRepository, never()).saveAndFlush(any());
+    }
+
+    @Test
+    void responseSerializationFailurePreventsOrderAndInventoryWrites() throws Exception {
+        var mapper = mock(ObjectMapper.class);
+        when(mapper.writeValueAsString(any())).thenThrow(new JsonProcessingException("serialization failed") {});
+        var service = new OrderService(orderRepository, productRepository, inventoryRepository,
+                promoCodeRepository, mapper, Clock.fixed(FIXED_NOW, ZoneOffset.UTC));
+        var request = new CreateOrderRequest("cust-1", STANDARD, null, "tok_valid_1", false,
+                List.of(new OrderItemRequest("SKU-FIFTY", 1)));
+
+        assertThatThrownBy(() -> service.createOrder(request, "idem-serialization"))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("serialize order response");
+        verify(orderRepository, never()).saveAndFlush(any());
+        verify(inventoryRepository, never()).saveAndFlush(any());
+        assertThat(fiftyDollarInventory.getAvailableQuantity()).isEqualTo(25);
     }
 
     @Test
