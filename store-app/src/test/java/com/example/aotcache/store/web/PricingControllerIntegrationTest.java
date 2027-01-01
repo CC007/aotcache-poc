@@ -13,6 +13,7 @@ import static com.example.aotcache.store.domain.ProductStatus.ACTIVE;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.http.MediaType.APPLICATION_JSON;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -109,6 +110,15 @@ class PricingControllerIntegrationTest {
     @Test
     void standardQuoteIncludesTaxAndShipping() {
         assertQuote(quote(STANDARD, null, 1), QUOTE_STANDARD, "61.99");
+    }
+
+    @Test
+    void quoteWithMissingOptionalFieldsUsesStandardBranch() throws Exception {
+        mockMvc.perform(post(PRICING_QUOTE).contentType(APPLICATION_JSON)
+                        .content("{\"items\":[{\"sku\":\"QUOTE-SKU\",\"quantity\":1}]}"))
+                .andExpect(status().isOk())
+                .andExpect(header().string(EXECUTION_BRANCH, QUOTE_STANDARD.headerValue()))
+                .andExpect(jsonPath("$.appliedBranch").value(QUOTE_STANDARD.name()));
     }
 
     @Test
@@ -218,6 +228,12 @@ class PricingControllerIntegrationTest {
     @Test
     void zeroQuantityIsRejected() throws Exception {
         assertNestedItemRejected("{\"items\":[{\"sku\":\"QUOTE-SKU\",\"quantity\":0}]}",
+                "items[0].quantity", "Quote line item quantity must be positive");
+    }
+
+    @Test
+    void missingQuantityIsRejected() throws Exception {
+        assertNestedItemRejected("{\"items\":[{\"sku\":\"QUOTE-SKU\"}]}",
                 "items[0].quantity", "Quote line item quantity must be positive");
     }
 
