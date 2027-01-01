@@ -2,8 +2,8 @@ package com.example.aotcache.benchmark;
 
 import com.fasterxml.jackson.annotation.JsonCreator;
 import com.fasterxml.jackson.annotation.JsonValue;
-
 import java.util.Locale;
+import org.jspecify.annotations.Nullable;
 
 /**
  * Execution mode for cold-start {@code AOTCache} benchmarking controlled via {@code -PaotCache} / {@code -Daot.cache.mode}.
@@ -38,12 +38,12 @@ public enum AotMode {
     }
 
     @JsonCreator
-    public static AotMode parse(String rawValue) {
+    public static AotMode parse(@Nullable String rawValue) {
         if (rawValue == null || rawValue.isBlank()) {
             throw new IllegalArgumentException(
                     "AotMode value must not be null or blank (expected 'false', 'true', or 'compare')");
         }
-        String normalized = rawValue.trim().toLowerCase(Locale.ROOT);
+        var normalized = rawValue.trim().toLowerCase(Locale.ROOT);
         return switch (normalized) {
             case "false" -> FALSE;
             case "true" -> TRUE;

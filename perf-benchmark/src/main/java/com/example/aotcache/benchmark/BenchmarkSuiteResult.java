@@ -1,14 +1,14 @@
 package com.example.aotcache.benchmark;
 
+import static java.util.Objects.requireNonNull;
+import static java.util.function.Predicate.not;
+
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
-
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
-
-import static java.util.Objects.requireNonNull;
-import static java.util.function.Predicate.not;
+import org.jspecify.annotations.Nullable;
 
 /**
  * Top-level benchmark suite output across {@link AotMode#FALSE}, {@link AotMode#TRUE}, or {@link AotMode#COMPARE}.
@@ -20,10 +20,11 @@ public record BenchmarkSuiteResult(
         @JsonProperty("requestCount") int requestCount,
         @JsonProperty("seed") long seed,
         @JsonProperty("movingAverageWindow") int movingAverageWindow,
-        @JsonProperty("runs") List<BenchmarkRunResult> runs,
-        @JsonProperty("comparison") ComparisonSummary comparison
+        @JsonProperty("runs") @Nullable List<BenchmarkRunResult> runs,
+        @JsonProperty("comparison") @Nullable ComparisonSummary comparison
 ) {
 
+    @SuppressWarnings("Var")
     public BenchmarkSuiteResult {
         requireNonNull(mode, "mode");
         requireNonNull(generatedAt, "generatedAt");
@@ -34,6 +35,11 @@ public record BenchmarkSuiteResult(
             throw new IllegalArgumentException("movingAverageWindow must be > 0, got: " + movingAverageWindow);
         }
         runs = runs == null ? List.of() : List.copyOf(runs);
+    }
+
+    @Override
+    public List<BenchmarkRunResult> runs() {
+        return runs == null ? List.of() : runs;
     }
 
     /**
@@ -57,19 +63,19 @@ public record BenchmarkSuiteResult(
             requireNonNull(baseline, "baseline");
             requireNonNull(aotCache, "aotCache");
 
-            double baseTtfr = baseline.ttfrMillis();
-            double aotTtfr = aotCache.ttfrMillis();
-            double ttfrDelta = aotTtfr - baseTtfr;
-            double ttfrImprovementPct = percentImprovement(baseTtfr, aotTtfr);
-            double speedup = aotTtfr > 0.0 ? baseTtfr / aotTtfr : 0.0;
+            var baseTtfr = baseline.ttfrMillis();
+            var aotTtfr = aotCache.ttfrMillis();
+            var ttfrDelta = aotTtfr - baseTtfr;
+            var ttfrImprovementPct = percentImprovement(baseTtfr, aotTtfr);
+            var speedup = aotTtfr > 0.0 ? baseTtfr / aotTtfr : 0.0;
 
-            double baseMean = baseline.latencyStats().meanMillis();
-            double aotMean = aotCache.latencyStats().meanMillis();
-            double meanImprovementPct = percentImprovement(baseMean, aotMean);
+            var baseMean = baseline.latencyStats().meanMillis();
+            var aotMean = aotCache.latencyStats().meanMillis();
+            var meanImprovementPct = percentImprovement(baseMean, aotMean);
 
-            double baseP95 = baseline.latencyStats().p95Millis();
-            double aotP95 = aotCache.latencyStats().p95Millis();
-            double p95ImprovementPct = percentImprovement(baseP95, aotP95);
+            var baseP95 = baseline.latencyStats().p95Millis();
+            var aotP95 = aotCache.latencyStats().p95Millis();
+            var p95ImprovementPct = percentImprovement(baseP95, aotP95);
 
             return new ComparisonSummary(
                     baseTtfr,
@@ -95,13 +101,13 @@ public record BenchmarkSuiteResult(
     }
 
     public Optional<BenchmarkRunResult> baselineRun() {
-        return runs.stream()
+        return runs().stream()
                 .filter(not(BenchmarkRunResult::aotCacheEnabled))
                 .findFirst();
     }
 
     public Optional<BenchmarkRunResult> aotCacheRun() {
-        return runs.stream()
+        return runs().stream()
                 .filter(BenchmarkRunResult::aotCacheEnabled)
                 .findFirst();
     }

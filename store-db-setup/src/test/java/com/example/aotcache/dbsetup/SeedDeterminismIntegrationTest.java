@@ -20,6 +20,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
@@ -30,6 +31,7 @@ import static com.example.aotcache.dbsetup.StoreDbSetupTestSupport.h2JdbcUrl;
 import static com.example.aotcache.dbsetup.StoreDbSetupTestSupport.openH2ValidateContext;
 import static com.example.aotcache.dbsetup.StoreDbSetupTestSupport.runDatabaseSetupContext;
 import static org.assertj.core.api.Assertions.assertThat;
+import static java.util.Objects.requireNonNull;
 
 /** Verifies workload prerequisites independently against two freshly created, validated databases. */
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
@@ -58,18 +60,18 @@ class SeedDeterminismIntegrationTest {
             assertThat(products.values().stream().filter(p -> p.status() == ProductStatus.ACTIVE)).hasSize(225);
             assertThat(products.values().stream().filter(p -> p.status() == ProductStatus.DISCONTINUED)).hasSize(25);
             assertThat(products.values().stream().filter(Product::featured)).hasSize(30);
-            var hot = products.get("SKU-HOT-001");
+            var hot = requireNonNull(products.get("SKU-HOT-001"));
             assertThat(hot.name()).isEqualTo("Apex Noise-Canceling Headphones #1");
             assertThat(hot.category()).isEqualTo("ELECTRONICS");
             assertThat(hot.price()).isEqualByComparingTo("79.99");
             assertThat(hot.status()).isEqualTo(ProductStatus.ACTIVE);
             assertThat(hot.featured()).isTrue();
-            assertThat(products.get("SKU-HOT-002").price()).isEqualByComparingTo("129.99");
-            var discontinued = products.get("SKU-DISC-001");
+            assertThat(requireNonNull(products.get("SKU-HOT-002")).price()).isEqualByComparingTo("129.99");
+            var discontinued = requireNonNull(products.get("SKU-DISC-001"));
             assertThat(discontinued.status()).isEqualTo(ProductStatus.DISCONTINUED);
             assertThat(discontinued.replacements()).containsExactly("SKU-HOT-001", "SKU-0009");
             assertThat(discontinued.replacements()).allSatisfy(sku ->
-                    assertThat(products.get(sku).status()).isEqualTo(ProductStatus.ACTIVE));
+                    assertThat(requireNonNull(products.get(sku)).status()).isEqualTo(ProductStatus.ACTIVE));
             assertThat(products).doesNotContainKey("SKU-MISSING-999");
         }
     }
@@ -81,22 +83,28 @@ class SeedDeterminismIntegrationTest {
             var inventory = fixtures.inventory();
             assertThat(inventory).hasSize(250).hasSameSizeAs(fixtures.products());
             assertThat(inventory.keySet()).containsExactlyInAnyOrderElementsOf(fixtures.products().keySet());
-            assertThat(inventory.get("SKU-HOT-001").available()).isEqualTo(100_000);
-            assertThat(inventory.get("SKU-HOT-002").available()).isEqualTo(100_000);
-            assertThat(inventory.get("SKU-LOW-001").available()).isEqualTo(6);
-            assertThat(inventory.get("SKU-LOW-001").threshold()).isEqualTo(15);
-            assertThat(inventory.get("SKU-SCARCE-001").available()).isEqualTo(18);
-            assertThat(inventory.get("SKU-OOS-001").available()).isZero();
-            assertThat(inventory.get("SKU-HOT-001").reserved()).isEqualTo(1);
-            assertThat(inventory.get("SKU-HOT-002").reserved()).isEqualTo(2);
-            assertThat(inventory.get("SKU-LOW-001").reserved()).isEqualTo(4);
-            assertThat(inventory.get("SKU-SCARCE-001").reserved()).isEqualTo(2);
-            assertThat(inventory.get("SKU-SCARCE-001").threshold()).isEqualTo(25);
-            assertThat(inventory.get("SKU-OOS-001").reserved()).isEqualTo(12);
-            assertThat(inventory.get("SKU-OOS-001").threshold()).isEqualTo(10);
-            assertThat(inventory.get("SKU-DISC-001").available()).isZero();
-            assertThat(inventory.get("SKU-DISC-001").reserved()).isZero();
-            assertThat(inventory.get("SKU-DISC-001").threshold()).isEqualTo(5);
+            var hot1 = requireNonNull(inventory.get("SKU-HOT-001"));
+            var hot2 = requireNonNull(inventory.get("SKU-HOT-002"));
+            var low = requireNonNull(inventory.get("SKU-LOW-001"));
+            var scarce = requireNonNull(inventory.get("SKU-SCARCE-001"));
+            var out = requireNonNull(inventory.get("SKU-OOS-001"));
+            var discontinued = requireNonNull(inventory.get("SKU-DISC-001"));
+            assertThat(hot1.available()).isEqualTo(100_000);
+            assertThat(hot2.available()).isEqualTo(100_000);
+            assertThat(low.available()).isEqualTo(6);
+            assertThat(low.threshold()).isEqualTo(15);
+            assertThat(scarce.available()).isEqualTo(18);
+            assertThat(out.available()).isZero();
+            assertThat(hot1.reserved()).isEqualTo(1);
+            assertThat(hot2.reserved()).isEqualTo(2);
+            assertThat(low.reserved()).isEqualTo(4);
+            assertThat(scarce.reserved()).isEqualTo(2);
+            assertThat(scarce.threshold()).isEqualTo(25);
+            assertThat(out.reserved()).isEqualTo(12);
+            assertThat(out.threshold()).isEqualTo(10);
+            assertThat(discontinued.available()).isZero();
+            assertThat(discontinued.reserved()).isZero();
+            assertThat(discontinued.threshold()).isEqualTo(5);
             assertThat(inventory.values()).allSatisfy(stock -> assertThat(stock.version()).isZero());
         }
     }
@@ -108,18 +116,21 @@ class SeedDeterminismIntegrationTest {
         for (var fixtures : setups) {
             var promotions = fixtures.promotions();
             assertThat(promotions).hasSize(9);
-            var flash = promotions.get("FLASH10");
+            var flash = requireNonNull(promotions.get("FLASH10"));
             assertThat(flash.percent()).isEqualByComparingTo("10.00");
             assertThat(flash.minimum()).isEqualByComparingTo("25.00");
             assertThat(flash.active()).isTrue();
             assertThat(flash.starts()).isBefore(evaluationTime);
             assertThat(flash.expires()).isAfter(evaluationTime);
-            assertThat(promotions.get("HIGHROLLER100").minimum()).isEqualByComparingTo("500.00");
-            assertThat(promotions.get("HIGHROLLER100").flat()).isEqualByComparingTo("100.00");
-            assertThat(promotions.get("EXPIRED99").percent()).isEqualByComparingTo("20.00");
-            assertThat(promotions.get("EXPIRED99").expires()).isBefore(evaluationTime);
-            assertThat(promotions.get("DISABLED30").percent()).isEqualByComparingTo("30.00");
-            assertThat(promotions.get("DISABLED30").active()).isFalse();
+            var highroller = requireNonNull(promotions.get("HIGHROLLER100"));
+            var expired = requireNonNull(promotions.get("EXPIRED99"));
+            var disabled = requireNonNull(promotions.get("DISABLED30"));
+            assertThat(highroller.minimum()).isEqualByComparingTo("500.00");
+            assertThat(highroller.flat()).isEqualByComparingTo("100.00");
+            assertThat(expired.percent()).isEqualByComparingTo("20.00");
+            assertThat(expired.expires()).isBefore(evaluationTime);
+            assertThat(disabled.percent()).isEqualByComparingTo("30.00");
+            assertThat(disabled.active()).isFalse();
         }
     }
 
@@ -129,11 +140,11 @@ class SeedDeterminismIntegrationTest {
         for (var fixtures : setups) {
             var orders = fixtures.orders();
             assertThat(orders).hasSize(10).doesNotContainKey("ord-missing-999");
-            var replay = orders.get("ord-seed-001");
+            var replay = requireNonNull(orders.get("ord-seed-001"));
             assertThat(replay.key()).isEqualTo("idem-seed-replay-001");
             assertThat(replay.customer()).isEqualTo("cust-ord-replay");
             assertThat(replay.lines()).hasSize(1);
-            var payload = ContractJson.mapper().readValue(replay.payload(), OrderResponse.class);
+            var payload = ContractJson.mapper().readValue(requireNonNull(replay.payload()), OrderResponse.class);
             assertThat(payload.orderId()).isEqualTo("ord-seed-001");
             assertThat(payload.idempotencyKey()).isEqualTo("idem-seed-replay-001");
             assertThat(payload.idempotentReplay()).isTrue();
@@ -161,8 +172,9 @@ class SeedDeterminismIntegrationTest {
                 assertThat(line.unitPrice()).isEqualByComparingTo(persistedLine.price());
                 assertThat(line.lineTotal()).isEqualByComparingTo(persistedLine.total());
             });
-            assertThat(orders.get("ord-seed-002").status()).isEqualTo(OrderStatus.EXPEDITED_VIP);
-            assertThat(orders.get("ord-seed-002").lines()).hasSize(2);
+            var expedited = requireNonNull(orders.get("ord-seed-002"));
+            assertThat(expedited.status()).isEqualTo(OrderStatus.EXPEDITED_VIP);
+            assertThat(expedited.lines()).hasSize(2);
         }
     }
 
@@ -171,13 +183,13 @@ class SeedDeterminismIntegrationTest {
             Instant created) {}
 
     private record Stock(String id, int available, int reserved, int threshold, String warehouse, Instant updated,
-            Long version) {}
+            @Nullable Long version) {}
 
     private record Promotion(String id, String description, BigDecimal percent, BigDecimal flat, BigDecimal minimum,
-            boolean active, Instant starts, Instant expires, Integer maxUses, int currentUses) {}
+            boolean active, Instant starts, Instant expires, @Nullable Integer maxUses, int currentUses) {}
 
-    private record Order(String key, String customer, CustomerTier tier, OrderStatus status, boolean expedited,
-            String promoCode, OrderTotals totals, int points, String payload, Instant created, Long version,
+    private record Order(@Nullable String key, String customer, CustomerTier tier, OrderStatus status, boolean expedited,
+            @Nullable String promoCode, OrderTotals totals, int points, @Nullable String payload, Instant created, @Nullable Long version,
             List<Line> lines) {}
 
     private record Line(String id, String sku, String name, int quantity, BigDecimal price, BigDecimal total) {}

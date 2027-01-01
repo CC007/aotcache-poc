@@ -1,18 +1,18 @@
 package com.example.aotcache.benchmark;
 
+import static java.util.Objects.requireNonNull;
+
 import com.example.aotcache.benchmark.LatencyStatsCalculator.LatencySummaryStats;
 import com.example.aotcache.contract.ExecutionBranch;
 import com.example.aotcache.contract.HealthMetadataResponse;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
-
 import java.time.Instant;
 import java.util.Collections;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
-
-import static java.util.Objects.requireNonNull;
+import org.jspecify.annotations.Nullable;
 
 /**
  * Complete result of a single cold-start benchmark execution (either baseline without AOTCache or with AOTCache).
@@ -26,13 +26,14 @@ public record BenchmarkRunResult(
         @JsonProperty("ttfrMillis") double ttfrMillis,
         @JsonProperty("healthPollAttempts") int healthPollAttempts,
         @JsonProperty("movingAverageWindow") int movingAverageWindow,
-        @JsonProperty("healthMetadata") HealthMetadataResponse healthMetadata,
+        @JsonProperty("healthMetadata") @Nullable HealthMetadataResponse healthMetadata,
         @JsonProperty("latencyStats") LatencySummaryStats latencyStats,
-        @JsonProperty("movingAverageMillis") List<Double> movingAverageMillis,
-        @JsonProperty("branchCounts") Map<ExecutionBranch, Long> branchCounts,
-        @JsonProperty("samples") List<RequestSample> samples
+        @JsonProperty("movingAverageMillis") @Nullable List<Double> movingAverageMillis,
+        @JsonProperty("branchCounts") @Nullable Map<ExecutionBranch, Long> branchCounts,
+        @JsonProperty("samples") @Nullable List<RequestSample> samples
 ) {
 
+    @SuppressWarnings("Var")
     public BenchmarkRunResult {
         requireNonNull(runLabel, "runLabel");
         requireNonNull(startedAt, "startedAt");
@@ -51,26 +52,41 @@ public record BenchmarkRunResult(
         branchCounts = normalizeBranchCounts(branchCounts, samples);
     }
 
+    @Override
+    public List<Double> movingAverageMillis() {
+        return movingAverageMillis == null ? List.of() : movingAverageMillis;
+    }
+
+    @Override
+    public Map<ExecutionBranch, Long> branchCounts() {
+        return branchCounts == null ? Map.of() : branchCounts;
+    }
+
+    @Override
+    public List<RequestSample> samples() {
+        return samples == null ? List.of() : samples;
+    }
+
     public static String defaultLabel(boolean aotCacheEnabled) {
         return aotCacheEnabled ? "aot-cache" : "baseline";
     }
 
     private static Map<ExecutionBranch, Long> normalizeBranchCounts(
-            Map<ExecutionBranch, Long> providedCounts,
+            @Nullable Map<ExecutionBranch, Long> providedCounts,
             List<RequestSample> samples
     ) {
-        EnumMap<ExecutionBranch, Long> map = new EnumMap<>(ExecutionBranch.class);
-        for (ExecutionBranch branch : ExecutionBranch.values()) {
+        var map = new EnumMap<ExecutionBranch, Long>(ExecutionBranch.class);
+        for (var branch : ExecutionBranch.values()) {
             map.put(branch, 0L);
         }
         if (providedCounts != null && !providedCounts.isEmpty()) {
-            for (Map.Entry<ExecutionBranch, Long> entry : providedCounts.entrySet()) {
+            for (var entry : providedCounts.entrySet()) {
                 if (entry.getKey() != null && entry.getValue() != null) {
                     map.put(entry.getKey(), entry.getValue());
                 }
             }
         } else {
-            for (RequestSample sample : samples) {
+            for (var sample : samples) {
                 map.merge(sample.effectiveBranch(), 1L, Long::sum);
             }
         }

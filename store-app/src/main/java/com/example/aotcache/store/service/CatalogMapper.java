@@ -9,6 +9,7 @@ import com.example.aotcache.store.domain.ProductEntity;
 import com.example.aotcache.store.domain.ProductStatus;
 import com.example.aotcache.store.repository.ProductCatalogProjection;
 import java.util.List;
+import org.jspecify.annotations.Nullable;
 
 /**
  * Stateless wire-to-persistence translator between {@code :api-contract} Catalog DTOs/enums
@@ -40,7 +41,7 @@ public enum CatalogMapper {
 
     public static ProductSummaryResponse toSummaryResponse(
             ProductEntity product,
-            InventoryItemEntity inventory) {
+            @Nullable InventoryItemEntity inventory) {
         requireNonNull(product, "product");
         var availableStock = inventory != null ? inventory.getAvailableQuantity() : 0;
         return new ProductSummaryResponse(
@@ -56,7 +57,7 @@ public enum CatalogMapper {
 
     public static ProductDetailResponse toDetailResponse(
             ProductEntity product,
-            InventoryItemEntity inventory,
+            @Nullable InventoryItemEntity inventory,
             List<String> replacementSkus) {
         requireNonNull(product, "product");
         var availableStock = inventory != null ? inventory.getAvailableQuantity() : 0;

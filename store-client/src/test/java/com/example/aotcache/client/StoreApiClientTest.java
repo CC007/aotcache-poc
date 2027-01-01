@@ -1,7 +1,9 @@
 package com.example.aotcache.client;
 
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
 import com.example.aotcache.client.scenario.BranchDistributionSpec;
-import com.example.aotcache.client.scenario.template.BranchScenarioTemplate;
 import com.example.aotcache.client.utils.ClientHttpCodec;
 import com.example.aotcache.client.utils.ClientUris;
 import com.example.aotcache.contract.ApiErrorResponse;
@@ -27,25 +29,22 @@ import com.example.aotcache.contract.QuoteLineBreakdown;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
-import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Test;
-
 import java.io.IOException;
-import java.io.OutputStream;
 import java.math.BigDecimal;
+import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.net.URI;
 import java.net.http.HttpHeaders;
-import java.net.http.HttpRequest;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
-
-import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import java.util.Objects;
+import org.jspecify.annotations.Nullable;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
 class StoreApiClientTest {
 
@@ -55,10 +54,10 @@ class StoreApiClientTest {
 
     @BeforeEach
     void setUp() throws IOException {
-        server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        server = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
 
         server.createContext(ApiPaths.HEALTH, exchange -> {
-            HealthMetadataResponse payload = new HealthMetadataResponse(
+            var payload = new HealthMetadataResponse(
                     "UP",
                     1_780_000_000_000L,
                     123_456_789L,
@@ -73,11 +72,11 @@ class StoreApiClientTest {
         });
 
         server.createContext(ApiPaths.PRODUCTS, exchange -> {
-            String query = exchange.getRequestURI().getQuery();
-            ExecutionBranch branch = (query != null && query.contains("category="))
+            var query = exchange.getRequestURI().getQuery();
+            var branch = (query != null && query.contains("category="))
                     ? ExecutionBranch.CATALOG_FILTERED_SORTED
                     : ExecutionBranch.CATALOG_FAST_HOT_LIST;
-            CatalogPageResponse page = new CatalogPageResponse(
+            var page = new CatalogPageResponse(
                     List.of(new ProductSummaryResponse(
                             "SKU-HOT-001",
                             "Mechanical Keyboard",
@@ -99,10 +98,10 @@ class StoreApiClientTest {
         });
 
         server.createContext(ApiPaths.PRICING_QUOTE, exchange -> {
-            String requestBody = new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
-            PriceQuoteRequest req = mapper.readValue(requestBody, PriceQuoteRequest.class);
+            var requestBody = new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
+            var req = mapper.readValue(requestBody, PriceQuoteRequest.class);
             if ("EXPIRED99".equals(req.promoCode())) {
-                ApiErrorResponse error = new ApiErrorResponse(
+                var error = new ApiErrorResponse(
                         "PROMO_EXPIRED",
                         "Promo code EXPIRED99 has expired",
                         422,
@@ -113,9 +112,9 @@ class StoreApiClientTest {
                 );
                 respondJson(exchange, 422, ExecutionBranch.QUOTE_PROMO_REJECTED, error);
             } else {
-                PriceQuoteResponse quote = new PriceQuoteResponse(
+                var quote = new PriceQuoteResponse(
                         req.customerId(),
-                        req.customerTier(),
+                        Objects.requireNonNullElse(req.customerTier(), CustomerTier.STANDARD),
                         req.promoCode(),
                         ExecutionBranch.QUOTE_STANDARD,
                         List.of(new QuoteLineBreakdown(
@@ -142,15 +141,15 @@ class StoreApiClientTest {
         });
 
         server.createContext(ApiPaths.ORDERS, exchange -> {
-            String idemKey = exchange.getRequestHeaders().getFirst(ApiHeaders.IDEMPOTENCY_KEY);
-            String body = new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
-            CreateOrderRequest req = mapper.readValue(body, CreateOrderRequest.class);
-            OrderResponse response = new OrderResponse(
+            var idemKey = exchange.getRequestHeaders().getFirst(ApiHeaders.IDEMPOTENCY_KEY);
+            var body = new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
+            var req = mapper.readValue(body, CreateOrderRequest.class);
+            var response = new OrderResponse(
                     "ord-1001",
                     idemKey,
                     false,
-                    req.customerId(),
-                    req.customerTier(),
+                    Objects.requireNonNullElse(req.customerId(), "cust-default"),
+                    Objects.requireNonNullElse(req.customerTier(), CustomerTier.STANDARD),
                     OrderStatus.CONFIRMED,
                     req.expeditedShipping(),
                     10,
@@ -187,7 +186,7 @@ class StoreApiClientTest {
 
     @Test
     void probesHealthAndParsesTypedCatalogAndOrderResponses() {
-        ApiCallResult<HealthMetadataResponse> health = client.checkHealth();
+        var health = client.checkHealth();
         assertThat(health.statusCode()).isEqualTo(200);
         assertThat(health.is2xxSuccessful()).isTrue();
         assertThat(health.executionBranch()).isEmpty();
@@ -196,7 +195,7 @@ class StoreApiClientTest {
         assertThat(health.body().orElseThrow().aotCacheActive()).isTrue();
         assertThat(health.durationNanos()).isPositive();
 
-        ApiCallResult<CatalogPageResponse> catalog = client.getProducts(
+        var catalog = client.getProducts(
                 false,
                 "ELECTRONICS",
                 new BigDecimal("25.00"),
@@ -210,7 +209,7 @@ class StoreApiClientTest {
         assertThat(catalog.body()).isPresent();
         assertThat(catalog.body().orElseThrow().items()).hasSize(1);
 
-        CreateOrderRequest orderRequest = new CreateOrderRequest(
+        var orderRequest = new CreateOrderRequest(
                 "cust-55",
                 CustomerTier.STANDARD,
                 null,
@@ -218,7 +217,7 @@ class StoreApiClientTest {
                 false,
                 List.of(new OrderItemRequest("SKU-HOT-001", 1))
         );
-        ApiCallResult<OrderResponse> order = client.submitOrder(orderRequest, "idem-key-55");
+        var order = client.submitOrder(orderRequest, "idem-key-55");
         assertThat(order.statusCode()).isEqualTo(201);
         assertThat(order.executionBranch()).contains(ExecutionBranch.ORDER_CREATED_STANDARD);
         assertThat(order.body()).isPresent();
@@ -227,9 +226,9 @@ class StoreApiClientTest {
 
     @Test
     void executesScenarioTemplatesAndDeserializesStructuredErrorsOnNon2xx() {
-        BranchScenarioTemplate rejectedQuoteScenario =
+        var rejectedQuoteScenario =
                 BranchDistributionSpec.templateFor(ExecutionBranch.QUOTE_PROMO_REJECTED, 0);
-        ApiCallResult<?> scenarioResponse = client.executeScenario(rejectedQuoteScenario);
+        var scenarioResponse = client.executeScenario(rejectedQuoteScenario);
 
         assertThat(scenarioResponse.statusCode()).isEqualTo(422);
         assertThat(scenarioResponse.is2xxSuccessful()).isFalse();
@@ -238,7 +237,7 @@ class StoreApiClientTest {
         assertThat(scenarioResponse.errorBody()).isPresent();
         assertThat(scenarioResponse.errorBody().orElseThrow().errorCode()).isEqualTo("PROMO_EXPIRED");
 
-        ApiCallResult<PriceQuoteResponse> typedErrorCall = client.quotePricing(new PriceQuoteRequest(
+        var typedErrorCall = client.quotePricing(new PriceQuoteRequest(
                 "cust-99",
                 CustomerTier.STANDARD,
                 "EXPIRED99",
@@ -260,7 +259,7 @@ class StoreApiClientTest {
         assertThatThrownBy(() -> new StoreApiClient(URI.create("/relative/only")))
                 .isInstanceOf(IllegalArgumentException.class);
 
-        try (StoreApiClient trailingSlashClient = new StoreApiClient(
+        try (var trailingSlashClient = new StoreApiClient(
                 URI.create("http://127.0.0.1:" + server.getAddress().getPort() + "///")
         )) {
             assertThat(trailingSlashClient.baseUri().toString())
@@ -279,14 +278,14 @@ class StoreApiClientTest {
         assertThat(ClientHttpCodec.idempotencyHeader("idem-1"))
                 .containsEntry(ApiHeaders.IDEMPOTENCY_KEY, "idem-1");
 
-        HttpHeaders headers = HttpHeaders.of(
+        var headers = HttpHeaders.of(
                 Map.of(ApiHeaders.EXECUTION_BRANCH, List.of("ORDER_CREATED_STANDARD")),
                 (k, v) -> true
         );
         assertThat(ClientHttpCodec.extractExecutionBranch(headers))
                 .contains(ExecutionBranch.ORDER_CREATED_STANDARD);
 
-        HttpHeaders unknownBranchHeaders = HttpHeaders.of(
+        var unknownBranchHeaders = HttpHeaders.of(
                 Map.of(ApiHeaders.EXECUTION_BRANCH, List.of("UNKNOWN_BRANCH")),
                 (k, v) -> true
         );
@@ -294,7 +293,7 @@ class StoreApiClientTest {
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("UNKNOWN_BRANCH");
 
-        HttpRequest built = ClientHttpCodec.buildRequest(
+        var built = ClientHttpCodec.buildRequest(
                 URI.create("http://127.0.0.1:8080"),
                 Duration.ofSeconds(3),
                 mapper,
@@ -309,15 +308,19 @@ class StoreApiClientTest {
         assertThat(ClientHttpCodec.tryDeserializeError(mapper, "not-json")).isNull();
     }
 
-    private void respondJson(HttpExchange exchange, int status, ExecutionBranch branch, Object payload)
-            throws IOException {
-        byte[] bytes = mapper.writeValueAsBytes(payload);
+    private void respondJson(
+            HttpExchange exchange,
+            int status,
+            @Nullable ExecutionBranch branch,
+            Object payload
+    ) throws IOException {
+        var bytes = mapper.writeValueAsBytes(payload);
         exchange.getResponseHeaders().set("Content-Type", "application/json");
         if (branch != null) {
             exchange.getResponseHeaders().set(ApiHeaders.EXECUTION_BRANCH, branch.headerValue());
         }
         exchange.sendResponseHeaders(status, bytes.length);
-        try (OutputStream os = exchange.getResponseBody()) {
+        try (var os = exchange.getResponseBody()) {
             os.write(bytes);
         }
     }

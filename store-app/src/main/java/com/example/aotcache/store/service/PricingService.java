@@ -25,6 +25,7 @@ import com.example.aotcache.store.repository.ProductRepository;
 import com.example.aotcache.store.repository.PromoCodeRepository;
 import com.example.aotcache.store.web.BranchBusinessException;
 import com.example.aotcache.store.web.BranchResult;
+import com.google.errorprone.annotations.Var;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.Clock;
@@ -36,6 +37,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -97,12 +99,12 @@ public class PricingService {
         this.clock = requireNonNull(clock, "clock");
     }
 
-    public BranchResult<PriceQuoteResponse> calculateQuote(PriceQuoteRequest request) {
+    public BranchResult<PriceQuoteResponse> calculateQuote(@Nullable PriceQuoteRequest request) {
         if (request == null) {
             throw new IllegalArgumentException("Quote request payload must not be null");
         }
         var requestedItems = request.items();
-        if (requestedItems == null || requestedItems.isEmpty()) {
+        if (requestedItems.isEmpty()) {
             throw new IllegalArgumentException("Quote request must contain at least one item");
         }
 
@@ -131,9 +133,8 @@ public class PricingService {
             }
         }
 
-        // Every normalized SKU was checked against this local map above.
         var subtotal = roundToCents(normalizedLines.stream()
-                .map(line -> productsBySku.get(line.sku()).getUnitPrice()
+                .map(line -> requireNonNull(productsBySku.get(line.sku())).getUnitPrice()
                         .multiply(BigDecimal.valueOf(line.quantity())))
                 .reduce(ZERO, BigDecimal::add));
 
@@ -184,7 +185,7 @@ public class PricingService {
     }
 
     private static PriceQuoteResponse buildResponse(
-            QuoteContext context, String promoCode, ExecutionBranch branch,
+            QuoteContext context, @Nullable String promoCode, ExecutionBranch branch,
             List<QuoteLineBreakdown> lines, Discounts discounts) {
         var discountedSubtotal = roundToCents(context.subtotal().subtract(discounts.tier())
                 .subtract(discounts.promo()).subtract(discounts.bulk()));
@@ -232,7 +233,8 @@ public class PricingService {
                             "expiresAt", promo.getExpiresAt().toString()));
         }
 
-        if (promo.getMaxUses() != null && promo.getCurrentUses() >= promo.getMaxUses()) {
+        var maxUses = promo.getMaxUses();
+        if (maxUses != null && promo.getCurrentUses() >= maxUses) {
             throw new BranchBusinessException(
                     QUOTE_PROMO_REJECTED,
                     "PROMO_MAX_USES_EXCEEDED",
@@ -258,12 +260,10 @@ public class PricingService {
     }
 
     private static BigDecimal computePromoDiscount(PromoCodeEntity promo, BigDecimal subtotal) {
-        var percentDiscount = ZERO;
-        if (promo.getDiscountPercent() != null && promo.getDiscountPercent().signum() > 0) {
-            percentDiscount = roundToCents(
-                    subtotal.multiply(promo.getDiscountPercent()).divide(ONE_HUNDRED, 6, RoundingMode.HALF_UP));
-        }
-        var flatDiscount = promo.getFlatDiscountAmount() != null ? roundToCents(promo.getFlatDiscountAmount()) : ZERO;
+        var percentDiscount = promo.getDiscountPercent().signum() > 0
+                ? roundToCents(subtotal.multiply(promo.getDiscountPercent()).divide(ONE_HUNDRED, 6, RoundingMode.HALF_UP))
+                : ZERO;
+        var flatDiscount = roundToCents(promo.getFlatDiscountAmount());
         var combined = roundToCents(percentDiscount.add(flatDiscount));
         return combined.compareTo(subtotal) > 0 ? subtotal : combined;
     }
@@ -275,7 +275,7 @@ public class PricingService {
         var breakdowns = new ArrayList<QuoteLineBreakdown>(normalizedLines.size());
         var applyBulk = bulkRate.signum() > 0;
         for (var line : normalizedLines) {
-            var product = productsBySku.get(line.sku());
+            var product = requireNonNull(productsBySku.get(line.sku()));
             var unitPrice = roundToCents(product.getUnitPrice());
             var lineSubtotal = roundToCents(product.getUnitPrice().multiply(BigDecimal.valueOf(line.quantity())));
             var bulkDiscount = applyBulk ? roundToCents(lineSubtotal.multiply(bulkRate)) : ZERO;
@@ -302,7 +302,7 @@ public class PricingService {
         return STANDARD_SHIPPING_FEE;
     }
 
-    private static CustomerTier toDomainCustomerTier(com.example.aotcache.contract.CustomerTier wireTier) {
+    private static CustomerTier toDomainCustomerTier(com.example.aotcache.contract.@Nullable CustomerTier wireTier) {
         if (wireTier == null) {
             return STANDARD;
         }
@@ -325,7 +325,7 @@ public class PricingService {
         return value.setScale(2, RoundingMode.HALF_UP);
     }
 
-    private record QuoteContext(String customerId, CustomerTier tier, BigDecimal subtotal, Instant now) {
+    private record QuoteContext(@Nullable String customerId, CustomerTier tier, BigDecimal subtotal, Instant now) {
     }
 
     private record Discounts(BigDecimal tier, BigDecimal promo, BigDecimal bulk) {

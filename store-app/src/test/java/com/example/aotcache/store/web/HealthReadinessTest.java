@@ -1,6 +1,7 @@
 package com.example.aotcache.store.web;
 
 import static com.example.aotcache.contract.ApiPaths.HEALTH;
+import static java.util.Objects.requireNonNull;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -41,8 +42,7 @@ class HealthReadinessTest {
         var response = restTemplate.getForEntity(HEALTH, HealthMetadataResponse.class);
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
-        var body = response.getBody();
-        assertThat(body).isNotNull();
+        var body = requireNonNull(response.getBody());
         assertThat(body.status()).isEqualTo("UP");
         assertThat(body.startupEpochMillis()).isPositive();
         assertThat(body.startupNanoTime()).isPositive();

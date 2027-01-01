@@ -10,6 +10,7 @@ import static com.example.aotcache.contract.ExecutionBranch.QUOTE_PROMO_REJECTED
 import static com.example.aotcache.contract.ExecutionBranch.QUOTE_STANDARD;
 import static com.example.aotcache.contract.ExecutionBranch.QUOTE_VIP_TIER;
 import static com.example.aotcache.store.domain.ProductStatus.ACTIVE;
+import static java.util.Objects.requireNonNull;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsString;
 import static org.springframework.http.MediaType.APPLICATION_JSON;
@@ -32,6 +33,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
@@ -91,20 +93,20 @@ class PricingControllerIntegrationTest {
                 new BigDecimal(minimum), true, Instant.parse(start), Instant.parse(end), 100, 0);
     }
 
-    private static PriceQuoteRequest request(CustomerTier tier, String promo, int quantity) {
+    private static PriceQuoteRequest request(CustomerTier tier, @Nullable String promo, int quantity) {
         return new PriceQuoteRequest("customer", tier, promo, List.of(new QuoteItemRequest(SKU, quantity)));
     }
 
-    private ResponseEntity<PriceQuoteResponse> quote(CustomerTier tier, String promo, int quantity) {
+    private ResponseEntity<PriceQuoteResponse> quote(CustomerTier tier, @Nullable String promo, int quantity) {
         return http.postForEntity(PRICING_QUOTE, request(tier, promo, quantity), PriceQuoteResponse.class);
     }
 
     private static void assertQuote(ResponseEntity<PriceQuoteResponse> response, ExecutionBranch branch, String total) {
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(response.getHeaders().getFirst(EXECUTION_BRANCH)).isEqualTo(branch.headerValue());
-        assertThat(response.getBody()).isNotNull();
-        assertThat(response.getBody().appliedBranch()).isEqualTo(branch);
-        assertThat(response.getBody().grandTotal()).isEqualByComparingTo(total);
+        var body = requireNonNull(response.getBody());
+        assertThat(body.appliedBranch()).isEqualTo(branch);
+        assertThat(body.grandTotal()).isEqualByComparingTo(total);
     }
 
     @Test
@@ -131,15 +133,16 @@ class PricingControllerIntegrationTest {
     void promotionTakesPrecedenceOverBulkAndVip() {
         var response = quote(VIP, "SAVE10", 5);
         assertQuote(response, QUOTE_PROMO_APPLIED, "243.00");
-        assertThat(response.getBody().tierDiscount()).isEqualByComparingTo("0.00");
-        assertThat(response.getBody().bulkDiscountTotal()).isEqualByComparingTo("0.00");
+        var body = requireNonNull(response.getBody());
+        assertThat(body.tierDiscount()).isEqualByComparingTo("0.00");
+        assertThat(body.bulkDiscountTotal()).isEqualByComparingTo("0.00");
     }
 
     @Test
     void bulkTakesPrecedenceOverVip() {
         var response = quote(VIP, null, 5);
         assertQuote(response, QUOTE_BULK_DISCOUNT, "248.40");
-        assertThat(response.getBody().tierDiscount()).isEqualByComparingTo("0.00");
+        assertThat(requireNonNull(response.getBody()).tierDiscount()).isEqualByComparingTo("0.00");
     }
 
     @Test
@@ -161,9 +164,9 @@ class PricingControllerIntegrationTest {
         var response = http.postForEntity(PRICING_QUOTE, request(tier, code, quantity), ApiErrorResponse.class);
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_ENTITY);
         assertThat(response.getHeaders().getFirst(EXECUTION_BRANCH)).isEqualTo(QUOTE_PROMO_REJECTED.headerValue());
-        assertThat(response.getBody()).isNotNull();
-        assertThat(response.getBody().errorCode()).isEqualTo(errorCode);
-        assertThat(response.getBody().branch()).isEqualTo(QUOTE_PROMO_REJECTED);
+        var body = requireNonNull(response.getBody());
+        assertThat(body.errorCode()).isEqualTo(errorCode);
+        assertThat(body.branch()).isEqualTo(QUOTE_PROMO_REJECTED);
     }
 
     @Test

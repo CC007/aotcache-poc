@@ -1,5 +1,15 @@
 package com.example.aotcache.dbsetup;
 
+import static com.example.aotcache.dbsetup.StoreDbSetupTestSupport.DEFAULT_H2_PASSWORD;
+import static com.example.aotcache.dbsetup.StoreDbSetupTestSupport.DEFAULT_H2_USERNAME;
+import static com.example.aotcache.dbsetup.StoreDbSetupTestSupport.SQLITE_DIALECT_CLASS_NAME;
+import static com.example.aotcache.dbsetup.StoreDbSetupTestSupport.SQLITE_DRIVER_CLASS_NAME;
+import static com.example.aotcache.dbsetup.StoreDbSetupTestSupport.h2JdbcUrl;
+import static com.example.aotcache.dbsetup.StoreDbSetupTestSupport.sqliteJdbcUrl;
+import static com.example.aotcache.dbsetup.StoreSeedDataInitializer.skuForIndex;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -13,16 +23,6 @@ import java.util.Locale;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
-
-import static com.example.aotcache.dbsetup.StoreDbSetupTestSupport.DEFAULT_H2_PASSWORD;
-import static com.example.aotcache.dbsetup.StoreDbSetupTestSupport.DEFAULT_H2_USERNAME;
-import static com.example.aotcache.dbsetup.StoreDbSetupTestSupport.SQLITE_DIALECT_CLASS_NAME;
-import static com.example.aotcache.dbsetup.StoreDbSetupTestSupport.SQLITE_DRIVER_CLASS_NAME;
-import static com.example.aotcache.dbsetup.StoreDbSetupTestSupport.h2JdbcUrl;
-import static com.example.aotcache.dbsetup.StoreDbSetupTestSupport.sqliteJdbcUrl;
-import static com.example.aotcache.dbsetup.StoreSeedDataInitializer.skuForIndex;
-import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /** Dedicated CLI entry-point tests for property binding and database lifecycle. */
 class StoreDatabasePreparerMainTest {

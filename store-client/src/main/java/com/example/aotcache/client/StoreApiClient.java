@@ -31,7 +31,6 @@ import com.example.aotcache.contract.PriceQuoteResponse;
 import com.example.aotcache.contract.ProductDetailResponse;
 import com.example.aotcache.contract.ProductSort;
 import com.fasterxml.jackson.databind.ObjectMapper;
-
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.math.BigDecimal;
@@ -44,6 +43,7 @@ import java.time.Duration;
 import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.atomic.AtomicBoolean;
+import org.jspecify.annotations.Nullable;
 
 /**
  * Shared JDK 27 {@link HttpClient}-backed client built on {@code :api-contract} for invoking
@@ -164,7 +164,7 @@ public final class StoreApiClient implements AutoCloseable {
      * Calls {@code GET /api/products} without filter/sort parameters (hits {@code CATALOG_FAST_HOT_LIST}).
      */
     public ApiCallResult<CatalogPageResponse> getProducts() {
-        HttpRequest request = buildRequest("GET", ApiPaths.PRODUCTS, Map.of(), null);
+        var request = buildRequest("GET", ApiPaths.PRODUCTS, Map.of(), null);
         return sendForResult(request, CatalogPageResponse.class);
     }
 
@@ -172,15 +172,15 @@ public final class StoreApiClient implements AutoCloseable {
      * Calls {@code GET /api/products} with optional filter, sort, and pagination parameters.
      */
     public ApiCallResult<CatalogPageResponse> getProducts(
-            Boolean featuredOnly,
-            String category,
-            BigDecimal minPrice,
-            BigDecimal maxPrice,
-            ProductSort sort,
-            Integer page,
-            Integer size
+            @Nullable Boolean featuredOnly,
+            @Nullable String category,
+            @Nullable BigDecimal minPrice,
+            @Nullable BigDecimal maxPrice,
+            @Nullable ProductSort sort,
+            @Nullable Integer page,
+            @Nullable Integer size
     ) {
-        String path = ClientUris.catalogProductsPath(featuredOnly, category, minPrice, maxPrice, sort, page, size);
+        var path = ClientUris.catalogProductsPath(featuredOnly, category, minPrice, maxPrice, sort, page, size);
         return sendForResult(buildRequest("GET", path, Map.of(), null), CatalogPageResponse.class);
     }
 
@@ -188,7 +188,7 @@ public final class StoreApiClient implements AutoCloseable {
      * Calls {@code GET /api/products/{sku}}.
      */
     public ApiCallResult<ProductDetailResponse> getProduct(String sku) {
-        String path = ApiPaths.productBySku(sku);
+        var path = ApiPaths.productBySku(sku);
         return sendForResult(buildRequest("GET", path, Map.of(), null), ProductDetailResponse.class);
     }
 
@@ -197,7 +197,7 @@ public final class StoreApiClient implements AutoCloseable {
      */
     public ApiCallResult<PriceQuoteResponse> quotePricing(PriceQuoteRequest quoteRequest) {
         Objects.requireNonNull(quoteRequest, "quoteRequest");
-        HttpRequest request = buildRequest("POST", ApiPaths.PRICING_QUOTE, Map.of(), quoteRequest);
+        var request = buildRequest("POST", ApiPaths.PRICING_QUOTE, Map.of(), quoteRequest);
         return sendForResult(request, PriceQuoteResponse.class);
     }
 
@@ -205,7 +205,7 @@ public final class StoreApiClient implements AutoCloseable {
      * Calls {@code GET /api/inventory/{sku}}.
      */
     public ApiCallResult<InventoryStatusResponse> getInventory(String sku) {
-        String path = ApiPaths.inventoryBySku(sku);
+        var path = ApiPaths.inventoryBySku(sku);
         return sendForResult(buildRequest("GET", path, Map.of(), null), InventoryStatusResponse.class);
     }
 
@@ -214,7 +214,7 @@ public final class StoreApiClient implements AutoCloseable {
      */
     public ApiCallResult<InventoryReserveResponse> reserveStock(InventoryReserveRequest reserveRequest) {
         Objects.requireNonNull(reserveRequest, "reserveRequest");
-        HttpRequest request = buildRequest("POST", ApiPaths.INVENTORY_RESERVE, Map.of(), reserveRequest);
+        var request = buildRequest("POST", ApiPaths.INVENTORY_RESERVE, Map.of(), reserveRequest);
         return sendForResult(request, InventoryReserveResponse.class);
     }
 
@@ -228,10 +228,13 @@ public final class StoreApiClient implements AutoCloseable {
     /**
      * Calls {@code POST /api/orders} with {@link CreateOrderRequest} and optional {@code Idempotency-Key}.
      */
-    public ApiCallResult<OrderResponse> submitOrder(CreateOrderRequest orderRequest, String idempotencyKey) {
+    public ApiCallResult<OrderResponse> submitOrder(
+            CreateOrderRequest orderRequest,
+            @Nullable String idempotencyKey
+    ) {
         Objects.requireNonNull(orderRequest, "orderRequest");
-        Map<String, String> headers = ClientHttpCodec.idempotencyHeader(idempotencyKey);
-        HttpRequest request = buildRequest("POST", ApiPaths.ORDERS, headers, orderRequest);
+        var headers = ClientHttpCodec.idempotencyHeader(idempotencyKey);
+        var request = buildRequest("POST", ApiPaths.ORDERS, headers, orderRequest);
         return sendForResult(request, OrderResponse.class);
     }
 
@@ -239,7 +242,7 @@ public final class StoreApiClient implements AutoCloseable {
      * Calls {@code GET /api/orders/{orderId}}.
      */
     public ApiCallResult<OrderResponse> getOrderById(String orderId) {
-        String path = ApiPaths.orderById(orderId);
+        var path = ApiPaths.orderById(orderId);
         return sendForResult(buildRequest("GET", path, Map.of(), null), OrderResponse.class);
     }
 
@@ -247,7 +250,7 @@ public final class StoreApiClient implements AutoCloseable {
      * Calls {@code GET /api/health} and parses {@link HealthMetadataResponse} on 2xx.
      */
     public ApiCallResult<HealthMetadataResponse> checkHealth() {
-        HttpRequest request = buildRequest("GET", ApiPaths.HEALTH, Map.of(), null);
+        var request = buildRequest("GET", ApiPaths.HEALTH, Map.of(), null);
         return sendForResult(request, HealthMetadataResponse.class);
     }
 
@@ -255,7 +258,7 @@ public final class StoreApiClient implements AutoCloseable {
      * Calls {@code POST /actuator/shutdown} to initiate graceful Spring Boot shutdown.
      */
     public ApiCallResult<String> shutdown() {
-        HttpRequest request = buildRequest("POST", ApiPaths.ACTUATOR_SHUTDOWN, Map.of(), Map.of());
+        var request = buildRequest("POST", ApiPaths.ACTUATOR_SHUTDOWN, Map.of(), Map.of());
         return sendRawForResult(request);
     }
 
@@ -270,7 +273,7 @@ public final class StoreApiClient implements AutoCloseable {
      */
     public ApiCallResult<?> executeScenario(BranchScenarioTemplate template) {
         Objects.requireNonNull(template, "template");
-        HttpRequest request = buildRequest(
+        var request = buildRequest(
                 template.httpMethod(),
                 template.requestPath(),
                 template.headers(),
@@ -302,7 +305,7 @@ public final class StoreApiClient implements AutoCloseable {
      */
     public ApiCallResult<String> executeScenarioRaw(BranchScenarioTemplate template) {
         Objects.requireNonNull(template, "template");
-        HttpRequest request = buildRequest(
+        var request = buildRequest(
                 template.httpMethod(),
                 template.requestPath(),
                 template.headers(),
@@ -318,8 +321,8 @@ public final class StoreApiClient implements AutoCloseable {
     public HttpRequest buildRequest(
             String method,
             String pathAndQuery,
-            Map<String, String> headers,
-            Object requestBody
+            @Nullable Map<String, String> headers,
+            @Nullable Object requestBody
     ) {
         return ClientHttpCodec.buildRequest(
                 baseUri,
@@ -335,20 +338,20 @@ public final class StoreApiClient implements AutoCloseable {
     public <T> ApiCallResult<T> sendForResult(HttpRequest request, Class<T> responseType) {
         Objects.requireNonNull(request, "request");
         Objects.requireNonNull(responseType, "responseType");
-        ApiCallResult<String> raw = sendRawForResult(request);
+        var raw = sendRawForResult(request);
         return ClientHttpCodec.toTypedCallResult(objectMapper, raw, responseType);
     }
 
     public ApiCallResult<String> sendRawForResult(HttpRequest request) {
         Objects.requireNonNull(request, "request");
         ensureOpen();
-        long startNanos = System.nanoTime();
+        var startNanos = System.nanoTime();
         try {
-            HttpResponse<String> response = httpClient.send(
+            var response = httpClient.send(
                     request,
                     HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8)
             );
-            long durationNanos = Math.max(1L, System.nanoTime() - startNanos);
+            var durationNanos = Math.max(1L, System.nanoTime() - startNanos);
             return ClientHttpCodec.toRawCallResult(objectMapper, response, durationNanos);
         } catch (IOException ex) {
             throw new UncheckedIOException("HTTP request failed for " + request.method() + " " + request.uri(), ex);
@@ -388,9 +391,9 @@ public final class StoreApiClient implements AutoCloseable {
         private final URI normalizedBaseUri;
         private Duration connectTimeout = DEFAULT_CONNECT_TIMEOUT;
         private Duration requestTimeout = DEFAULT_REQUEST_TIMEOUT;
-        private HttpClient httpClient;
+        private @Nullable HttpClient httpClient;
         private ObjectMapper objectMapper = ContractJson.mapper();
-        private Boolean closeHttpClientOnClose;
+        private @Nullable Boolean closeHttpClientOnClose;
 
         private Builder(URI baseUri) {
             this.normalizedBaseUri = ClientUris.normalizeBaseUri(baseUri);
@@ -422,12 +425,13 @@ public final class StoreApiClient implements AutoCloseable {
         }
 
         public StoreApiClient build() {
-            boolean ownsClient = (httpClient == null);
-            HttpClient effectiveClient = ownsClient ? buildDefaultHttpClient(connectTimeout) : httpClient;
-            Duration effectiveConnectTimeout = ownsClient
+            var configuredClient = httpClient;
+            var ownsClient = (configuredClient == null);
+            var effectiveClient = configuredClient != null ? configuredClient : buildDefaultHttpClient(connectTimeout);
+            var effectiveConnectTimeout = ownsClient
                     ? connectTimeout
                     : effectiveClient.connectTimeout().orElse(connectTimeout);
-            boolean shouldClose = closeHttpClientOnClose != null ? closeHttpClientOnClose : ownsClient;
+            var shouldClose = closeHttpClientOnClose != null ? closeHttpClientOnClose : ownsClient;
             return new StoreApiClient(
                     normalizedBaseUri,
                     effectiveClient,

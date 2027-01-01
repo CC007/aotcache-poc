@@ -1,20 +1,22 @@
 package com.example.aotcache.benchmark;
 
+import static java.util.Objects.requireNonNull;
+
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
+import java.util.Locale;
 import java.util.Properties;
-
-import static java.util.Objects.requireNonNull;
+import org.jspecify.annotations.Nullable;
 
 /**
  * Immutable configuration for a cold-start TTFR and post-startup weighted latency benchmark suite.
  */
 public record BenchmarkConfig(
-        Path storeAppJar,
+        @Nullable Path storeAppJar,
         AotMode aotMode,
-        Path aotCacheFile,
+        @Nullable Path aotCacheFile,
         Path reportDir,
         int requestCount,
         long seed,
@@ -23,7 +25,7 @@ public record BenchmarkConfig(
         Duration startupTimeout,
         Duration requestTimeout,
         Path javaExecutable,
-        List<String> extraJvmArgs
+        @Nullable List<String> extraJvmArgs
 ) {
 
     public static final String PROP_STORE_APP_JAR = "store.app.jar";
@@ -44,6 +46,7 @@ public record BenchmarkConfig(
     public static final Duration DEFAULT_STARTUP_TIMEOUT = Duration.ofSeconds(60);
     public static final Duration DEFAULT_REQUEST_TIMEOUT = Duration.ofSeconds(10);
 
+    @SuppressWarnings("Var")
     public BenchmarkConfig {
         requireNonNull(aotMode, "aotMode");
         requireNonNull(reportDir, "reportDir");
@@ -73,14 +76,21 @@ public record BenchmarkConfig(
         extraJvmArgs = extraJvmArgs == null ? List.of() : List.copyOf(extraJvmArgs);
     }
 
+    @Override
+    public List<String> extraJvmArgs() {
+        return extraJvmArgs == null ? List.of() : extraJvmArgs;
+    }
+
     public static Path currentJavaExecutable() {
         return ProcessHandle.current()
                 .info()
                 .command()
                 .map(Path::of)
                 .orElseGet(() -> {
-                    String javaHome = System.getProperty("java.home");
-                    String binary = System.getProperty("os.name", "").toLowerCase().contains("win") ? "java.exe" : "java";
+                    var javaHome = System.getProperty("java.home", ".");
+                    var binary = System.getProperty("os.name", "").toLowerCase(Locale.ROOT).contains("win")
+                            ? "java.exe"
+                            : "java";
                     return Path.of(javaHome, "bin", binary);
                 });
     }
@@ -92,22 +102,21 @@ public record BenchmarkConfig(
     public static BenchmarkConfig fromProperties(Properties properties, boolean validateInputFilesExist) {
         requireNonNull(properties, "properties");
 
-        AotMode mode = AotMode.parse(properties.getProperty(PROP_AOT_CACHE_MODE, AotMode.COMPARE.propertyValue()));
+        var mode = AotMode.parse(properties.getProperty(PROP_AOT_CACHE_MODE, AotMode.COMPARE.propertyValue()));
 
-        String rawJar = properties.getProperty(PROP_STORE_APP_JAR);
+        var rawJar = properties.getProperty(PROP_STORE_APP_JAR);
         if (rawJar == null || rawJar.isBlank()) {
             throw new IllegalArgumentException("Missing required system property -D" + PROP_STORE_APP_JAR);
         }
-        Path jarPath = Path.of(rawJar.trim()).toAbsolutePath().normalize();
+        var jarPath = Path.of(rawJar.trim()).toAbsolutePath().normalize();
         if (validateInputFilesExist && !Files.isRegularFile(jarPath)) {
             throw new IllegalArgumentException("store.app.jar does not exist or is not a file: " + jarPath);
         }
 
-        String rawAotCache = properties.getProperty(PROP_AOT_CACHE_FILE);
-        Path aotCachePath = null;
-        if (rawAotCache != null && !rawAotCache.isBlank()) {
-            aotCachePath = Path.of(rawAotCache.trim()).toAbsolutePath().normalize();
-        }
+        var rawAotCache = properties.getProperty(PROP_AOT_CACHE_FILE);
+        var aotCachePath = (rawAotCache != null && !rawAotCache.isBlank())
+                ? Path.of(rawAotCache.trim()).toAbsolutePath().normalize()
+                : null;
         if (mode.runsAotCache()) {
             if (aotCachePath == null) {
                 throw new IllegalArgumentException(
@@ -118,17 +127,17 @@ public record BenchmarkConfig(
             }
         }
 
-        String rawReportDir = properties.getProperty(PROP_PERF_REPORT_DIR, "build/reports/perf");
-        Path reportDir = Path.of(rawReportDir.trim()).toAbsolutePath().normalize();
+        var rawReportDir = properties.getProperty(PROP_PERF_REPORT_DIR, "build/reports/perf");
+        var reportDir = Path.of(rawReportDir.trim()).toAbsolutePath().normalize();
 
-        int requestCount = parseIntProperty(properties, PROP_PERF_REQUESTS, DEFAULT_REQUEST_COUNT);
-        long seed = parseLongProperty(properties, PROP_PERF_SEED, DEFAULT_SEED);
-        int movingAvgWindow = parseIntProperty(properties, PROP_MOVING_AVG_WINDOW, DEFAULT_MOVING_AVERAGE_WINDOW);
-        Duration pollInterval = Duration.ofMillis(
+        var requestCount = parseIntProperty(properties, PROP_PERF_REQUESTS, DEFAULT_REQUEST_COUNT);
+        var seed = parseLongProperty(properties, PROP_PERF_SEED, DEFAULT_SEED);
+        var movingAvgWindow = parseIntProperty(properties, PROP_MOVING_AVG_WINDOW, DEFAULT_MOVING_AVERAGE_WINDOW);
+        var pollInterval = Duration.ofMillis(
                 parseLongProperty(properties, PROP_POLL_INTERVAL_MS, DEFAULT_POLL_INTERVAL.toMillis()));
-        Duration startupTimeout = Duration.ofMillis(
+        var startupTimeout = Duration.ofMillis(
                 parseLongProperty(properties, PROP_STARTUP_TIMEOUT_MS, DEFAULT_STARTUP_TIMEOUT.toMillis()));
-        Duration requestTimeout = Duration.ofMillis(
+        var requestTimeout = Duration.ofMillis(
                 parseLongProperty(properties, PROP_REQUEST_TIMEOUT_MS, DEFAULT_REQUEST_TIMEOUT.toMillis()));
 
         return new BenchmarkConfig(
@@ -148,7 +157,7 @@ public record BenchmarkConfig(
     }
 
     private static int parseIntProperty(Properties properties, String key, int defaultValue) {
-        String raw = properties.getProperty(key);
+        var raw = properties.getProperty(key);
         if (raw == null || raw.isBlank()) {
             return defaultValue;
         }
@@ -160,7 +169,7 @@ public record BenchmarkConfig(
     }
 
     private static long parseLongProperty(Properties properties, String key, long defaultValue) {
-        String raw = properties.getProperty(key);
+        var raw = properties.getProperty(key);
         if (raw == null || raw.isBlank()) {
             return defaultValue;
         }

@@ -6,6 +6,7 @@ import java.math.BigDecimal;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
+import org.jspecify.annotations.Nullable;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
@@ -78,9 +79,9 @@ public interface ProductRepository extends JpaRepository<ProductEntity, String> 
             """)
     Page<ProductEntity> findFeaturedFilteredProducts(
             @Param("status") ProductStatus status,
-            @Param("category") String category,
-            @Param("minPrice") BigDecimal minPrice,
-            @Param("maxPrice") BigDecimal maxPrice,
+            @Param("category") @Nullable String category,
+            @Param("minPrice") @Nullable BigDecimal minPrice,
+            @Param("maxPrice") @Nullable BigDecimal maxPrice,
             Pageable pageable);
 
     long countByFeaturedTrueAndStatus(ProductStatus status);
@@ -95,10 +96,10 @@ public interface ProductRepository extends JpaRepository<ProductEntity, String> 
               and (:maxPrice is null or p.unitPrice <= :maxPrice)
             """)
     List<ProductEntity> findFilteredProducts(
-            @Param("status") ProductStatus status,
-            @Param("category") String category,
-            @Param("minPrice") BigDecimal minPrice,
-            @Param("maxPrice") BigDecimal maxPrice,
+            @Param("status") @Nullable ProductStatus status,
+            @Param("category") @Nullable String category,
+            @Param("minPrice") @Nullable BigDecimal minPrice,
+            @Param("maxPrice") @Nullable BigDecimal maxPrice,
             Sort sort);
 
     @Query("""
@@ -109,9 +110,9 @@ public interface ProductRepository extends JpaRepository<ProductEntity, String> 
               and (:maxPrice is null or p.unitPrice <= :maxPrice)
             """)
     Page<ProductEntity> findFilteredProductsPage(
-            @Param("status") ProductStatus status,
-            @Param("category") String category,
-            @Param("minPrice") BigDecimal minPrice,
-            @Param("maxPrice") BigDecimal maxPrice,
+            @Param("status") @Nullable ProductStatus status,
+            @Param("category") @Nullable String category,
+            @Param("minPrice") @Nullable BigDecimal minPrice,
+            @Param("maxPrice") @Nullable BigDecimal maxPrice,
             Pageable pageable);
 }
