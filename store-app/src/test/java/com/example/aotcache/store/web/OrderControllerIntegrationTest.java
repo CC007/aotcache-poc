@@ -431,6 +431,28 @@ class OrderControllerIntegrationTest {
     }
 
     @Test
+    void overflowingTotalQuantityReturnsValidationErrorWithoutChangingOrdersOrInventory() {
+        var stockBefore = inventoryRepository.findBySku(SEED_ACTIVE_SKU).orElseThrow().getAvailableQuantity();
+        var countBefore = orderRepository.count();
+        var request = new CreateOrderRequest(
+                "cust-overflow", STANDARD, null, "tok_valid_overflow", false,
+                List.of(new OrderItemRequest(SEED_ACTIVE_SKU, Integer.MAX_VALUE),
+                        new OrderItemRequest(SEED_ACTIVE_SKU, 1)));
+
+        var response = postOrder(request, "idem-overflow", ApiErrorResponse.class);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(response.getHeaders().getFirst(EXECUTION_BRANCH)).isEqualTo(ORDER_VALIDATION_ERROR.headerValue());
+        assertThat(response.getBody()).isNotNull();
+        assertThat(response.getBody().branch()).isEqualTo(ORDER_VALIDATION_ERROR);
+        assertThat(response.getBody().errorCode()).isEqualTo("INVALID_QUANTITY");
+        assertThat(inventoryRepository.findBySku(SEED_ACTIVE_SKU).orElseThrow().getAvailableQuantity())
+                .isEqualTo(stockBefore);
+        assertThat(orderRepository.count()).isEqualTo(countBefore);
+        assertThat(orderRepository.findByIdempotencyKey("idem-overflow")).isEmpty();
+    }
+
+    @Test
     void postOrdersMalformedJsonEmits400OrderValidationErrorBranch() {
         var rawHeaders = new HttpHeaders();
         rawHeaders.setContentType(MediaType.APPLICATION_JSON);

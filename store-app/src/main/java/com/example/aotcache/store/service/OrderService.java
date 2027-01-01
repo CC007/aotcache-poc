@@ -338,6 +338,7 @@ public class OrderService {
 
         var normalizedLines = new ArrayList<NormalizedOrderLine>(items.size());
         var distinctSkus = new ArrayList<String>(items.size());
+        var totalQuantity = 0;
 
         for (var i = 0; i < items.size(); i++) {
             var item = items.get(i);
@@ -362,6 +363,13 @@ public class OrderService {
                                 "sku", sku,
                                 "quantity", Integer.toString(item.quantity())));
             }
+            if (item.quantity() > Integer.MAX_VALUE - totalQuantity) {
+                throw validationError(
+                        "INVALID_QUANTITY",
+                        "Total order quantity exceeds the maximum supported value",
+                        Map.of("field", "items"));
+            }
+            totalQuantity += item.quantity();
             normalizedLines.add(new NormalizedOrderLine(sku, item.quantity()));
             if (!distinctSkus.contains(sku)) {
                 distinctSkus.add(sku);
