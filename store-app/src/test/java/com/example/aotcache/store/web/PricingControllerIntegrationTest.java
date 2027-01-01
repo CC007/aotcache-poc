@@ -192,10 +192,7 @@ class PricingControllerIntegrationTest {
 
     @Test
     void nullLineIsRejected() throws Exception {
-        mockMvc.perform(post(PRICING_QUOTE).contentType(APPLICATION_JSON).content("{\"items\":[null]}"))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.errorCode").value("VALIDATION_ERROR"))
-                .andExpect(jsonPath("$.details['items[0]']").value("must not be null"));
+        assertNestedItemRejected("{\"items\":[null]}", "items[0]", "must not be null");
     }
 
     @Test
@@ -208,15 +205,36 @@ class PricingControllerIntegrationTest {
 
     @Test
     void blankSkuIsRejected() throws Exception {
-        mockMvc.perform(post(PRICING_QUOTE).contentType(APPLICATION_JSON)
-                        .content("{\"items\":[{\"sku\":\"  \",\"quantity\":1}]}"))
-                .andExpect(status().isBadRequest());
+        assertNestedItemRejected("{\"items\":[{\"sku\":\"  \",\"quantity\":1}]}",
+                "items[0].sku", "Quote line item SKU must not be blank");
     }
 
     @Test
-    void nonPositiveQuantityIsRejected() throws Exception {
-        mockMvc.perform(post(PRICING_QUOTE).contentType(APPLICATION_JSON)
-                        .content("{\"items\":[{\"sku\":\"QUOTE-SKU\",\"quantity\":0}]}"))
-                .andExpect(status().isBadRequest());
+    void missingSkuIsRejected() throws Exception {
+        assertNestedItemRejected("{\"items\":[{\"quantity\":1}]}",
+                "items[0].sku", "Quote line item SKU must not be blank");
+    }
+
+    @Test
+    void zeroQuantityIsRejected() throws Exception {
+        assertNestedItemRejected("{\"items\":[{\"sku\":\"QUOTE-SKU\",\"quantity\":0}]}",
+                "items[0].quantity", "Quote line item quantity must be positive");
+    }
+
+    @Test
+    void negativeQuantityInLaterItemIsRejected() throws Exception {
+        assertNestedItemRejected("{\"items\":[{\"sku\":\"QUOTE-SKU\",\"quantity\":1},"
+                        + "{\"sku\":\"QUOTE-SKU\",\"quantity\":-1}]}",
+                "items[1].quantity", "Quote line item quantity must be positive");
+    }
+
+    private void assertNestedItemRejected(String body, String field, String message) throws Exception {
+        mockMvc.perform(post(PRICING_QUOTE).contentType(APPLICATION_JSON).content(body))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errorCode").value("VALIDATION_ERROR"))
+                .andExpect(jsonPath("$.message").value("Request payload validation failed"))
+                .andExpect(jsonPath("$.status").value(400))
+                .andExpect(jsonPath("$.path").value(PRICING_QUOTE))
+                .andExpect(jsonPath("$.details['" + field + "']").value(message));
     }
 }
