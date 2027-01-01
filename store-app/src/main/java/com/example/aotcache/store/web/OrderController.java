@@ -14,6 +14,7 @@ import com.example.aotcache.contract.OrderItemRequest;
 import com.example.aotcache.contract.OrderResponse;
 import com.example.aotcache.store.service.OrderService;
 import com.fasterxml.jackson.annotation.JsonProperty;
+import jakarta.persistence.OptimisticLockException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
@@ -78,9 +79,10 @@ public class OrderController {
         for (var attempt = 0; ; attempt++) {
             try {
                 return BranchResponse.of(orderService.createOrder(request, idempotencyKey));
-            } catch (OptimisticLockingFailureException ex) {
+            } catch (OptimisticLockingFailureException | OptimisticLockException ex) {
                 if (attempt >= 2) {
-                    throw ex;
+                    throw new BranchBusinessException(ORDER_REJECTED_INSUFFICIENT_STOCK, "INVENTORY_CONFLICT",
+                            "Inventory changed concurrently; retry the order");
                 }
             }
         }

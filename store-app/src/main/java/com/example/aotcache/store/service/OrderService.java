@@ -72,6 +72,7 @@ public class OrderService {
     public static final BigDecimal EXPEDITED_SHIPPING_FEE = new BigDecimal("14.99");
     private static final int MAX_IDEMPOTENCY_KEY_LENGTH = 128;
     private static final BigDecimal ONE_HUNDRED = new BigDecimal("100");
+    private static final BigDecimal MAX_PERSISTED_MONEY = new BigDecimal("9999999999.99");
 
     private static final List<String> REJECTED_PAYMENT_TOKEN_MARKERS = List.of(
             "invalid",
@@ -176,6 +177,7 @@ public class OrderService {
             var product = requireNonNull(productsBySku.get(line.sku()));
             var unitPrice = scaleMoney(product.getUnitPrice());
             var lineTotal = scaleMoney(unitPrice.multiply(BigDecimal.valueOf(line.quantity())));
+            validateMoney(lineTotal);
             subtotal = subtotal.add(lineTotal);
             totalQuantity = Math.addExact(totalQuantity, line.quantity());
             lineResponses.add(new OrderLineResponse(
@@ -186,6 +188,7 @@ public class OrderService {
                     lineTotal));
         }
         subtotal = scaleMoney(subtotal);
+        validateMoney(subtotal);
 
         // Validate optional promo code before deducting stock
         PromoCodeEntity appliedPromo = null;
@@ -202,6 +205,10 @@ public class OrderService {
         var shippingFee = computeOrderShippingFee(customerTier, validated.expeditedShipping(), discountedSubtotal);
         var taxAmount = scaleMoney(discountedSubtotal.multiply(TAX_RATE));
         var grandTotal = scaleMoney(discountedSubtotal.add(shippingFee).add(taxAmount));
+        validateMoney(discountTotal);
+        validateMoney(taxAmount);
+        validateMoney(shippingFee);
+        validateMoney(grandTotal);
         var loyaltyPointsEarned = computeLoyaltyPoints(customerTier, expedited, discountedSubtotal);
 
         var orderId = "ORD-" + UUID.randomUUID();
@@ -311,6 +318,11 @@ public class OrderService {
             throw validationError(
                     "INVALID_CUSTOMER_ID",
                     "customerId must not be blank",
+                    Map.of("field", "customerId"));
+        }
+
+        if (customerId.length() > 64) {
+            throw validationError("INVALID_CUSTOMER_ID", "customerId must not exceed 64 characters",
                     Map.of("field", "customerId"));
         }
 
@@ -495,12 +507,16 @@ public class OrderService {
             CustomerTier tier,
             boolean expedited,
             BigDecimal discountedSubtotal) {
-        var baseDollars = Math.max(0, discountedSubtotal.setScale(0, RoundingMode.DOWN).intValue());
-        if (!expedited) {
-            return baseDollars;
+        var baseDollars = discountedSubtotal.setScale(0, RoundingMode.DOWN).toBigInteger();
+        var points = expedited
+                ? baseDollars.max(java.math.BigInteger.ONE).multiply(
+                        java.math.BigInteger.valueOf(tier == PLATINUM ? 3 : 2))
+                : baseDollars.max(java.math.BigInteger.ZERO);
+        if (points.compareTo(java.math.BigInteger.valueOf(Integer.MAX_VALUE)) > 0) {
+            throw validationError("ORDER_TOTAL_TOO_LARGE", "Order loyalty points exceed the supported range",
+                    Map.of("field", "items"));
         }
-        var multiplier = tier == PLATINUM ? 3 : 2;
-        return Math.max(1, baseDollars) * multiplier;
+        return points.intValue();
     }
 
     private OrderResponse resolveReplayResponse(OrderEntity entity) {
@@ -628,6 +644,13 @@ public class OrderService {
                 "Insufficient stock for SKU '" + sku
                         + "' (requested " + requestedQuantity + ", available " + availableQuantity + ")",
                 details);
+    }
+
+    private static void validateMoney(BigDecimal value) {
+        if (value.abs().compareTo(MAX_PERSISTED_MONEY) > 0) {
+            throw validationError("ORDER_TOTAL_TOO_LARGE", "Order amount exceeds the supported range",
+                    Map.of("field", "items"));
+        }
     }
 
     private static BigDecimal scaleMoney(BigDecimal value) {
