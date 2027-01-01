@@ -167,13 +167,37 @@ final class StandaloneStore implements AutoCloseable {
     @Override
     public void close() throws IOException {
         var interrupted = Thread.interrupted();
+        IOException failure = null;
         try {
-            interrupted |= stop(server);
-            interrupted |= stop(setup);
+            try {
+                interrupted |= stop(server);
+            } catch (IOException ex) {
+                interrupted |= Thread.interrupted();
+                failure = ex;
+            }
+            try {
+                interrupted |= stop(setup);
+            } catch (IOException ex) {
+                interrupted |= Thread.interrupted();
+                if (failure == null) {
+                    failure = ex;
+                } else {
+                    failure.addSuppressed(ex);
+                }
+            }
             try (var paths = Files.walk(directory)) {
                 for (var path : paths.sorted(Comparator.reverseOrder()).toList()) {
                     Files.deleteIfExists(path);
                 }
+            } catch (IOException ex) {
+                if (failure == null) {
+                    failure = ex;
+                } else {
+                    failure.addSuppressed(ex);
+                }
+            }
+            if (failure != null) {
+                throw failure;
             }
         } finally {
             if (interrupted) {
