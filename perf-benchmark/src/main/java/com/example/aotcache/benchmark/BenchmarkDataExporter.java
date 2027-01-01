@@ -71,6 +71,7 @@ public final class BenchmarkDataExporter {
 
         writeMetricsCsv(suiteResult, csvPath);
         writeSummaryJson(suiteResult, jsonPath);
+        BenchmarkReportRenderer.write(suiteResult, reportDir);
 
         return new ExportedArtifacts(csvPath, jsonPath);
     }
