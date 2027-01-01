@@ -71,7 +71,6 @@ public class OrderService {
 
     public static final BigDecimal EXPEDITED_SHIPPING_FEE = new BigDecimal("14.99");
     private static final int MAX_IDEMPOTENCY_KEY_LENGTH = 128;
-    private static final int MAX_CACHED_PAYLOAD_LENGTH = 4096;
     private static final BigDecimal ONE_HUNDRED = new BigDecimal("100");
 
     private static final List<String> REJECTED_PAYMENT_TOKEN_MARKERS = List.of(
@@ -534,10 +533,9 @@ public class OrderService {
 
     private String serializeCachedPayload(OrderResponse response) {
         try {
-            var json = objectMapper.writeValueAsString(response);
-            return json.length() <= MAX_CACHED_PAYLOAD_LENGTH ? json : null;
+            return objectMapper.writeValueAsString(response);
         } catch (JsonProcessingException ex) {
-            return null;
+            throw new IllegalStateException("Could not serialize order response for replay", ex);
         }
     }
 

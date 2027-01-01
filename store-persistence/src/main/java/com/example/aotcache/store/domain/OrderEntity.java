@@ -11,6 +11,7 @@ import jakarta.persistence.Enumerated;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Index;
+import jakarta.persistence.Lob;
 import jakarta.persistence.OneToMany;
 import jakarta.persistence.OrderBy;
 import jakarta.persistence.Table;
@@ -68,7 +69,8 @@ public class OrderEntity {
     @Column(name = "loyalty_points_earned", nullable = false, updatable = false)
     private int loyaltyPointsEarned;
 
-    @Column(name = "cached_response_payload", length = 4096)
+    @Lob
+    @Column(name = "cached_response_payload")
     private String cachedResponsePayload;
 
     @Column(name = "created_at", nullable = false, updatable = false)

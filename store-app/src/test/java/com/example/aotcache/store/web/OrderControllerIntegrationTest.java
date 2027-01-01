@@ -40,6 +40,7 @@ import java.math.RoundingMode;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
@@ -268,6 +269,35 @@ class OrderControllerIntegrationTest {
         var stockAfterReplay = inventoryRepository.findBySku(sku).orElseThrow().getAvailableQuantity();
         assertThat(stockAfterReplay).isEqualTo(stockAfterFirst);
         assertThat(orderRepository.count()).isEqualTo(orderCountBeforeFirst + 1);
+    }
+
+    @Test
+    void largeOrderReplaysOriginalResponseWithoutReorderingLinesOrDeductingStockAgain() {
+        var stockBefore = inventoryRepository.findBySku(SEED_ACTIVE_SKU).orElseThrow().getAvailableQuantity();
+        var countBefore = orderRepository.count();
+        var items = new ArrayList<OrderItemRequest>();
+        for (var i = 0; i < 40; i++) {
+            items.add(new OrderItemRequest(i % 2 == 0 ? SEED_SECONDARY_ACTIVE_SKU : SEED_ACTIVE_SKU, 1));
+        }
+        var request = new CreateOrderRequest("cust-large", STANDARD, null, "tok_valid_large", false, items);
+
+        var created = postOrder(request, "idem-large", OrderResponse.class);
+        var replay = postOrder(request, "idem-large", OrderResponse.class);
+
+        assertThat(created.getStatusCode()).isEqualTo(HttpStatus.CREATED);
+        assertThat(created.getHeaders().getFirst(EXECUTION_BRANCH)).isEqualTo(ORDER_CREATED_STANDARD.headerValue());
+        assertThat(created.getBody()).isNotNull();
+        assertThat(orderRepository.findByIdempotencyKey("idem-large").orElseThrow().getCachedResponsePayload())
+                .hasSizeGreaterThan(4096);
+        assertThat(replay.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(replay.getHeaders().getFirst(EXECUTION_BRANCH)).isEqualTo(ORDER_IDEMPOTENT_REPLAY.headerValue());
+        assertThat(replay.getBody()).isNotNull();
+        assertThat(replay.getBody().idempotentReplay()).isTrue();
+        assertThat(replay.getBody()).usingRecursiveComparison().ignoringFields("idempotentReplay")
+                .isEqualTo(created.getBody());
+        assertThat(inventoryRepository.findBySku(SEED_ACTIVE_SKU).orElseThrow().getAvailableQuantity())
+                .isEqualTo(stockBefore - 20);
+        assertThat(orderRepository.count()).isEqualTo(countBefore + 1);
     }
 
     @Test
