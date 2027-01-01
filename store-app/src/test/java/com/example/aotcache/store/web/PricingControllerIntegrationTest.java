@@ -166,9 +166,28 @@ class PricingControllerIntegrationTest {
     }
 
     @Test
+    void missingItemsAreRejected() throws Exception {
+        assertItemsRejected("{}");
+    }
+
+    @Test
+    void nullItemsAreRejected() throws Exception {
+        assertItemsRejected("{\"items\":null}");
+    }
+
+    @Test
     void emptyItemsAreRejected() throws Exception {
-        mockMvc.perform(post(PRICING_QUOTE).contentType(APPLICATION_JSON).content("{\"items\":[]}"))
-                .andExpect(status().isBadRequest());
+        assertItemsRejected("{\"items\":[]}");
+    }
+
+    private void assertItemsRejected(String body) throws Exception {
+        mockMvc.perform(post(PRICING_QUOTE).contentType(APPLICATION_JSON).content(body))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errorCode").value("VALIDATION_ERROR"))
+                .andExpect(jsonPath("$.message").value("Request payload validation failed"))
+                .andExpect(jsonPath("$.status").value(400))
+                .andExpect(jsonPath("$.path").value(PRICING_QUOTE))
+                .andExpect(jsonPath("$.details.items").value("Quote request must contain at least one item"));
     }
 
     @Test
