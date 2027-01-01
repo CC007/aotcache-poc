@@ -40,6 +40,7 @@ import java.util.Optional;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
+import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.test.context.ContextConfiguration;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
@@ -146,6 +147,21 @@ class OrderWebMvcTest {
                 .andExpect(header().string(EXECUTION_BRANCH, ORDER_REJECTED_INSUFFICIENT_STOCK.headerValue()))
                 .andExpect(jsonPath("$.errorCode").value("INSUFFICIENT_STOCK"))
                 .andExpect(jsonPath("$.branch").value(ORDER_REJECTED_INSUFFICIENT_STOCK.name()));
+    }
+
+    @Test
+    void exhaustedStockConflictsReturnConflictBranch() throws Exception {
+        when(orderService.createOrder(any(), eq("idem-conflict")))
+                .thenThrow(new OptimisticLockingFailureException("conflict"));
+
+        mockMvc.perform(post(ORDERS)
+                        .contentType(APPLICATION_JSON)
+                        .header(IDEMPOTENCY_KEY, "idem-conflict")
+                        .content(VALID_STANDARD_ORDER_JSON))
+                .andExpect(status().isConflict())
+                .andExpect(header().string(EXECUTION_BRANCH, ORDER_REJECTED_INSUFFICIENT_STOCK.headerValue()))
+                .andExpect(jsonPath("$.errorCode").value("INVENTORY_CONFLICT"));
+        verify(orderService, org.mockito.Mockito.times(3)).createOrder(any(), eq("idem-conflict"));
     }
 
     @Test

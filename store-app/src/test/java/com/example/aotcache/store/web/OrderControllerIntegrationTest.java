@@ -338,6 +338,59 @@ class OrderControllerIntegrationTest {
     }
 
     @Test
+    void concurrentDistinctKeysCannotOversell() throws Exception {
+        var sku = SEED_LOW_STOCK_SKU;
+        var available = inventoryRepository.findBySku(sku).orElseThrow().getAvailableQuantity();
+        var countBefore = orderRepository.count();
+        var request = new CreateOrderRequest("cust-conflict", STANDARD, null, "tok_valid_conflict",
+                false, List.of(new OrderItemRequest(sku, available)));
+        var ready = new CountDownLatch(2);
+        var start = new CountDownLatch(1);
+        try (var executor = Executors.newFixedThreadPool(2)) {
+            var first = executor.submit(() -> {
+                ready.countDown();
+                if (!start.await(10, TimeUnit.SECONDS)) {
+                    throw new IllegalStateException("Timed out waiting to start");
+                }
+                return postOrder(request, "idem-distinct-1", String.class);
+            });
+            var second = executor.submit(() -> {
+                ready.countDown();
+                if (!start.await(10, TimeUnit.SECONDS)) {
+                    throw new IllegalStateException("Timed out waiting to start");
+                }
+                return postOrder(request, "idem-distinct-2", String.class);
+            });
+            assertThat(ready.await(10, TimeUnit.SECONDS)).isTrue();
+            start.countDown();
+            var responses = List.of(first.get(30, TimeUnit.SECONDS), second.get(30, TimeUnit.SECONDS));
+            assertThat(responses).extracting(ResponseEntity::getStatusCode)
+                    .containsExactlyInAnyOrder(HttpStatus.CREATED, HttpStatus.CONFLICT);
+            assertThat(responses.stream().map(response -> response.getHeaders().getFirst(EXECUTION_BRANCH)))
+                    .containsExactlyInAnyOrder(ORDER_CREATED_STANDARD.headerValue(),
+                            ORDER_REJECTED_INSUFFICIENT_STOCK.headerValue());
+        }
+        assertThat(orderRepository.count()).isEqualTo(countBefore + 1);
+        assertThat(inventoryRepository.findBySku(sku).orElseThrow().getAvailableQuantity()).isZero();
+    }
+
+    @Test
+    void oversizedCustomerIdReturnsValidationBranchWithoutPersisting() {
+        var countBefore = orderRepository.count();
+        var stockBefore = inventoryRepository.findBySku(SEED_ACTIVE_SKU).orElseThrow().getAvailableQuantity();
+        var request = new CreateOrderRequest("c".repeat(65), STANDARD, null, "tok_valid", false,
+                List.of(new OrderItemRequest(SEED_ACTIVE_SKU, 1)));
+
+        var response = postOrder(request, "idem-long-customer", ApiErrorResponse.class);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(response.getHeaders().getFirst(EXECUTION_BRANCH)).isEqualTo(ORDER_VALIDATION_ERROR.headerValue());
+        assertThat(orderRepository.count()).isEqualTo(countBefore);
+        assertThat(inventoryRepository.findBySku(SEED_ACTIVE_SKU).orElseThrow().getAvailableQuantity())
+                .isEqualTo(stockBefore);
+    }
+
+    @Test
     void preSeededIdempotencyKeyReturnsCachedSnapshotWithoutMutatingInventory() {
         var seedActiveStockBefore = inventoryRepository.findBySku(SEED_ACTIVE_SKU)
                 .orElseThrow()

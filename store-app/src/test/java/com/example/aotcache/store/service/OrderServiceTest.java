@@ -109,6 +109,42 @@ class OrderServiceTest {
     }
 
     @Test
+    void oversizedCustomerIdIsRejectedBeforePersistence() {
+        var request = new CreateOrderRequest("c".repeat(65), STANDARD, null, "tok_valid", false,
+                List.of(new OrderItemRequest("SKU-FIFTY", 1)));
+
+        assertThatThrownBy(() -> orderService.createOrder(request, "idem-long-customer"))
+                .isInstanceOf(BranchBusinessException.class)
+                .satisfies(ex -> assertThat(((BranchBusinessException) ex).getBranch()).isEqualTo(ORDER_VALIDATION_ERROR));
+        verify(orderRepository, never()).saveAndFlush(any());
+        verify(inventoryRepository, never()).saveAndFlush(any());
+    }
+
+    @Test
+    void oversizedOrderAmountIsRejectedBeforePersistence() {
+        var request = new CreateOrderRequest("customer", STANDARD, null, "tok_valid", false,
+                List.of(new OrderItemRequest("SKU-FIFTY", Integer.MAX_VALUE)));
+
+        assertThatThrownBy(() -> orderService.createOrder(request, "idem-large-total"))
+                .isInstanceOf(BranchBusinessException.class)
+                .satisfies(ex -> assertThat(((BranchBusinessException) ex).getBranch()).isEqualTo(ORDER_VALIDATION_ERROR));
+        verify(orderRepository, never()).saveAndFlush(any());
+        verify(inventoryRepository, never()).saveAndFlush(any());
+    }
+
+    @Test
+    void oversizedLoyaltyPointsAreRejectedBeforePersistence() {
+        var request = new CreateOrderRequest("customer", PLATINUM, null, "tok_valid", true,
+                List.of(new OrderItemRequest("SKU-FIFTY", 20_000_000)));
+
+        assertThatThrownBy(() -> orderService.createOrder(request, "idem-large-points"))
+                .isInstanceOf(BranchBusinessException.class)
+                .satisfies(ex -> assertThat(((BranchBusinessException) ex).getBranch()).isEqualTo(ORDER_VALIDATION_ERROR));
+        verify(orderRepository, never()).saveAndFlush(any());
+        verify(inventoryRepository, never()).saveAndFlush(any());
+    }
+
+    @Test
     void createStandardOrderDeductsStockAndComputesShippingTaxAndPoints() {
         var request = new CreateOrderRequest(
                 "cust-std-1",
