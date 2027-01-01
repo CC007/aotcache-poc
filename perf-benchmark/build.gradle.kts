@@ -8,6 +8,11 @@ val bootJar = configurations.create("bootJar") {
     isCanBeResolved = true
 }
 
+val dbSetupJar = configurations.create("dbSetupJar") {
+    isCanBeConsumed = false
+    isCanBeResolved = true
+}
+
 val aotCache = configurations.create("aotCache") {
     isCanBeConsumed = false
     isCanBeResolved = true
@@ -17,6 +22,7 @@ dependencies {
     implementation(project(":store-client"))
 
     bootJar(project(path = ":store-app", configuration = "bootJarArtifact"))
+    dbSetupJar(project(path = ":store-db-setup", configuration = "dbSetupBootJarArtifact"))
     aotCache(project(path = ":integration-tests", configuration = "aotCacheArtifact"))
 }
 
@@ -37,7 +43,7 @@ tasks.register<JavaExec>("perfTest") {
     mainClass = application.mainClass
     javaLauncher = javaToolchains.launcherFor(java.toolchain)
 
-    dependsOn(bootJar)
+    dependsOn(bootJar, dbSetupJar)
     if (aotCacheMode != "false") {
         dependsOn(aotCache)
     }
@@ -46,6 +52,7 @@ tasks.register<JavaExec>("perfTest") {
         buildList {
             add("-Djava.awt.headless=true")
             add("-Dstore.app.jar=${bootJar.singleFile.absolutePath}")
+            add("-Dstore.db.setup.jar=${dbSetupJar.singleFile.absolutePath}")
             add("-Daot.cache.mode=$aotCacheMode")
             add("-Dperf.report.dir=${perfReportDir.get().asFile.absolutePath}")
             if (aotCacheMode != "false") {
