@@ -13,16 +13,20 @@ import java.net.URI;
  */
 public interface TargetProcessLauncher {
 
-    PreparedTarget prepare(BenchmarkConfig config, boolean aotCacheEnabled) throws IOException;
+    PreparedTarget prepare(BenchmarkConfig config, boolean aotCacheEnabled) throws IOException, InterruptedException;
 
     /**
      * Pre-allocated target instance ready to be launched immediately after {@code System.nanoTime()}.
      */
-    interface PreparedTarget {
+    interface PreparedTarget extends AutoCloseable {
 
         URI baseUri();
 
         TargetProcessHandle start() throws IOException;
+
+        @Override
+        default void close() {
+        }
     }
 
     /**
