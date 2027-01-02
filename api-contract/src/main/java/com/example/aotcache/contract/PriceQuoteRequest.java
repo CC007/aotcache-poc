@@ -5,6 +5,8 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 
 /**
@@ -19,10 +21,7 @@ public record PriceQuoteRequest(
         List<@NotNull @Valid QuoteItemRequest> items
 ) {
     public PriceQuoteRequest {
-        try {
-            items = items == null ? List.of() : List.copyOf(items);
-        } catch (NullPointerException ex) {
-            throw new IllegalArgumentException("Quote line items must not contain null", ex);
-        }
+        // Retain null elements so Bean Validation can report their indexed violations.
+        items = items == null ? List.of() : Collections.unmodifiableList(new ArrayList<>(items));
     }
 }

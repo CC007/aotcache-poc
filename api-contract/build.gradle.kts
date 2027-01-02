@@ -11,3 +11,4 @@ dependencies {
     api(libs.jackson.datatype.jsr310)
     api(libs.jakarta.validation.api)
 }
+
