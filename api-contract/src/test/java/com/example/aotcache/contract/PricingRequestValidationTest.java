@@ -112,6 +112,22 @@ class PricingRequestValidationTest {
                 "items[0].<list element>", "items[1].sku", "items[1].quantity");
     }
 
+    @Test
+    void validatesDeserializedWorkloadWithOptionalFieldsOmitted() throws Exception {
+        var request = ContractJson.mapper().readValue(
+                "{\"items\":[{\"sku\":\"SKU-HOT-001\",\"quantity\":5}]}", PriceQuoteRequest.class);
+
+        assertThat(validator.validate(request)).isEmpty();
+    }
+
+    @Test
+    void rejectsDeserializedItemWithMissingQuantity() throws Exception {
+        var request = ContractJson.mapper().readValue(
+                "{\"items\":[{\"sku\":\"SKU-HOT-001\"}]}", PriceQuoteRequest.class);
+
+        assertThat(paths(request)).containsExactly("items[0].quantity");
+    }
+
     private static List<String> paths(PriceQuoteRequest request) {
         return validator.validate(request).stream()
                 .map(ConstraintViolation::getPropertyPath)
