@@ -195,6 +195,9 @@ class PricingControllerIntegrationTest {
                 .andExpect(jsonPath("$.message").value("Request payload validation failed"))
                 .andExpect(jsonPath("$.status").value(400))
                 .andExpect(jsonPath("$.path").value(PRICING_QUOTE))
+                .andExpect(header().doesNotExist(EXECUTION_BRANCH))
+                .andExpect(jsonPath("$.branch").doesNotExist())
+                .andExpect(jsonPath("$.timestamp").isNotEmpty())
                 .andExpect(jsonPath("$.details.items").value("Quote request must contain at least one item"));
     }
 
@@ -253,6 +256,9 @@ class PricingControllerIntegrationTest {
                 .andExpect(jsonPath("$.message").value("Request payload validation failed"))
                 .andExpect(jsonPath("$.status").value(400))
                 .andExpect(jsonPath("$.path").value(PRICING_QUOTE))
+                .andExpect(header().doesNotExist(EXECUTION_BRANCH))
+                .andExpect(jsonPath("$.branch").doesNotExist())
+                .andExpect(jsonPath("$.timestamp").isNotEmpty())
                 .andExpect(jsonPath("$.details['" + field + "']").value(message));
     }
 }
