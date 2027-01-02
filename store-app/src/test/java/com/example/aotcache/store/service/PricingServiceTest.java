@@ -415,20 +415,6 @@ class PricingServiceTest {
     }
 
     @Test
-    void rejectsEmptyLineItems() {
-        assertThatThrownBy(() -> pricingService.calculateQuote(
-                new PriceQuoteRequest("c1", STANDARD, null, List.of())))
-                .isInstanceOf(IllegalArgumentException.class);
-    }
-
-    @Test
-    void rejectsNonPositiveLineItemQuantity() {
-        assertThatThrownBy(() -> pricingService.calculateQuote(
-                new PriceQuoteRequest("c1", STANDARD, null, List.of(new QuoteItemRequest("SKU-FIFTY", 0)))))
-                .isInstanceOf(IllegalArgumentException.class);
-    }
-
-    @Test
     void duplicateNormalizedSkusShareLookupButRemainSeparateLines() {
         var request = new PriceQuoteRequest("c1", STANDARD, null,
                 List.of(new QuoteItemRequest(" SKU-FIFTY ", 1), new QuoteItemRequest("SKU-FIFTY", 2)));

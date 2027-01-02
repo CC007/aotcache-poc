@@ -101,12 +101,7 @@ public class PricingService {
         if (request == null) {
             throw new IllegalArgumentException("Quote request payload must not be null");
         }
-        var requestedItems = request.items();
-        if (requestedItems == null || requestedItems.isEmpty()) {
-            throw new IllegalArgumentException("Quote request must contain at least one item");
-        }
-
-        var normalizedLines = requestedItems.stream().map(PricingService::normalizeLine).toList();
+        var normalizedLines = request.items().stream().map(PricingService::normalizeLine).toList();
         var quantity = normalizedLines.stream().mapToLong(NormalizedLine::quantity).sum();
         if (quantity > Integer.MAX_VALUE) {
             throw new IllegalArgumentException("Total quote quantity exceeds the maximum supported value");
@@ -199,9 +194,6 @@ public class PricingService {
     private static NormalizedLine normalizeLine(QuoteItemRequest item) {
         var sku = normalizeOptional(item.sku()).orElseThrow(
                 () -> new IllegalArgumentException("Quote line item SKU must not be blank"));
-        if (item.quantity() <= 0) {
-            throw new IllegalArgumentException("Quote line item quantity must be positive for SKU '" + sku + "'");
-        }
         return new NormalizedLine(sku, item.quantity());
     }
 

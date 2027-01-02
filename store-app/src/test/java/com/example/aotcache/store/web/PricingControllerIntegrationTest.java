@@ -13,6 +13,7 @@ import static com.example.aotcache.store.domain.ProductStatus.ACTIVE;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.http.MediaType.APPLICATION_JSON;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -45,7 +46,6 @@ import org.springframework.context.annotation.Primary;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.test.web.servlet.MockMvc;
-import jakarta.validation.Validator;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
     "spring.datasource.url=jdbc:h2:mem:pricing_it;DB_CLOSE_DELAY=-1",
@@ -71,7 +71,6 @@ class PricingControllerIntegrationTest {
     @Autowired private PromoCodeRepository promos;
     @Autowired private TestRestTemplate http;
     @Autowired private MockMvc mockMvc;
-    @Autowired private Validator validator;
 
     @BeforeAll
     void seedPricingFixtures() {
@@ -109,6 +108,15 @@ class PricingControllerIntegrationTest {
     @Test
     void standardQuoteIncludesTaxAndShipping() {
         assertQuote(quote(STANDARD, null, 1), QUOTE_STANDARD, "61.99");
+    }
+
+    @Test
+    void quoteWithMissingOptionalFieldsUsesStandardBranch() throws Exception {
+        mockMvc.perform(post(PRICING_QUOTE).contentType(APPLICATION_JSON)
+                        .content("{\"items\":[{\"sku\":\"QUOTE-SKU\",\"quantity\":1}]}"))
+                .andExpect(status().isOk())
+                .andExpect(header().string(EXECUTION_BRANCH, QUOTE_STANDARD.headerValue()))
+                .andExpect(jsonPath("$.appliedBranch").value(QUOTE_STANDARD.name()));
     }
 
     @Test
@@ -166,38 +174,91 @@ class PricingControllerIntegrationTest {
     }
 
     @Test
+    void missingItemsAreRejected() throws Exception {
+        assertItemsRejected("{}");
+    }
+
+    @Test
+    void nullItemsAreRejected() throws Exception {
+        assertItemsRejected("{\"items\":null}");
+    }
+
+    @Test
     void emptyItemsAreRejected() throws Exception {
-        mockMvc.perform(post(PRICING_QUOTE).contentType(APPLICATION_JSON).content("{\"items\":[]}"))
-                .andExpect(status().isBadRequest());
+        assertItemsRejected("{\"items\":[]}");
+    }
+
+    private void assertItemsRejected(String body) throws Exception {
+        mockMvc.perform(post(PRICING_QUOTE).contentType(APPLICATION_JSON).content(body))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errorCode").value("VALIDATION_ERROR"))
+                .andExpect(jsonPath("$.message").value("Request payload validation failed"))
+                .andExpect(jsonPath("$.status").value(400))
+                .andExpect(jsonPath("$.path").value(PRICING_QUOTE))
+                .andExpect(header().doesNotExist(EXECUTION_BRANCH))
+                .andExpect(jsonPath("$.branch").doesNotExist())
+                .andExpect(jsonPath("$.timestamp").isNotEmpty())
+                .andExpect(jsonPath("$.details.items").value("Quote request must contain at least one item"));
     }
 
     @Test
     void nullLineIsRejected() throws Exception {
-        mockMvc.perform(post(PRICING_QUOTE).contentType(APPLICATION_JSON).content("{\"items\":[null]}"))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.errorCode").value("VALIDATION_ERROR"))
-                .andExpect(jsonPath("$.details['items[0]']").value("must not be null"));
+        assertNestedItemRejected("{\"items\":[null]}", "items[0]", "must not be null");
     }
 
     @Test
-    void contractExposesNestedQuoteConstraintsToClients() {
-        var invalid = new PriceQuoteRequest(null, STANDARD, null, List.of(new QuoteItemRequest(" ", 0)));
-        assertThat(validator.validate(invalid))
-                .extracting(violation -> violation.getPropertyPath().toString())
-                .containsExactlyInAnyOrder("items[0].sku", "items[0].quantity");
+    void combinedNestedViolationsAreReportedAtTheirIndexes() throws Exception {
+        mockMvc.perform(post(PRICING_QUOTE).contentType(APPLICATION_JSON)
+                        .content("{\"items\":[null,{\"sku\":\"\",\"quantity\":0}]}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errorCode").value("VALIDATION_ERROR"))
+                .andExpect(jsonPath("$.details['items[0]']").value("must not be null"))
+                .andExpect(jsonPath("$.details['items[1].sku']").value("Quote line item SKU must not be blank"))
+                .andExpect(jsonPath("$.details['items[1].quantity']")
+                        .value("Quote line item quantity must be positive"));
     }
 
     @Test
     void blankSkuIsRejected() throws Exception {
-        mockMvc.perform(post(PRICING_QUOTE).contentType(APPLICATION_JSON)
-                        .content("{\"items\":[{\"sku\":\"  \",\"quantity\":1}]}"))
-                .andExpect(status().isBadRequest());
+        assertNestedItemRejected("{\"items\":[{\"sku\":\"  \",\"quantity\":1}]}",
+                "items[0].sku", "Quote line item SKU must not be blank");
     }
 
     @Test
-    void nonPositiveQuantityIsRejected() throws Exception {
-        mockMvc.perform(post(PRICING_QUOTE).contentType(APPLICATION_JSON)
-                        .content("{\"items\":[{\"sku\":\"QUOTE-SKU\",\"quantity\":0}]}"))
-                .andExpect(status().isBadRequest());
+    void missingSkuIsRejected() throws Exception {
+        assertNestedItemRejected("{\"items\":[{\"quantity\":1}]}",
+                "items[0].sku", "Quote line item SKU must not be blank");
+    }
+
+    @Test
+    void zeroQuantityIsRejected() throws Exception {
+        assertNestedItemRejected("{\"items\":[{\"sku\":\"QUOTE-SKU\",\"quantity\":0}]}",
+                "items[0].quantity", "Quote line item quantity must be positive");
+    }
+
+    @Test
+    void missingQuantityIsRejected() throws Exception {
+        assertNestedItemRejected("{\"items\":[{\"sku\":\"QUOTE-SKU\"}]}",
+                "items[0].quantity", "Quote line item quantity must be positive");
+    }
+
+    @Test
+    void negativeQuantityInLaterItemIsRejected() throws Exception {
+        assertNestedItemRejected("{\"items\":[{\"sku\":\"QUOTE-SKU\",\"quantity\":1},"
+                        + "{\"sku\":\"QUOTE-SKU\",\"quantity\":-1}]}",
+                "items[1].quantity", "Quote line item quantity must be positive");
+    }
+
+    private void assertNestedItemRejected(String body, String field, String message) throws Exception {
+        mockMvc.perform(post(PRICING_QUOTE).contentType(APPLICATION_JSON).content(body))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errorCode").value("VALIDATION_ERROR"))
+                .andExpect(jsonPath("$.message").value("Request payload validation failed"))
+                .andExpect(jsonPath("$.status").value(400))
+                .andExpect(jsonPath("$.path").value(PRICING_QUOTE))
+                .andExpect(header().doesNotExist(EXECUTION_BRANCH))
+                .andExpect(jsonPath("$.branch").doesNotExist())
+                .andExpect(jsonPath("$.timestamp").isNotEmpty())
+                .andExpect(jsonPath("$.details['" + field + "']").value(message));
     }
 }
