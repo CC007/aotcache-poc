@@ -479,6 +479,29 @@ class PricingServiceTest {
     }
 
     @Test
+    void invalidLineIsReportedBeforeQuantityOverflowOrProductLookup() {
+        var request = new PriceQuoteRequest("c1", STANDARD, null,
+                List.of(new QuoteItemRequest("SKU-FIFTY", Integer.MAX_VALUE),
+                        new QuoteItemRequest("SKU-FIFTY", 1), new QuoteItemRequest(" ", 0)));
+
+        assertThatThrownBy(() -> pricingService.calculateQuote(request))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("Quote line item SKU must not be blank");
+        verifyNoInteractions(productRepository, promoCodeRepository);
+    }
+
+    @Test
+    void invalidQuantityReportsNormalizedSkuBeforeProductLookup() {
+        var request = new PriceQuoteRequest("c1", STANDARD, null,
+                List.of(new QuoteItemRequest(" SKU-FIFTY ", 0)));
+
+        assertThatThrownBy(() -> pricingService.calculateQuote(request))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("Quote line item quantity must be positive for SKU 'SKU-FIFTY'");
+        verifyNoInteractions(productRepository, promoCodeRepository);
+    }
+
+    @Test
     void duplicateNormalizedSkusShareLookupButRemainSeparateLines() {
         var request = new PriceQuoteRequest("c1", STANDARD, null,
                 List.of(new QuoteItemRequest(" SKU-FIFTY ", 1), new QuoteItemRequest("SKU-FIFTY", 2)));
