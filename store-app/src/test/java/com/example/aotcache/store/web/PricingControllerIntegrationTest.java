@@ -46,7 +46,6 @@ import org.springframework.context.annotation.Primary;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.test.web.servlet.MockMvc;
-import jakarta.validation.Validator;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
     "spring.datasource.url=jdbc:h2:mem:pricing_it;DB_CLOSE_DELAY=-1",
@@ -72,7 +71,6 @@ class PricingControllerIntegrationTest {
     @Autowired private PromoCodeRepository promos;
     @Autowired private TestRestTemplate http;
     @Autowired private MockMvc mockMvc;
-    @Autowired private Validator validator;
 
     @BeforeAll
     void seedPricingFixtures() {
@@ -206,11 +204,15 @@ class PricingControllerIntegrationTest {
     }
 
     @Test
-    void contractExposesNestedQuoteConstraintsToClients() {
-        var invalid = new PriceQuoteRequest(null, STANDARD, null, List.of(new QuoteItemRequest(" ", 0)));
-        assertThat(validator.validate(invalid))
-                .extracting(violation -> violation.getPropertyPath().toString())
-                .containsExactlyInAnyOrder("items[0].sku", "items[0].quantity");
+    void combinedNestedViolationsAreReportedAtTheirIndexes() throws Exception {
+        mockMvc.perform(post(PRICING_QUOTE).contentType(APPLICATION_JSON)
+                        .content("{\"items\":[null,{\"sku\":\"\",\"quantity\":0}]}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errorCode").value("VALIDATION_ERROR"))
+                .andExpect(jsonPath("$.details['items[0]']").value("must not be null"))
+                .andExpect(jsonPath("$.details['items[1].sku']").value("Quote line item SKU must not be blank"))
+                .andExpect(jsonPath("$.details['items[1].quantity']")
+                        .value("Quote line item quantity must be positive"));
     }
 
     @Test
