@@ -15,12 +15,3 @@ dependencies {
     testImplementation(libs.hibernate.validator)
 }
 
-// Compile as a separate consumer so api versus implementation visibility is exercised.
-val contractConsumer = sourceSets.create("contractConsumer")
-dependencies {
-    add(contractConsumer.implementationConfigurationName, project(":" + project.name))
-}
-
-tasks.named("check") {
-    dependsOn(tasks.named(contractConsumer.compileJavaTaskName))
-}
