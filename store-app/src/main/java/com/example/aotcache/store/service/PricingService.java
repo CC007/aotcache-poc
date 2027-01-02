@@ -105,13 +105,12 @@ public class PricingService {
             throw new IllegalArgumentException("Quote request must contain at least one item");
         }
 
-        var normalizedLines = requestedItems.stream().map(PricingService::normalizeLine).toList();
-        var quantity = normalizedLines.stream().mapToLong(NormalizedLine::quantity).sum();
+        var distinctSkus = requestedItems.stream().map(PricingService::validatedSku)
+                .collect(Collectors.toUnmodifiableSet());
+        var quantity = requestedItems.stream().mapToLong(QuoteItemRequest::quantity).sum();
         if (quantity > Integer.MAX_VALUE) {
             throw new IllegalArgumentException("Total quote quantity exceeds the maximum supported value");
         }
-        var distinctSkus = normalizedLines.stream().map(NormalizedLine::sku)
-                .collect(Collectors.toUnmodifiableSet());
 
         var productsBySku = productRepository.findBySkuIn(distinctSkus).stream()
                 .collect(Collectors.toMap(ProductEntity::getSku, Function.identity(), (a, b) -> a));
@@ -131,8 +130,8 @@ public class PricingService {
         }
 
         // Keep raw line amounts until after subtotal aggregation; line amounts are rounded separately.
-        var pricedLines = normalizedLines.stream().map(line -> {
-            var product = productsBySku.get(line.sku());
+        var pricedLines = requestedItems.stream().map(line -> {
+            var product = productsBySku.get(validatedSku(line));
             var amount = product.getUnitPrice().multiply(BigDecimal.valueOf(line.quantity()));
             return new PricedLine(product, line.quantity(), amount);
         }).toList();
@@ -143,29 +142,20 @@ public class PricingService {
         var now = Instant.now(clock);
         var tier = toDomainCustomerTier(request.customerTier());
         var normalizedCustomerId = normalizeOptional(request.customerId()).orElse(null);
-        var normalizedPromoCode = normalizeOptional(request.promoCode()).orElse(null);
         var context = new QuoteContext(normalizedCustomerId, tier, subtotal, now);
 
-        var branch = QUOTE_STANDARD;
-        String appliedPromoCode = null;
-        var tierDiscount = ZERO;
-        var promoDiscount = ZERO;
-        var bulkRate = ZERO;
-
         // A supplied promo is resolved first (including rejection), then bulk, then loyalty.
-        if (normalizedPromoCode != null) {
-            var promo = validateAndResolvePromo(normalizedPromoCode, subtotal, now);
-            branch = QUOTE_PROMO_APPLIED;
-            appliedPromoCode = promo.getCode();
-            promoDiscount = computePromoDiscount(promo, subtotal);
-        } else if (quantity >= BULK_TIER_ONE_QUANTITY) {
-            branch = QUOTE_BULK_DISCOUNT;
-            bulkRate = quantity >= BULK_TIER_TWO_QUANTITY ? BULK_TIER_TWO_RATE : BULK_TIER_ONE_RATE;
-        } else if (tier.isVipOrHigher()) {
-            branch = QUOTE_VIP_TIER;
-            var tierRate = tier == PLATINUM ? PLATINUM_DISCOUNT_RATE : VIP_DISCOUNT_RATE;
-            tierDiscount = roundToCents(subtotal.multiply(tierRate));
-        }
+        var promo = normalizeOptional(request.promoCode())
+                .map(code -> validateAndResolvePromo(code, subtotal, now));
+        var branch = promo.isPresent() ? QUOTE_PROMO_APPLIED
+                : quantity >= BULK_TIER_ONE_QUANTITY ? QUOTE_BULK_DISCOUNT
+                : tier.isVipOrHigher() ? QUOTE_VIP_TIER : QUOTE_STANDARD;
+        var appliedPromoCode = promo.map(PromoCodeEntity::getCode).orElse(null);
+        var promoDiscount = promo.map(value -> computePromoDiscount(value, subtotal)).orElse(ZERO);
+        var tierRate = tier == PLATINUM ? PLATINUM_DISCOUNT_RATE : VIP_DISCOUNT_RATE;
+        var tierDiscount = branch == QUOTE_VIP_TIER ? roundToCents(subtotal.multiply(tierRate)) : ZERO;
+        var bulkRate = branch == QUOTE_BULK_DISCOUNT
+                ? (quantity >= BULK_TIER_TWO_QUANTITY ? BULK_TIER_TWO_RATE : BULK_TIER_ONE_RATE) : ZERO;
 
         var lines = buildLineBreakdowns(pricedLines, bulkRate);
         var bulkDiscount = roundToCents(lines.stream()
@@ -189,13 +179,13 @@ public class PricingService {
                 total, CURRENCY_USD, context.now());
     }
 
-    private static NormalizedLine normalizeLine(QuoteItemRequest item) {
+    private static String validatedSku(QuoteItemRequest item) {
         var sku = normalizeOptional(item.sku()).orElseThrow(
                 () -> new IllegalArgumentException("Quote line item SKU must not be blank"));
         if (item.quantity() <= 0) {
             throw new IllegalArgumentException("Quote line item quantity must be positive for SKU '" + sku + "'");
         }
-        return new NormalizedLine(sku, item.quantity());
+        return sku;
     }
 
     private PromoCodeEntity validateAndResolvePromo(String rawCode, BigDecimal subtotal, Instant now) {
@@ -317,9 +307,6 @@ public class PricingService {
     }
 
     private record Discounts(BigDecimal tier, BigDecimal promo, BigDecimal bulk) {
-    }
-
-    private record NormalizedLine(String sku, int quantity) {
     }
 
     private record PricedLine(ProductEntity product, int quantity, BigDecimal amount) {
