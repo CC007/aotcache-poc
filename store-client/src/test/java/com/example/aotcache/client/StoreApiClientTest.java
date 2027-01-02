@@ -27,6 +27,7 @@ import com.example.aotcache.contract.QuoteLineBreakdown;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
+import jakarta.validation.constraints.NotBlank;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -52,6 +53,13 @@ class StoreApiClientTest {
     private final ObjectMapper mapper = ContractJson.mapper();
     private HttpServer server;
     private StoreApiClient client;
+
+    @Test
+    void pricingSkuConstraintIsVisibleToClientConsumers() throws NoSuchFieldException {
+        var sku = QuoteItemRequest.class.getDeclaredField("sku");
+
+        assertThat(sku.getAnnotation(NotBlank.class)).isNotNull();
+    }
 
     @BeforeEach
     void setUp() throws IOException {
