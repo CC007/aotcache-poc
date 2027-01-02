@@ -1,14 +1,17 @@
-package com.example.aotcache.contract;
+package com.example.aotcache.store.validation;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.example.aotcache.contract.ContractJson;
+import com.example.aotcache.contract.CustomerTier;
+import com.example.aotcache.contract.PriceQuoteRequest;
+import com.example.aotcache.contract.QuoteItemRequest;
 import jakarta.validation.ConstraintViolation;
 import jakarta.validation.Validation;
 import jakarta.validation.Validator;
 import jakarta.validation.ValidatorFactory;
 import java.util.ArrayList;
 import java.util.List;
-import org.hibernate.validator.messageinterpolation.ParameterMessageInterpolator;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -21,9 +24,7 @@ class PricingRequestValidationTest {
 
     @BeforeAll
     static void createValidator() {
-        factory = Validation.byDefaultProvider().configure()
-                .messageInterpolator(new ParameterMessageInterpolator())
-                .buildValidatorFactory();
+        factory = Validation.buildDefaultValidatorFactory();
         validator = factory.getValidator();
     }
 
@@ -96,20 +97,26 @@ class PricingRequestValidationTest {
     }
 
     @Test
-    void jacksonRoundTripsValidatedRequestsAndInvalidNestedItems() throws Exception {
+    void validatesRoundTrippedInvalidNestedItems() throws Exception {
+        var mapper = ContractJson.mapper();
+        var invalid = mapper.readValue("{\"items\":[null,{\"sku\":\"\",\"quantity\":0}]}",
+                PriceQuoteRequest.class);
+        var copy = mapper.readValue(mapper.writeValueAsString(invalid), PriceQuoteRequest.class);
+
+        assertThat(copy).isEqualTo(invalid);
+        assertThat(paths(copy)).containsExactlyInAnyOrder(
+                "items[0].<list element>", "items[1].sku", "items[1].quantity");
+    }
+
+    @Test
+    void validatesRoundTrippedValidRequest() throws Exception {
         var mapper = ContractJson.mapper();
         var valid = new PriceQuoteRequest(null, CustomerTier.PLATINUM, null,
                 List.of(new QuoteItemRequest("SKU", 1)));
-        var invalid = mapper.readValue("{\"items\":[null,{\"sku\":\"\",\"quantity\":0}]}",
-                PriceQuoteRequest.class);
-        var validCopy = mapper.readValue(mapper.writeValueAsString(valid), PriceQuoteRequest.class);
-        var invalidCopy = mapper.readValue(mapper.writeValueAsString(invalid), PriceQuoteRequest.class);
+        var copy = mapper.readValue(mapper.writeValueAsString(valid), PriceQuoteRequest.class);
 
-        assertThat(validCopy).isEqualTo(valid);
-        assertThat(validator.validate(validCopy)).isEmpty();
-        assertThat(invalidCopy).isEqualTo(invalid);
-        assertThat(paths(invalidCopy)).containsExactlyInAnyOrder(
-                "items[0].<list element>", "items[1].sku", "items[1].quantity");
+        assertThat(copy).isEqualTo(valid);
+        assertThat(validator.validate(copy)).isEmpty();
     }
 
     @Test
